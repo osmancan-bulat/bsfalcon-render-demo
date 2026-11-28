@@ -73,7 +73,9 @@ const sanitizeStore = (s: SecurityStore | null): SecurityStore => {
 };
 
 /** Usuario de ejemplo creado en el modo de presentación (no es una cuenta real). */
-const isTourUser = (u: { email: string }) => u.email.endsWith("@tanitim.test");
+const isTourUser = (u: { email: string }) => u.email.endsWith("@presentacion.test");
+/** El modo de presentación se cierra solo cuando existe un administrador general real (configuración inicial). */
+const tourOpen = (users: { email: string; role: string; active: boolean }[]) => !users.some((u) => !isTourUser(u) && u.role === "admin" && u.active);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -213,9 +215,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     perms,
     notice,
     pendingTotp: !!pending,
-    tourAllowed: store.users.every(isTourUser),
+    tourAllowed: tourOpen(store.users),
     async startTour(role) {
-      if (!storeRef.current.users.every(isTourUser)) return "El sistema ya fue configurado; el modo de presentación está cerrado. Ingrese con usuario y contraseña.";
+      if (!tourOpen(storeRef.current.users)) return "El sistema ya fue configurado; el modo de presentación está cerrado. Ingrese con usuario y contraseña.";
       const s0 = storeRef.current;
       let u = s0.users.find((x) => x.role === role);
       let s = s0;
@@ -229,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     },
     async setupAdmin(r, samples = []) {
-      if (!storeRef.current.users.every(isTourUser)) return "La configuración inicial ya fue realizada.";
+      if (!tourOpen(storeRef.current.users)) return "La configuración inicial ya fue realizada.";
       const name = r.name.trim(), username = r.username.trim(), email = r.email.trim();
       if (!name || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return "Ingrese nombre y un usuario válido (3–32 caracteres; letras, números, . _ -).";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Ingrese un correo electrónico válido.";

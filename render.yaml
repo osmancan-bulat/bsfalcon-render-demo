@@ -1,9 +1,9 @@
-# Render Blueprint: By Güzel yönetim merkezi demosu (ücretsiz statik site, byguzel-demo dalı).
-# Next.js statik dışa aktarım (output: "export") → out/ klasörü yayımlanır.
+# Render Blueprint: Grupo Capitel Urbano · Centro de Gestión Integral (sitio estático gratuito, rama capitel-urbano-demo).
+# Exportación estática de Next.js (output: "export") → se publica la carpeta out/
 services:
   - type: web
-    name: byguzel-yonetim-merkezi
-    branch: byguzel-demo
+    name: capitel-urbano-centro-de-gestion
+    branch: capitel-urbano-demo
     runtime: static
     plan: free
     buildCommand: npm ci && npm run build

@@ -76,6 +76,12 @@ export default function Login() {
           ) : auth.tourAllowed ? (
             <>
               <Tour onDone={() => router.push(target)} />
+              {auth.store.users.some((u) => !u.email.endsWith("@presentacion.test")) && (
+                <details className="lv-setup">
+                  <summary>Ingresar con usuario y contraseña</summary>
+                  {auth.pendingTotp ? <SecondFactor onDone={() => router.push(target)} /> : <SignIn onDone={() => router.push(target)} />}
+                </details>
+              )}
               <details className="lv-setup">
                 <summary>Crear el primer administrador (configuración inicial)</summary>
                 <Setup onDone={() => router.push(target)} onCreated={setCreated} />

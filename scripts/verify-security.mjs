@@ -155,4 +155,12 @@ await test("Source has no developer master account, backdoor or bundled credenti
   assert(!/(@capitel|@grupocapitel|@gmail\.com)/i.test(src), "real e-mail in auth sources");
 });
 
+await test("Presentation mode: tour users are created and recognised with the same e-mail domain", async () => {
+  const src = fs.readFileSync("components/security/auth.tsx", "utf8");
+  const created = /email: `\$\{role\}@([a-z.]+)`/.exec(src)?.[1];
+  const checked = /isTourUser = \(u: \{ email: string \}\) => u\.email\.endsWith\("@([a-z.]+)"\)/.exec(src)?.[1];
+  assert(created && checked, "patrones no encontrados");
+  assert.equal(created, checked);
+});
+
 console.log(`${checks} security suites passed.`);

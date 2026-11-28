@@ -1,48 +1,38 @@
-# BŞ Falcon Group · Yönetim Merkezi (tanıtım demosu)
+# Grupo Capitel Urbano · Centro de Gestión Integral (demostración)
 
-BŞ Falcon Group için hazırlanmış interaktif proje, satış, tahsilat, sözleşme, barter, hakediş ve raporlama
-demosu. Next.js (App Router, statik dışa aktarım); veriler yalnızca kullanıcının tarayıcısında
-(`localStorage`, anahtar `bsfalcon-enterprise-v1`) tutulur. Sunucu veritabanı ve kullanıcı girişi yoktur.
+Demo interactiva preparada para **Grupo Capitel Urbano S.A.** (Ciudad del Este, Paraguay). Dos espacios de trabajo con una
+sola cuenta: **Desarrolladora / Constructora** y **Administración de edificios**. Next.js (App Router, exportación estática);
+los datos viven solo en el navegador (`localStorage`, clave `capitel-enterprise-v1`). No es un sistema en producción.
 
-## Doğrulanmış ve temsili bilgiler
+Fuentes y verificación: ver `RESEARCH.md`. Plan de trabajo: `PLAN.md`.
 
-Resmî kaynaklar: saneinsaat.net (ana sayfa, projeler, kurumsal) ve verdorakozyatagi.com/daireler.html.
-
-| Bilgi | Durum |
+## Verificado vs. datos de demostración
+| Dato | Estado |
 | --- | --- |
-| Logo, kurumsal renkler (#173d29, #0d291a, #f2f0e9, #e75b38), yazı tipleri (Manrope, Newsreader) | saneinsaat.net |
-| Çengilli Villa Sitesi: Kozyatağı / Kadıköy, A ve B blok, 15 kat, 60 adet 3+1, net 95,9 / 101,7 m², brüt 106,4 / 112,2 m², 2028 ilk yarı teslim | Resmî |
-| Nergis Park Evleri: Beşevler, Nilüfer / Bursa, 3 blok, 92 konut, 8 ticari birim | Resmî |
-| Ağva 1111 Triplex Villa: Kasım Önadım Bulvarı, Bursa | Resmî (yalnızca ad ve konum) |
-| Proje görselleri | saneinsaat.net (kartlarda kaynak belirtilir) |
-| Nergis Park ve Ağva 1111 Triplex Villa daire tipleri, m², blok dağılımı; Ağva 1111 Triplex Villa daire sayısı (48) | **Temsili** |
-| Bütün liste/satış fiyatları, satış ve rezerve adetleri, müşteriler, tahsilatlar, kasa, bütçe, hakediş ve barter tutarları | **Temsili** |
+| Razón social, slogan, pilares, etapas de trabajo, logo, colores (#C6A14B, #0B0B0C), Montserrat/Figtree | grupocapitelurbano.com.py |
+| LUZZO: Calle José Bozzano, Barrio Boquerón; 13 niveles; 60 departamentos (20 × 1 dorm. 47 m², 40 × 2 dorm. 81 m²); 60 cocheras; amenities de planta baja y terraza; fotos y plantas | Sitio oficial y brochure |
+| Fecha de entrega | **Sin confirmar** (11/2027 en Amaira, 10/2028 en otra fuente) |
+| Distribución por piso, numeración, cocheras asignadas, precios de lista, plan 20/60/20 | **Demostración** (referencias de avisos) |
+| Clientes, ventas, cobros, caja, gastos, impuestos, vehículos, avance de obra, edificio administrado | **Demostración** |
+| Proyectos 2027 y 2028 | En planificación, sin datos inventados |
 
-Kişi ve firma adları uydurmadır; BŞ Falcon Group'ın müşteri, çalışan veya yükleniciyle ilişkisi yoktur.
-Senaryo tarihi sabittir: 15 Kasım 2026.
+## Monedas
+Cada contrato, plan, cobro y recibo queda en su moneda (USD o PYG). Las pantallas trabajan en una moneda a la vez y nunca suman
+monedas distintas. La equivalencia usa solo el tipo de cambio de referencia definido en Configuración. Costos de obra y expensas en ₲.
 
-## Komutlar
+## Seguridad (demo vs. producción)
+La demo tiene ingreso, primer administrador, cambio de contraseña, usuarios, seis roles, permisos por módulo y por proyecto,
+documentos sensibles con reautenticación, sesiones, registros y respaldos — **todo en el navegador**, por lo tanto no es seguridad
+real. El modo de presentación (ingreso por rol sin contraseña) está etiquetado y se cierra al crear el primer administrador.
+Producción: Firebase Authentication, reglas de Firestore/Storage, Cloud Functions para operaciones financieras, auditoría de
+solo escritura y respaldos programados, todo en cuentas de la empresa; sin cuentas del desarrollador ni accesos ocultos.
 
-```bash
-npm ci
-npm test          # 9 regresyon dosyası, 74 kontrol
-npm run build     # statik çıktı: out/
-```
+## Móvil y notificaciones
+Inicio móvil propio, barra inferior, cobro y gasto rápidos, centro de notificaciones (avisos calculados en la app) y PWA instalable
+(manifest + service worker para caché y apertura del registro al tocar una notificación **local** de prueba). No hay Web Push real.
+Producción: Firebase Cloud Messaging + Cloud Scheduler que revisa vencimientos y envía avisos con la app cerrada (Android/Chrome;
+iPhone desde iOS 16.4 con la app agregada a la pantalla de inicio), con permiso del usuario y enlace directo al registro.
 
-## Yayın
-
-Ayrı Vercel projesi: `bsfalcon-yonetim-merkezi`.
-`vercel.json` statik `out/` klasörünü yayınlar; tüm yanıtlarda `noindex`.
-
-## Güvenlik katmanı ve Araç/Filo modülü (DEMO)
-
-- **Giriş (DEMO):** İlk açılışta tarayıcıda yönetici hesabı oluşturulur (şifreyi kullanıcı belirler; kaynak kodda
-  şifre yoktur). Şifreler PBKDF2-SHA256 (210.000 tekrar, tuzlu) özetiyle saklanır; hatalı girişte kilitleme,
-  hareketsizlikte oturum kapanışı, isteğe bağlı TOTP iki adımlı doğrulama, hassas belgelerde yeniden doğrulama.
-- **Roller:** sistem yöneticisi, üst yönetim, muhasebe, satış, şantiye, yalnızca görüntüleme; kişiye özel yetki.
-- **Güvenlik Merkezi (`/guvenlik`):** kullanıcılar, oturumlar, giriş ve belge erişim kayıtları, kritik finansal
-  değişiklikler, yedekleme, ayarlar ve üretim mimarisi.
-- **Araç ve Filo (`/araclar`):** MTV, trafik sigortası, kasko, muayene, bakım, lastik, yakıt, servis ve evrak;
-  30/15/7 gün ve gecikmiş hatırlatmaları uygulama içinde (e-posta/SMS/WhatsApp gönderimi yok).
-- **Sınır:** Statik sitede kontroller yalnızca tarayıcıda çalışır ve atlatılabilir; gerçek şirket verisi için
-  sunucu tarafı kimlik doğrulama, merkezî veritabanı ve rol bazlı erişim gerekir.
+## Comandos
+- Pruebas: `npm test` (12 archivos, 102 escenarios). Tipos: `npm run typecheck`. Compilación: `npm run build` → `out/`.
+- Render (sitio estático gratuito): rama `capitel-urbano-demo`, build `npm ci && npm run build`, publicar `out` (ver `render.yaml`).

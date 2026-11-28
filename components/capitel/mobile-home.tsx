@@ -24,7 +24,10 @@ export default function MobileHome() {
   const canCollect = !auth || auth.can("tahsilat", "edit");
   const canSpend = !auth || auth.can("finans", "edit");
   const fin = financialReport(state, { project: "all" });
-  const rows = paymentRows(state).filter((r) => r.remaining > 0 && r.installmentId);
+  const all = paymentRows(state).filter((r) => r.remaining > 0);
+  // Mismo criterio que el panel de escritorio: cuotas, pagos intermedios y anticipos vencidos
+  const overdueAll = all.filter((r) => r.due < SNAPSHOT);
+  const rows = all.filter((r) => r.installmentId);
   const people = new Map(customerList(state).map((c) => [c.id, c.name]));
   const overdue = rows.filter((r) => r.due < SNAPSHOT);
   const next = rows.filter((r) => r.due >= SNAPSHOT).sort((a, b) => a.due.localeCompare(b.due));
@@ -39,14 +42,14 @@ export default function MobileHome() {
     <div className="cu-mhome">
       <section className="cu-mhello">
         <small>{date(SNAPSHOT)} · Ciudad del Este</small>
-        <h1>{greeting()}{auth?.user ? `, ${auth.user.name.split(" ")[0]}` : ""}</h1>
+        <h1>{greeting()}{auth?.user && !auth.user.email.endsWith("@presentacion.test") ? `, ${auth.user.name.split(" ")[0]}` : ""}</h1>
         <p>Grupo Capitel Urbano · Centro de Gestión</p>
       </section>
 
       {showFin && (
         <section className="cu-mcards" aria-label={`Resumen financiero en ${currency}`}>
           <Link href="/cobros" className="cu-mcard"><span>Cobrado</span><b>{compact(fin.collected)}</b><small>{Math.round(fin.collectionRate * 100)} % · {currency}</small></Link>
-          <Link href="/cobros?estado=Vencida" className="cu-mcard bad"><span>Vencido</span><b>{money(overdue.reduce((a, r) => a + r.remaining, 0))}</b><small>{overdue.length} cuotas</small></Link>
+          <Link href="/cobros?estado=Vencida" className="cu-mcard bad"><span>Vencido</span><b>{money(overdueAll.reduce((a, r) => a + r.remaining, 0))}</b><small>{overdueAll.length} pagos · {new Set(overdueAll.map((r) => r.customerId)).size} clientes</small></Link>
           <Link href="/cuentas-corrientes" className="cu-mcard"><span>Saldo por cobrar</span><b>{compact(fin.balance)}</b><small>{people.size} contratos</small></Link>
         </section>
       )}
@@ -138,7 +141,7 @@ export default function MobileHome() {
 
       <Link href="/luzzo" className="cu-mproject">
         <img src="/images/capitel/fachada-hum-2.webp" alt="LUZZO (imagen oficial)" loading="lazy" />
-        <span><b>LUZZO</b><small>{pname("luzzo")} · Barrio Boquerón · centro del proyecto</small></span>
+        <span><b>LUZZO</b><small>Barrio Boquerón · centro del proyecto</small></span>
         <ChevronRight size={18} />
       </Link>
     </div>
