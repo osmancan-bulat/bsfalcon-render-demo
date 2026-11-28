@@ -249,7 +249,7 @@ export default function RequestPanel({
                         "Resumen de operación de ejemplo; no es un comprobante real.",
                       ],
                     ],
-                    `${r.id}-ozet.csv`,
+                    `${r.id}-resumen.csv`,
                   )
                 }
               >

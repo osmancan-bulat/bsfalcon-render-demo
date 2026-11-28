@@ -33,7 +33,11 @@ export const ADVISORS = ["Agustina Rojas · Ventas", "Federico Ayala · Ventas"]
 
 /** Nombres genéricos de versiones anteriores → identidades ficticias actuales. */
 const LEGACY_FIRMS: [string, string][] = [
-  ["Constructora Ejemplo", FIRM.yapi],
+  ["Constructora demo", FIRM.yapi],
+  ["Instalaciones demo", FIRM.teknik],
+  ["Fachadas demo", FIRM.cephe],
+  ["Aceros demo", FIRM.demir],
+  ["Aberturas demo", FIRM.aluminyum],
   ["Asesor demo 1", ADVISORS[0]],
   ["Asesor demo 2", ADVISORS[1]],
 ];

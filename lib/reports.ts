@@ -3,6 +3,7 @@
 // - "Estado" göstergeleri (sözleşmeli satış, kalan alacak, gecikme) senaryo tarihine (SNAPSHOT) göredir.
 // - "Período" göstergeleri (kasaya giren/çıkan, mahsup, imzalanan satış) tarih filtresine uygulanır.
 // - Barter nakit değildir: kasaya giren/çıkan hesaplarına girmez, ayrı "nakit dışı" kalem olarak raporlanır.
+import { viewCode } from "./currency.ts";
 import {
   SNAPSHOT,
   projects,
@@ -392,11 +393,12 @@ export function managerReport(s: EnterpriseState, f: ReportFilter) {
 }
 
 /* ------------------------------------------------------------------ */
-/* CSV satırları (dışa aktarma; dosyayı lib/export.ts üretir)           */
+/* Filas CSV (exportación; el archivo lo genera lib/export.ts)        */
 /* ------------------------------------------------------------------ */
 export type ReportKind = "caja" | "satis" | "cuotas" | "barter" | "taseron" | "yonetici";
 export function reportCsv(s: EnterpriseState, kind: ReportKind, f: ReportFilter): (string | number)[][] {
   syncCatalog(s);
+  const cur = viewCode();
   const head: (string | number)[][] = [
     [`Grupo Capitel Urbano · ${REPORT_TITLES[kind]}`],
     ["Alcance", f.project === "all" ? "Todos los proyectos" : pname(f.project)],
@@ -406,7 +408,7 @@ export function reportCsv(s: EnterpriseState, kind: ReportKind, f: ReportFilter)
   ];
   if (kind === "caja") {
     const a = financialReport(s, f);
-    return [...head, ["Indicador", "Monto (USD)", "Kapsam"],
+    return [...head, ["Indicador", `Monto (${cur})`, "Alcance"],
       ["Total contratado", a.contracted, "Estado"], ["Total cobrado", a.collected, "Estado"], ["Saldo por cobrar", a.balance, "Estado"],
       ["Saldo vencido (cuotas + pagos intermedios)", a.overdueInstallments, "Estado"], ["Anticipo vencido", a.overdueDeposits, "Estado"], ["Total vencido", a.overdue, "Estado"],
       ["Ingresos de caja — anticipos", a.inflowDeposit, "Período"], ["Ingresos de caja — cuotas", a.inflowInstallment, "Período"], ["Ingresos de caja — pagos intermedios", a.inflowInterim, "Período"], ["Total de ingresos de caja", a.inflow, "Período"],
@@ -416,33 +418,33 @@ export function reportCsv(s: EnterpriseState, kind: ReportKind, f: ReportFilter)
   }
   if (kind === "satis") {
     const b = salesReport(s, f);
-    return [...head, ["Proyecto", "Tipología", "Total", "Vendidas", "En firma", "Canje", "Reservada", "Disponible", "Precio de venta (USD)", "Cobrado (USD)", "Cobranza %", "Venta promedio (USD)"],
+    return [...head, ["Proyecto", "Tipología", "Total", "Vendidas", "En firma", "Canje", "Reservada", "Disponible", `Precio de venta (${cur})`, `Cobrado (${cur})`, "Cobranza %", `Venta promedio (${cur})`],
       ...b.byType.map((r) => [r.name, r.type, r.total, r.sold, r.inSigning, r.barter, r.reserved, r.available, r.value, r.collected, Math.round(r.rate * 1000) / 10, r.avgPrice]),
-      [], ["Ventas firmadas en el período"], ["Contrato", "Cliente", "Proyecto", "Unidad", "Firma", "Precio (USD)", "Cobrado (USD)"],
+      [], ["Ventas firmadas en el período"], ["Contrato", "Cliente", "Proyecto", "Unidad", "Firma", `Precio (${cur})`, `Cobrado (${cur})`],
       ...b.signedInPeriod.map((r) => [r.number, r.name, pname(r.project), r.unit, fmt(r.signed), r.price, r.collected])];
   }
   if (kind === "cuotas") {
     const c = installmentReport(s, f);
-    return [...head, ["Rango de atraso", "Cantidad de pagos", "Cliente", "Monto (USD)"], ...c.aging.map((a) => [a.label, a.count, a.customers, a.amount]),
-      [], ["Mora por cliente"], ["Contrato", "Cliente", "Proyecto", "Unidad", "Cuotas vencidas", "Vencimiento más antiguo", "Atraso (días)", "Pagado parcialmente (USD)", "Monto vencido (USD)"],
+    return [...head, ["Rango de atraso", "Cantidad de pagos", "Cliente", `Monto (${cur})`], ...c.aging.map((a) => [a.label, a.count, a.customers, a.amount]),
+      [], ["Mora por cliente"], ["Contrato", "Cliente", "Proyecto", "Unidad", "Cuotas vencidas", "Vencimiento más antiguo", "Atraso (días)", `Pagado parcialmente (${cur})`, `Monto vencido (${cur})`],
       ...c.perCustomer.map((r) => [r.number, r.name, pname(r.project), r.unit, r.count, fmt(r.oldest), r.maxDays, r.partialPaid, r.amount]),
-      [], ["Cobros próximos"], ["Vencimiento", "Contrato", "Cliente", "Pago", "Estado", "Saldo (USD)"],
+      [], ["Cobros próximos"], ["Vencimiento", "Contrato", "Cliente", "Pago", "Estado", `Saldo (${cur})`],
       ...c.upcomingRows.map((r) => [fmt(r.due), r.number, r.name, r.label, r.status, r.remaining])];
   }
   if (kind === "barter") {
     const d = barterReport(s, f);
-    return [...head, ["Canje", "Empresa", "Proyecto", "Unidad", "Valor de lista (USD)", "Valor del acuerdo (USD)", "Compensado (USD)", "Compensación del período (USD)", "Obligación pendiente (USD)", "Avance %", "Transferencia"],
+    return [...head, ["Canje", "Empresa", "Proyecto", "Unidad", `Valor de lista (${cur})`, `Valor del acuerdo (${cur})`, `Compensado (${cur})`, `Compensación del período (${cur})`, `Obligación pendiente (${cur})`, "Avance %", "Transferencia"],
       ...d.rows.map((r) => [r.id, r.company, pname(r.project), r.unit, r.listValue, r.amount, r.offset, r.offsetInPeriod, r.remaining, r.progress, r.transfer])];
   }
   if (kind === "taseron") {
     const e = subcontractorReport(s, f);
-    return [...head, ["Contrato", "Empresa", "Proyecto", "Paquetes de obra", "Precio del contrato (USD)", "Certificado (USD)", "Aprobado (USD)", "Pagado (USD)", "Pendiente de aprobación (USD)", "Pagado en efectivo (USD)", "Compensación por canje (USD)"],
+    return [...head, ["Contrato", "Empresa", "Proyecto", "Paquetes de obra", `Precio del contrato (${cur})`, `Certificado (${cur})`, `Aprobado (${cur})`, `Pagado (${cur})`, `Pendiente de aprobación (${cur})`, `Pagado en efectivo (${cur})`, `Compensación por canje (${cur})`],
       ...e.rows.map((r) => [r.id, r.company, pname(r.project), r.packages, r.value, r.hakedis, r.approved, r.paid, r.pending, r.cashPaid, r.barterOffset])];
   }
   const m = managerReport(s, f);
-  return [...head, ["Alcance", "Ventas contratadas (USD)", "Cobrado (USD)", "Saldo por cobrar (USD)", "Vencido (USD)", "Ingresos del período (USD)", "Egresos del período (USD)", "Vendidas / total de unidades", "Unidad disponible"],
+  return [...head, ["Alcance", `Ventas contratadas (${cur})`, `Cobrado (${cur})`, `Saldo por cobrar (${cur})`, `Vencido (${cur})`, `Ingresos del período (${cur})`, `Egresos del período (${cur})`, "Vendidas / total de unidades", "Unidad disponible"],
     ...m.rows.map((r) => [r.name, r.fin.contracted, r.fin.collected, r.fin.balance, r.fin.overdue, r.fin.inflow, r.fin.outflow, `${r.sales.sold} / ${r.sales.total}`, r.sales.available]),
-    [], ["Alertas importantes"], ["Proyecto", "Alerta", "Detalle", "Monto (USD)"], ...m.alerts.map((a) => [pname(a.project), a.title, a.detail, a.amount ?? ""])];
+    [], ["Alertas importantes"], ["Proyecto", "Alerta", "Detalle", `Monto (${cur})`], ...m.alerts.map((a) => [pname(a.project), a.title, a.detail, a.amount ?? ""])];
 }
 
 export const REPORT_TITLES: Record<ReportKind, string> = {

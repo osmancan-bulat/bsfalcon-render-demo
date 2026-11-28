@@ -140,7 +140,7 @@ export default function ArchiveView() {
           const blob = new Blob([text], { type: "text/plain" });
           return {
             id: `sample-${c.id}`,
-            name: `${c.number}-sozlesme-ozeti.txt`,
+            name: `${c.number}-resumen-contrato.txt`,
             project: c.project,
             record: c.id,
             company: "",
@@ -166,7 +166,7 @@ export default function ArchiveView() {
           const blob = new Blob([text], { type: "text/plain" });
           return {
             id: `sample-${b.id}`,
-            name: `${b.id}-barter-anlasmasi.txt`,
+            name: `${b.id}-acuerdo-canje.txt`,
             project: b.project,
             record: b.id,
             company: b.company,
@@ -184,8 +184,8 @@ export default function ArchiveView() {
         ...[
           {
             id: "sample-proj-ruhsat",
-            project: "alion",
-            name: "alion-resumen-permiso-de-obra.txt",
+            project: "luzzo",
+            name: "luzzo-resumen-permiso-de-obra.txt",
             kind: "Documento del proyecto",
             date: "2025-12-05",
             expiry: "2026-12-05",
@@ -193,8 +193,8 @@ export default function ArchiveView() {
           },
           {
             id: "sample-proj-sigorta",
-            project: "alion",
-            name: "santiye-sigorta-policesi-ozeti.txt",
+            project: "luzzo",
+            name: "luzzo-resumen-poliza-seguro-obra.txt",
             kind: "Documento del proyecto",
             date: "2025-11-01",
             expiry: "2026-11-01",

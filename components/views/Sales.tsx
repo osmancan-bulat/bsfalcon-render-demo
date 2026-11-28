@@ -166,7 +166,7 @@ export default function Sales() {
           ];
         }),
       ],
-      "byguzel-satis-listesi.csv",
+      "capitel-ventas.csv",
     );
   }
   return (

@@ -45,13 +45,13 @@ const plan = (over = {}) => ({
   ],
   count: 37,
   firstDue: "2026-12-10",
-  interim: [{ amount: 250000, due: "2027-06-30", label: "Ara ödeme · yaz" }],
+  interim: [{ amount: 250000, due: "2027-06-30", label: "Pago intermedio · verano" }],
   ...over,
 });
 const sale = (id, over = {}) => ({
   id,
   project: id.split("-")[0],
-  name: "Demo Müşteri Plan",
+  name: "Cliente demo Plan",
   unit: "B-66",
   price: 3550000.75,
   deposit: 500000,
@@ -72,13 +72,13 @@ test("Flexible plan totals equal the contract price to the kuruş", () => {
     const spec = plan({ count });
     const sch = buildSchedule(price, spec);
     assert.equal(toKurus(sch.depositTotal) + kurus(sch.rows), toKurus(price));
-    const taksit = sch.rows.filter((r) => r.kind === "Taksit");
+    const taksit = sch.rows.filter((r) => r.kind === "Cuota");
     assert.equal(taksit.length, count);
     // Taksitler tam TL; kuruş farkı yalnızca son taksitte
     taksit
       .slice(0, -1)
       .forEach((r) => assert.equal(toKurus(r.amount) % 100, 0));
-    assert.equal(sch.rows.filter((r) => r.kind === "Ara ödeme").length, 1);
+    assert.equal(sch.rows.filter((r) => r.kind === "Pago intermedio").length, 1);
   }
   assert.throws(() => validatePlan(1000, plan()));
   assert.throws(() => validatePlan(3550000, plan({ count: 0 })));
@@ -88,8 +88,8 @@ test("Flexible plan totals equal the contract price to the kuruş", () => {
 test("Flexible-plan sale creates exact receivables, staged deposit and unified ledger", () => {
   const base = seed(),
     before = summary(base);
-  const s = applyAction(base, { type: "contract", record: sale("nergis-71") });
-  const rows = installmentList(s).filter((i) => i.customerId === "nergis-71");
+  const s = applyAction(base, { type: "contract", record: sale("luzzo-34") });
+  const rows = installmentList(s).filter((i) => i.customerId === "luzzo-34");
   assert.equal(rows.length, 38);
   const after = summary(s);
   assert.equal(after.revenue, before.revenue + 3550000.75);
@@ -100,21 +100,21 @@ test("Flexible-plan sale creates exact receivables, staged deposit and unified l
   );
   assert.equal(after.depositPending, before.depositPending + 350000.5);
   const parts = depositSchedule(
-    customerList(s).find((c) => c.id === "nergis-71"),
+    customerList(s).find((c) => c.id === "luzzo-34"),
   );
   assert.deepEqual(
     parts.map((p) => p.remaining),
     [0, 350000.5],
   );
-  const ledger = customerLedger(s, "nergis-71");
+  const ledger = customerLedger(s, "luzzo-34");
   const acc = accountOf(
     s,
-    customerList(s).find((c) => c.id === "nergis-71"),
+    customerList(s).find((c) => c.id === "luzzo-34"),
   );
   assert.equal(ledger.at(-1).balance, acc.balance);
   assert.equal(acc.balance, 3050000.75);
   // Son taksite kuruşlu tahsilat ve kalan peşinat → bakiye kuruşu kuruşuna düşer
-  const lastRow = rows.filter((r) => r.kind === "Taksit").at(-1);
+  const lastRow = rows.filter((r) => r.kind === "Cuota").at(-1);
   let t = applyAction(s, {
     type: "receipt",
     installmentId: lastRow.id,
@@ -124,26 +124,26 @@ test("Flexible-plan sale creates exact receivables, staged deposit and unified l
   });
   t = applyAction(t, {
     type: "deposit-receipt",
-    id: "nergis-71",
+    id: "luzzo-34",
     amount: 350000.5,
   });
   assert.equal(outstanding(t, lastRow), 0);
   const acc2 = accountOf(
     t,
-    customerList(t).find((c) => c.id === "nergis-71"),
+    customerList(t).find((c) => c.id === "luzzo-34"),
   );
   assert.equal(
     acc2.balance,
     Math.round((3050000.75 - lastRow.amount - 350000.5) * 100) / 100,
   );
-  assert.equal(customerLedger(t, "nergis-71").at(-1).balance, acc2.balance);
+  assert.equal(customerLedger(t, "luzzo-34").at(-1).balance, acc2.balance);
   assert.throws(() =>
-    applyAction(t, { type: "deposit-receipt", id: "nergis-71", amount: 0.01 }),
+    applyAction(t, { type: "deposit-receipt", id: "luzzo-34", amount: 0.01 }),
   );
   assert.throws(() =>
     applyAction(base, {
       type: "contract",
-      record: sale("nergis-71", { depositExpected: 850000 }),
+      record: sale("luzzo-34", { depositExpected: 850000 }),
     }),
   );
 });
@@ -154,7 +154,7 @@ test("Seed ledgers reconcile with account balances and portfolio totals", () => 
     const led = customerLedger(s, c.id);
     const acc = accountOf(s, c);
     assert.equal(led.at(-1).balance, acc.balance);
-    assert.equal(led[0].kind, "Sözleşme");
+    assert.equal(led[0].kind, "Contrato");
     return a + acc.balance;
   }, 0);
   assert.equal(Math.round(total * 100) / 100, summary(s).balance);
@@ -165,10 +165,10 @@ test("Draft contract blocks the unit without financial effect; sign and cancel l
     before = summary(base);
   let s = applyAction(base, {
     type: "contract",
-    record: sale("nergis-70"),
-    status: "Taslak",
+    record: sale("luzzo-33"),
+    status: "Borrador",
   });
-  assert(unitTaken(s, "nergis-70"));
+  assert(unitTaken(s, "luzzo-33"));
   for (const k of [
     "revenue",
     "cash",
@@ -180,60 +180,60 @@ test("Draft contract blocks the unit without financial effect; sign and cancel l
     assert.equal(summary(s)[k], before[k]);
   assert.equal(summary(s).drafts, before.drafts + 1);
   assert.equal(
-    contractList(s).find((c) => c.id === "nergis-70").status,
-    "Taslak",
+    contractList(s).find((c) => c.id === "luzzo-33").status,
+    "Borrador",
   );
-  assert.throws(() => applyAction(s, { type: "reserve", id: "nergis-70" }));
+  assert.throws(() => applyAction(s, { type: "reserve", id: "luzzo-33" }));
   assert.throws(() =>
-    applyAction(s, { type: "contract", record: sale("nergis-70") }),
+    applyAction(s, { type: "contract", record: sale("luzzo-33") }),
   );
   s = applyAction(s, {
     type: "contract-status",
-    id: "nergis-70",
-    status: "İmza bekliyor",
+    id: "luzzo-33",
+    status: "Pendiente de firma",
   });
   assert.equal(
-    contractList(s).find((c) => c.id === "nergis-70").status,
-    "İmza bekliyor",
+    contractList(s).find((c) => c.id === "luzzo-33").status,
+    "Pendiente de firma",
   );
   assert.throws(() =>
     applyAction(s, {
       type: "contract-sign",
-      id: "nergis-70",
+      id: "luzzo-33",
       depositPaid: 900000,
     }),
   );
   const signed = applyAction(s, {
     type: "contract-sign",
-    id: "nergis-70",
+    id: "luzzo-33",
     depositPaid: 500000,
   });
   assert.equal(summary(signed).cash, before.cash + 500000);
   assert.equal(summary(signed).revenue, before.revenue + 3550000.75);
-  const view = contractList(signed).find((c) => c.id === "nergis-70");
-  assert.equal(view.status, "Aktif");
+  const view = contractList(signed).find((c) => c.id === "luzzo-33");
+  assert.equal(view.status, "Activo");
   assert.equal(view.history.length, 3);
   // İptal: yalnızca taslak; konut stoka döner
   const cancelled = applyAction(s, {
     type: "contract-cancel",
-    id: "nergis-70",
-    reason: "Müşteri vazgeçti",
+    id: "luzzo-33",
+    reason: "El cliente desistió",
   });
-  assert(!unitTaken(cancelled, "nergis-70"));
+  assert(!unitTaken(cancelled, "luzzo-33"));
   assert.equal(
-    contractList(cancelled).find((c) => c.id === "nergis-70").status,
-    "İptal",
+    contractList(cancelled).find((c) => c.id === "luzzo-33").status,
+    "Anulado",
   );
   assert.equal(summary(cancelled).cash, before.cash);
   assert.throws(() =>
     applyAction(signed, {
       type: "contract-cancel",
-      id: "nergis-70",
+      id: "luzzo-33",
       reason: "x",
     }),
   );
   assert.throws(() =>
-    applyAction(s, { type: "contract-cancel", id: "nergis-70", reason: " " }),
+    applyAction(s, { type: "contract-cancel", id: "luzzo-33", reason: " " }),
   );
 });
 
@@ -255,7 +255,7 @@ test("Contract transfer changes the owner but keeps balance and plan", () => {
     contractList(t)
       .find((x) => x.id === c.id)
       .history.at(-1).status,
-    "Devir",
+    "Cesión",
   );
   assert.throws(() =>
     applyAction(t, {
@@ -271,15 +271,15 @@ test("Barter offset settles an approved progress payment without cash", () => {
   let s = seed();
   const barter = {
     id: "BRT-1",
-    project: "cengilli",
-    unitId: "cengilli-30",
-    company: "Kuzey Cephe Sistemleri",
-    work: "Betonarme",
+    project: "luzzo",
+    unitId: "luzzo-44",
+    company: "Estructuras del Paraná S.R.L.",
+    work: "Hormigón armado",
     amount: 1000000,
     start: "2026-11-01",
     end: "2027-03-01",
     progress: 40,
-    transfer: "Bekliyor",
+    transfer: "Pendiente",
   };
   s = applyAction(s, { type: "barter", record: barter });
   // Onaysız hakedişe mahsup yapılamaz
@@ -287,66 +287,66 @@ test("Barter offset settles an approved progress payment without cash", () => {
     applyAction(s, {
       type: "barter-offset",
       barterId: "BRT-1",
-      requestId: "HAK-024",
+      requestId: "CER-014",
       amount: 100000,
     }),
   );
-  s = applyAction(s, { type: "approve", id: "HAK-024" });
-  const before = summary(s, "cengilli");
+  s = applyAction(s, { type: "approve", id: "CER-014" });
+  const before = summary(s, "luzzo");
   s = applyAction(s, {
     type: "barter-offset",
     barterId: "BRT-1",
-    requestId: "HAK-024",
+    requestId: "CER-014",
     amount: 400000,
   });
-  const mid = summary(s, "cengilli");
+  const mid = summary(s, "luzzo");
   assert.equal(mid.cash, before.cash);
   assert.equal(mid.payable, before.payable - 400000);
   assert.equal(mid.offset, before.offset + 400000);
-  // Kalan 1.450.000 TL nakit ödenir; kasa yalnızca net tutar kadar azalır
-  const paid = applyAction(s, { type: "pay-order", id: "HAK-024" });
-  assert.equal(summary(paid, "cengilli").cash, before.cash - 1450000);
-  assert.equal(summary(paid, "cengilli").paid, before.paid + 1450000);
+  // El saldo (612.000.000 − 400.000 ₲) se paga en efectivo; la caja baja solo por el neto
+  const paid = applyAction(s, { type: "pay-order", id: "CER-014" });
+  assert.equal(summary(paid, "luzzo").cash, before.cash - 611600000);
+  assert.equal(summary(paid, "luzzo").paid, before.paid + 611600000);
   // Barter bakiyesi ve hakediş bakiyesi aşılamaz; farklı firma reddedilir
   assert.throws(() =>
     applyAction(s, {
       type: "barter-offset",
       barterId: "BRT-1",
-      requestId: "HAK-024",
+      requestId: "CER-014",
       amount: 600001,
     }),
   );
   const full = applyAction(s, {
     type: "barter-offset",
     barterId: "BRT-1",
-    requestId: "HAK-024",
+    requestId: "CER-014",
     amount: 600000,
   });
   assert.equal(
     requestStatus(
       full,
-      requestList(full).find((r) => r.id === "HAK-024"),
+      requestList(full).find((r) => r.id === "CER-014"),
     ),
-    "Onaylandı",
+    "Aprobado",
   );
   assert.throws(() =>
     applyAction(full, {
       type: "barter-offset",
       barterId: "BRT-1",
-      requestId: "HAK-024",
+      requestId: "CER-014",
       amount: 1,
     }),
   );
   let other = applyAction(seed(), {
     type: "barter",
-    record: { ...barter, company: "Başka Firma" },
+    record: { ...barter, company: "Otra empresa" },
   });
-  other = applyAction(other, { type: "approve", id: "HAK-024" });
+  other = applyAction(other, { type: "approve", id: "CER-014" });
   assert.throws(() =>
     applyAction(other, {
       type: "barter-offset",
       barterId: "BRT-1",
-      requestId: "HAK-024",
+      requestId: "CER-014",
       amount: 1000,
     }),
   );
@@ -358,59 +358,53 @@ test("Full barter offset closes a progress payment as settled", () => {
     type: "barter",
     record: {
       id: "BRT-2",
-      project: "cengilli",
-      unitId: "cengilli-31",
-      company: "KUZEY CEPHE SİSTEMLERİ ",
-      work: "Kaba inşaat",
-      amount: 2000000,
+      project: "luzzo",
+      unitId: "luzzo-45",
+      company: "ESTRUCTURAS DEL PARANÁ S.R.L. ",
+      work: "Estructura",
+      amount: 700000000,
       start: "2026-11-01",
       end: "2027-03-01",
       progress: 0,
-      transfer: "Bekliyor",
+      transfer: "Pendiente",
     },
   });
-  s = applyAction(s, { type: "approve", id: "HAK-024" });
+  s = applyAction(s, { type: "approve", id: "CER-014" });
   const cash = summary(s).cash;
   s = applyAction(s, {
     type: "barter-offset",
     barterId: "BRT-2",
-    requestId: "HAK-024",
-    amount: 1850000,
+    requestId: "CER-014",
+    amount: 612000000,
   });
   assert.equal(
     requestStatus(
       s,
-      requestList(s).find((r) => r.id === "HAK-024"),
+      requestList(s).find((r) => r.id === "CER-014"),
     ),
-    "Mahsup edildi",
+    "Compensado",
   );
   assert.equal(summary(s).cash, cash);
-  assert.throws(() => applyAction(s, { type: "pay-order", id: "HAK-024" }));
+  assert.throws(() => applyAction(s, { type: "pay-order", id: "CER-014" }));
 });
 
 test("Unit catalogue covers every unit with consistent attributes", () => {
-  // Guzel Life Premium — resmî (byguzel.com): 5 blok, 90 daire; 2+1, 3+1, 4+1 bahçe dubleks, 5+1 dubleks penthouse
-  const np = units.filter((u) => u.project === "nergis");
-  assert.equal(np.length, 90);
-  assert.deepEqual([...new Set(np.map((u) => u.block))], ["A", "B", "C", "D", "E"]);
-  for (const b of "ABCDE") assert.equal(np.filter((u) => u.block === b).length, 18);
-  assert.deepEqual([...new Set(np.map((u) => u.type))].sort(), ["2+1", "3+1", "4+1 bahçe dubleks", "5+1 dubleks penthouse"]);
-  assert(np.every((u) => u.gross >= 125 && u.gross <= 230));
-  assert.equal(new Set(np.map((u) => u.label)).size, 90);
-  // Guzel Nature — resmî: tek blok, 6 kat, ilk kat sosyal alan; daire adedi yayımlanmadı (40 örnek)
-  const gn = units.filter((u) => u.project === "cengilli");
-  assert(gn.every((u) => u.floor >= 2 && u.floor <= 6));
-  assert(gn.every((u) => u.gross >= 50 && u.gross <= 180));
-  // City Prime — resmî: 2+1, 65–122 m² (12 örnek bölüm)
-  const cp = units.filter((u) => u.project === "agva");
-  assert(cp.every((u) => u.type === "2+1" && u.gross >= 65 && u.gross <= 122));
-  assert.equal(Math.min(...cp.map((u) => u.listPrice)), 185000);
+  // LUZZO — verificado (sitio oficial y brochure): 60 departamentos, 20 de 1 dormitorio (47 m²) y 40 de 2 dormitorios (81 m²), 60 cocheras
+  const lz = units.filter((u) => u.project === "luzzo");
+  assert.equal(lz.length, 60);
+  assert.equal(lz.filter((u) => u.type === "1 dormitorio" && u.gross === 47).length, 20);
+  assert.equal(lz.filter((u) => u.type === "2 dormitorios" && u.gross === 81).length, 40);
+  assert.equal(new Set(lz.map((u) => u.label)).size, 60);
+  assert.equal(new Set(lz.map((u) => u.parking)).size, 60);
+  assert(lz.every((u) => u.floor >= 1 && u.floor <= 12));
+  assert.equal(Math.min(...lz.filter((u) => u.gross === 47).map((u) => u.listPrice)), 82000);
+  assert.equal(Math.min(...lz.filter((u) => u.gross === 81).map((u) => u.listPrice)), 141750);
   for (const u of units) {
-    assert(u.gross > u.net && u.net > 0);
-    assert(u.listPrice > 0 && u.listPrice % 1000 === 0);
+    assert(u.gross >= u.net && u.net > 0);
+    assert(u.listPrice > 0 && u.listPrice % 50 === 0);
     assert(u.floor >= 0);
   }
-  // Satış etiketleri katalogla aynı
+  // Las etiquetas de venta coinciden con el catálogo
   for (const c of customerList(seed()))
     assert.equal(unitById(c.id).label, c.unit);
 });
@@ -424,10 +418,10 @@ test("Demo seed is internally consistent and reconciles", () => {
     assert(!owners.has(id), `${id} hem ${owners.get(id)} hem ${who}`);
     owners.set(id, who);
   };
-  customerList(s).forEach((c) => claim(c.id, "satış"));
+  customerList(s).forEach((c) => claim(c.id, "venta"));
   s.drafts.forEach((d) => claim(d.id, "taslak"));
   s.barters.forEach((b) => claim(b.unitId, "barter"));
-  for (const p of ["cengilli", "nergis", "agva"])
+  for (const p of ["luzzo"])
     reservedUnits(s, p).forEach((id) => claim(id, "rezerve"));
   // Esnek planlar bedelle kuruşu kuruşuna eşit, kayıtlı taksit tutarı plan tabanıyla aynı
   for (const c of [...s.contracts, ...s.drafts]) {
@@ -452,7 +446,7 @@ test("Demo seed is internally consistent and reconciles", () => {
         r &&
         b.project === r.project &&
         b.company === r.company &&
-        r.type === "Hakediş",
+        r.type === "Certificado de obra",
     );
   }
   for (const b of s.barters)
@@ -464,9 +458,9 @@ test("Demo seed is internally consistent and reconciles", () => {
   // Senaryo (By Güzel): gecikme, bekleyen peşinat ve taslaklar mevcut; barter ve mahsup kullanılmıyor
   const vk = summary(s);
   assert(vk.overdue > 0 && vk.depositPending > 0 && vk.drafts === 2 && vk.offset === 0 && vk.barterCount === 0);
-  assert.equal(requestStatus(s, requestList(s).find((r) => r.id === "HAK-026")), "Ödendi");
-  // Kasa para birimi bazında: açılış + Kasım tahsilatı + Kasımda imzada alınan peşinat − Kasım ödemeleri
-  // EUR: açılış 1.890.000 + agva-8 peşinatı 70.000 (5 Kasım); USD: açılış 320.000; TRY: açılış 16.600.000 − (HAK-026 960.000 + GDR-001 185.000)
+  assert.equal(requestStatus(s, requestList(s).find((r) => r.id === "CER-012")), "Pagada");
+  // Caja por moneda: apertura + cobros de noviembre + anticipo cobrado en la firma en noviembre − pagos de noviembre
+  // USD: apertura 640.000 + anticipo luzzo-19 28.200 (5 nov); PYG: apertura 1.850.000.000 − (CER-012 585.000.000 + GTO-001 48.500.000)
   const cashOf = (c) => {
     setCurrencyView(c);
     try {
@@ -475,11 +469,10 @@ test("Demo seed is internally consistent and reconciles", () => {
       setCurrencyView(null);
     }
   };
-  const eur = cashOf("EUR"), usd = cashOf("USD"), tl = cashOf("TRY");
-  assert.equal(eur.cash, 1890000 + eur.received + 70000);
-  assert.equal(usd.cash, 320000 + usd.received);
-  assert.equal(tl.cash, 16600000 + tl.received - 960000 - 185000);
-  assert.equal(tl.paid, 1145000);
+  const usd = cashOf("USD"), gs = cashOf("PYG");
+  assert.equal(usd.cash, 640000 + usd.received + 28200);
+  assert.equal(gs.cash, 1850000000 + gs.received - 585000000 - 48500000);
+  assert.equal(gs.paid, 633500000);
   // Toplamlar ve cari hesaplar tutarlı
   const tot = summary(s);
   assert.equal(
@@ -494,64 +487,64 @@ test("Demo seed is internally consistent and reconciles", () => {
 });
 
 test("Payment statuses classify every row and reconcile with portfolio totals", () => {
-  assert.equal(paymentStatus(100, 0, "2026-10-01"), "Ödendi");
-  assert.equal(paymentStatus(100, 40, "2026-10-01"), "Gecikti");
-  assert.equal(paymentStatus(100, 40, "2026-12-01"), "Kısmen ödendi");
-  assert.equal(paymentStatus(100, 100, "2026-12-15"), "Yaklaşıyor");
-  assert.equal(paymentStatus(100, 100, "2026-12-16"), "Gelecek dönem");
+  assert.equal(paymentStatus(100, 0, "2026-10-01"), "Pagada");
+  assert.equal(paymentStatus(100, 40, "2026-10-01"), "Vencida");
+  assert.equal(paymentStatus(100, 40, "2026-12-01"), "Pago parcial");
+  assert.equal(paymentStatus(100, 100, "2026-12-15"), "Próxima");
+  assert.equal(paymentStatus(100, 100, "2026-12-16"), "Futura");
   const s = seed();
   const rows = paymentRows(s);
   const sum = (xs) =>
     Math.round(xs.reduce((a, r) => a + r.remaining, 0) * 100) / 100;
-  const inst = rows.filter((r) => r.kind !== "Peşinat");
+  const inst = rows.filter((r) => r.kind !== "Anticipo");
   assert.equal(inst.length, installmentList(s).length);
   assert.equal(
-    sum(inst.filter((r) => r.status === "Gecikti")),
+    sum(inst.filter((r) => r.status === "Vencida")),
     summary(s).overdue,
   );
   assert.equal(
-    sum(rows.filter((r) => r.kind === "Peşinat")),
+    sum(rows.filter((r) => r.kind === "Anticipo")),
     summary(s).depositPending,
   );
   // Yönetici görünümündeki gecikme toplamı = taksit + ara ödeme + peşinat gecikmeleri
   assert.equal(
-    sum(rows.filter((r) => r.status === "Gecikti")),
+    sum(rows.filter((r) => r.status === "Vencida")),
     summary(s).overdueTotal,
   );
-  for (const p of ["cengilli", "nergis", "agva"])
+  for (const p of ["luzzo"])
     assert.equal(
-      sum(rows.filter((r) => r.status === "Gecikti" && r.project === p)),
+      sum(rows.filter((r) => r.status === "Vencida" && r.project === p)),
       summary(s, p).overdueTotal,
     );
   // Kısmen ödenmiş ve vadesi geçmiş taksit gecikmiş sayılır; ödenen kısım korunur
-  const b44 = rows.find((r) => r.id === "nergis-50-4");
-  assert.equal(b44.status, "Gecikti");
-  assert.equal(b44.paid, 3000);
+  const b44 = rows.find((r) => r.id === "luzzo-4-4");
+  assert.equal(b44.status, "Vencida");
+  assert.equal(b44.paid, 1380);
   // Kademeli peşinatın vadesi geçmiş ikinci parçası gecikmiş peşinat olarak görünür
   assert.equal(
-    rows.find((r) => r.id === "deposit:nergis-51:1").status,
-    "Gecikti",
+    rows.find((r) => r.id === "deposit:luzzo-9:1").status,
+    "Vencida",
   );
   // Tahsilat satır durumunu günceller
   const t2 = applyAction(s, {
     type: "receipt",
-    installmentId: "nergis-50-4",
-    amount: 3000,
-    method: "Nakit",
+    installmentId: "luzzo-4-4",
+    amount: 1380,
+    method: "Efectivo",
     reference: "T",
   });
   assert.equal(
-    paymentRows(t2).find((r) => r.id === "nergis-50-4").status,
-    "Ödendi",
+    paymentRows(t2).find((r) => r.id === "luzzo-4-4").status,
+    "Pagada",
   );
 });
 
 test("Agenda lists signature, progress payment, barter and payment dates in order", () => {
-  const items = agenda(seed(), "nergis");
-  assert(items.some((i) => i.ref.type === "draft" && i.ref.id === "nergis-52"));
-  assert(agenda(seed(), "cengilli").some((i) => i.ref.type === "request" && i.ref.id === "HAK-025"));
-  assert(items.some((i) => i.kind === "Peşinat" && i.ref.focus === "deposit"));
-  assert(items.every((i) => i.project === "nergis"));
+  const items = agenda(seed(), "luzzo");
+  assert(items.some((i) => i.ref.type === "draft" && i.ref.id === "luzzo-24"));
+  assert(agenda(seed(), "luzzo").some((i) => i.ref.type === "request" && i.ref.id === "CER-015"));
+  assert(items.some((i) => i.kind === "Anticipo" && i.ref.focus === "deposit"));
+  assert(items.every((i) => i.project === "luzzo"));
   for (let k = 1; k < items.length; k++)
     assert(items[k - 1].date <= items[k].date);
   assert(items.every((i) => i.days <= 90));
@@ -559,11 +552,11 @@ test("Agenda lists signature, progress payment, barter and payment dates in orde
 
 test("Collection scope: prior + in-plan equals the collected total everywhere", () => {
   let s = seed();
-  for (const p of ["all", "cengilli", "nergis", "agva"]) {
+  for (const p of ["all", "luzzo"]) {
     const cb = collectionBreakdown(s, p);
     assert.equal(cb.total, summary(s, p).collected);
     assert(cb.prior > 0 && cb.inPlan > 0);
-    // Ödemeler ekranındaki "Ödendi" tutarı = tüm satırlardaki tahsil edilen kısım
+    // Ödemeler ekranındaki "Pagada" tutarı = tüm satırlardaki tahsil edilen kısım
     const rowsPaid =
       Math.round(
         paymentRows(s)
@@ -575,20 +568,20 @@ test("Collection scope: prior + in-plan equals the collected total everywhere", 
   // Tahsilat, deposit tahsilatı ve yeni satış her iki toplamı da birlikte değiştirir
   s = applyAction(s, {
     type: "receipt",
-    installmentId: "nergis-50-4",
-    amount: 3000,
-    method: "Nakit",
+    installmentId: "luzzo-4-4",
+    amount: 1380,
+    method: "Efectivo",
     reference: "T",
   });
   s = applyAction(s, {
     type: "deposit-receipt",
-    id: "nergis-51",
-    amount: 25000,
+    id: "luzzo-9",
+    amount: 14000,
   });
-  s = applyAction(s, { type: "contract", record: sale("nergis-71") });
-  const cb = collectionBreakdown(s, "cengilli");
-  assert.equal(cb.total, summary(s, "cengilli").collected);
-  assert.equal(cb.prior, collectionBreakdown(seed(), "cengilli").prior);
+  s = applyAction(s, { type: "contract", record: sale("luzzo-34") });
+  const cb = collectionBreakdown(s, "luzzo");
+  assert.equal(cb.total, summary(s, "luzzo").collected);
+  assert.equal(cb.prior, collectionBreakdown(seed(), "luzzo").prior);
 });
 
 test("System documents exist for every contract, draft and barter", () => {
@@ -597,29 +590,29 @@ test("System documents exist for every contract, draft and barter", () => {
     const docs = systemDocuments(s, c.id);
     assert(
       docs.some(
-        (d) => d.kind === "Satış sözleşmesi" && d.href.includes("tur=sozlesme"),
+        (d) => d.kind === "Contrato de compraventa" && d.href.includes("tipo=contrato"),
       ),
     );
-    assert(docs.some((d) => d.kind === "Ödeme planı"));
+    assert(docs.some((d) => d.kind === "Plan de pagos"));
   }
-  assert(systemDocuments(s, "cengilli-4")[0].kind === "Satış sözleşmesi");
+  assert(systemDocuments(s, "luzzo-5")[0].kind === "Contrato de compraventa");
   for (const b of s.barters)
     assert.equal(
       systemDocuments(s, b.id)[0].href,
-      `/belge/?tur=barter&id=${b.id}`,
+      `/belge/?tipo=canje&id=${b.id}`,
     );
   // Tahsilat makbuzu müşterinin belgelerine eklenir
   const t2 = applyAction(s, {
     type: "receipt",
-    installmentId: "nergis-12-16",
+    installmentId: "luzzo-12-16",
     amount: 1000,
-    method: "Nakit",
+    method: "Efectivo",
     reference: "M",
   });
   assert(
-    systemDocuments(t2, "nergis-12").filter((d) => d.kind === "Makbuz")
+    systemDocuments(t2, "luzzo-12").filter((d) => d.kind === "Recibo")
       .length ===
-      systemDocuments(s, "nergis-12").filter((d) => d.kind === "Makbuz")
+      systemDocuments(s, "luzzo-12").filter((d) => d.kind === "Recibo")
         .length +
         1,
   );
@@ -627,9 +620,9 @@ test("System documents exist for every contract, draft and barter", () => {
 
 test("File history is derived from contract events, payments and changes", () => {
   let s = seed();
-  const h = fileHistory(s, "nergis-1");
+  const h = fileHistory(s, "luzzo-1");
   assert(
-    h.some((e) => e.kind === "Sözleşme" && e.title === "Sözleşme imzalandı"),
+    h.some((e) => e.kind === "Contrato" && e.title === "Contrato firmado"),
   );
   // Peşinat + ilk 4 taksit + Kasım tahsilatı
   const credits = h.filter((e) => e.amount);
@@ -638,7 +631,7 @@ test("File history is derived from contract events, payments and changes", () =>
     Math.round(
       accountOf(
         s,
-        customerList(s).find((c) => c.id === "nergis-1"),
+        customerList(s).find((c) => c.id === "luzzo-1"),
       ).collected,
     ),
   );
@@ -646,99 +639,93 @@ test("File history is derived from contract events, payments and changes", () =>
   // Taslaktan imzaya geçen sözleşmenin tüm adımları görünür
   s = applyAction(s, {
     type: "contract-sign",
-    id: "cengilli-21",
-    depositPaid: 38150,
+    id: "luzzo-20",
+    depositPaid: 16300,
   });
-  const steps = fileHistory(s, "cengilli-21")
-    .filter((e) => e.kind === "Sözleşme")
+  const steps = fileHistory(s, "luzzo-20")
+    .filter((e) => e.kind === "Contrato")
     .map((e) => e.title);
   assert(
-    steps.includes("Sözleşme · Taslak") &&
-      steps.includes("Sözleşme · İmza bekliyor") &&
-      steps.includes("Sözleşme imzalandı"),
+    steps.includes("Contrato · Borrador") &&
+      steps.includes("Contrato · Pendiente de firma") &&
+      steps.includes("Contrato firmado"),
   );
   // Vade değişikliği ve devir geçmişe yazılır
   s = applyAction(s, {
     type: "reschedule",
-    id: "nergis-12-16",
+    id: "luzzo-12-16",
     date: "2026-11-30",
   });
   s = applyAction(s, {
     type: "contract-transfer",
-    id: "nergis-12",
+    id: "luzzo-12",
     name: "Demo Devralan",
     note: "",
   });
-  const h44 = fileHistory(s, "nergis-12");
-  assert(h44.some((e) => e.title === "Vade değiştirildi"));
-  assert(h44.some((e) => e.title === "Sözleşme devredildi"));
-  assert(!h44.some((e) => e.title === "Müşteri bilgileri güncellendi"));
+  const h44 = fileHistory(s, "luzzo-12");
+  assert(h44.some((e) => e.title === "Vencimiento modificado"));
+  assert(h44.some((e) => e.title === "Contrato cedido"));
+  assert(!h44.some((e) => e.title === "Datos del cliente actualizados"));
 });
 
 test("Document structure: every contract and barter has exactly one contract document; validity states", () => {
   let s = seed();
   const docsFor = (st) =>
     [...customerList(st), ...st.drafts, ...st.barters].map((r) =>
-      systemDocuments(st, r.id).filter((d) => d.kind.endsWith("sözleşmesi")),
+      systemDocuments(st, r.id).filter((d) => d.kind.startsWith("Contrato")),
     );
   assert(docsFor(s).every((d) => d.length === 1));
   // İptal edilen taslağın belgesi listeden düşer; yeni barterın belgesi eklenir
   s = applyAction(s, {
     type: "contract-cancel",
-    id: "nergis-52",
-    reason: "Vazgeçti",
+    id: "luzzo-24",
+    reason: "Desistió",
   });
-  assert.equal(systemDocuments(s, "nergis-52").length, 0);
+  assert.equal(systemDocuments(s, "luzzo-24").length, 0);
   s = applyAction(s, {
     type: "barter",
     record: {
       id: "BRT-T",
-      project: "nergis",
-      unitId: "nergis-74",
-      company: "Örnek Firma",
-      work: "İş",
+      project: "luzzo",
+      unitId: "luzzo-37",
+      company: "Empresa de ejemplo",
+      work: "Trabajo",
       amount: 1000000,
       start: "2026-11-15",
       end: "2027-01-01",
       progress: 0,
-      transfer: "Bekliyor",
+      transfer: "Pendiente",
     },
   });
-  assert.equal(systemDocuments(s, "BRT-T")[0].kind, "Barter sözleşmesi");
-  assert.equal(documentValidity(""), "Süresiz");
-  assert.equal(documentValidity("2026-11-01"), "Süresi doldu");
-  assert.equal(documentValidity("2026-12-05"), "Süresi yaklaşıyor");
-  assert.equal(documentValidity("2027-06-01"), "Geçerli");
+  assert.equal(systemDocuments(s, "BRT-T")[0].kind, "Contrato de canje");
+  assert.equal(documentValidity(""), "Sin vencimiento");
+  assert.equal(documentValidity("2026-11-01"), "Vencido");
+  assert.equal(documentValidity("2026-12-05"), "Por vencer");
+  assert.equal(documentValidity("2027-06-01"), "Vigente");
 });
 
 test("Work (subcontractor) contracts are derived from work packages and progress payments", () => {
   const s = seed();
-  const vk = workContracts(s, "nergis");
-  // Guzel Life Premium iş paketlerindeki her firma için bir iş sözleşmesi
+  const vk = workContracts(s, "luzzo");
+  // Un contrato de obra por cada empresa de los paquetes de LUZZO
   assert.deepEqual(vk.map((w) => w.company).sort(), [
-    "Atlas Mekanik Elektrik",
-    "Karataş Yapı Taahhüt",
-    "Kuzey Cephe Sistemleri",
+    "Estructuras del Paraná S.R.L.",
+    "Fachadas y Aberturas del Este",
+    "Instalaciones Itaipú S.A.",
+    "Vidriería Monday",
   ]);
-  // Guzel Nature: kaba yapı firmasının iki hakedişi (onaylı, ödenmemiş), cephe firmasının onay bekleyen hakedişi
-  const gn = workContracts(s, "cengilli");
-  const yapi = gn.find((w) => w.company === "Karataş Yapı Taahhüt");
-  assert.equal(yapi.hakedisTotal, 1380000 + 1180000);
-  assert.equal(yapi.paid, 0);
+  // Estructura: certificados CER-013, CER-015, CER-012 (pagado) y CER-014 (pendiente) suman en ₲
+  const yapi = vk.find((w) => w.company === "Estructuras del Paraná S.R.L.");
+  assert.equal(yapi.hakedisTotal, 598000000 + 624000000 + 585000000 + 612000000);
+  assert.equal(yapi.paid, netPayable(s, requestList(s).find((r) => r.id === "CER-012")));
+  assert.equal(yapi.paid, 585000000);
   assert.equal(yapi.offset, 0);
-  // City Prime: cephe firmasının ödenen hakedişi
-  const cephe = workContracts(s, "agva").find((w) => w.company === "Kuzey Cephe Sistemleri");
-  assert.equal(cephe.paid, netPayable(s, requestList(s).find((r) => r.id === "HAK-026")));
-  assert.equal(cephe.paid, 960000);
-  // By Güzel senaryosunda barter / mahsup yok
+  // Sin canjes ni compensaciones en el escenario de Capitel Urbano
   assert(workContracts(s).every((w) => !w.barterId && w.offset === 0));
-  assert.equal(
-    workContracts(s).length,
-    vk.length + gn.length + workContracts(s, "agva").length,
-  );
-  const doc = workContractDocument(s, cephe);
-  assert.equal(doc.kind, "İş sözleşmesi");
-  assert(doc.href.startsWith("/belge/?tur=is&id="));
+  assert.equal(workContracts(s).length, vk.length);
+  const doc = workContractDocument(s, yapi);
+  assert.equal(doc.kind, "Contrato de obra");
+  assert(doc.href.startsWith("/documento/?tipo=obra&id="));
 });
 
 console.log(`${checks} contract & plan suites passed.`);

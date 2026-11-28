@@ -125,7 +125,7 @@ export default function CompanyOverview() {
                 </div>
               )}
               <header>
-                <span className={`project-dot ${p.id === "alion" ? "bronze" : ""}`} />
+                <span className={`project-dot ${p.id === "luzzo" ? "bronze" : ""}`} />
                 <div>
                   <h2>{p.name}</h2>
                   <p>

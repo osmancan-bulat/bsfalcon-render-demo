@@ -175,7 +175,7 @@ export default function PaymentsTab({
                   ];
                 }),
               ],
-              "capitel-odeme-takibi.csv",
+              "capitel-seguimiento-de-pagos.csv",
             )
           }
         >

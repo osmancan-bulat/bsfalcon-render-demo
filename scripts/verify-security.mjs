@@ -1,9 +1,9 @@
-// DEMO güvenlik katmanı: şifre özeti, giriş/kilitleme, oturum süresi, TOTP, rol yetkileri ve işlem denetimi.
+// Capa de seguridad DEMO: resumen de contraseña, ingreso/bloqueo, sesión, TOTP, roles, proyectos y control de operaciones.
 import assert from "node:assert/strict";
 import {
   emptyStore, hashPassword, verifyPassword, passwordProblem, generatePassword, attemptLogin, sessionExpired, reauthValid,
   totpCode, verifyTotp, newTotpSecret, base32Decode, base32Encode, can, canSection, checkAction, effectivePermissions,
-  ROLE_DEFAULTS, ROLES, MODULES, SECTION_MODULE, DEFAULT_SETTINGS,
+  ROLE_DEFAULTS, ROLES, MODULES, SECTION_MODULE, DEFAULT_SETTINGS, canProject,
 } from "../lib/security.ts";
 import fs from "node:fs";
 
@@ -14,7 +14,7 @@ const test = async (name, fn) => {
   console.log("PASS:", name);
 };
 const user = async (over = {}) => ({
-  id: over.id ?? "USR-1", username: over.username ?? "yonetici", email: over.email ?? "yonetici@ornek.test", name: "Demo Yönetici",
+  id: over.id ?? "USR-1", username: over.username ?? "yonetici", email: over.email ?? "yonetici@ornek.test", name: "Administrador demo",
   role: over.role ?? "admin", active: over.active ?? true, failed: 0, createdAt: 0,
   ...(await hashPassword(over.password ?? "Kuzey2026yildiz")), ...over,
 });
@@ -28,7 +28,7 @@ await test("No password is hard-coded; only salted PBKDF2-SHA256 hashes are stor
   assert(a.iterations >= 200000);
   assert(await verifyPassword(a, "Kuzey2026yildiz"));
   assert(!(await verifyPassword(a, "kuzey2026yildiz")));
-  assert.equal(passwordProblem("kisa1"), "Şifre en az 10 karakter olmalı.");
+  assert.equal(passwordProblem("corta1"), "La contraseña debe tener al menos 10 caracteres.");
   assert(passwordProblem("yalnizcaharf"));
   assert(passwordProblem("yonetici2026x", "yonetici"));
   assert(passwordProblem("Sifre12345678"));
@@ -44,7 +44,7 @@ await test("Login: username or e-mail, generic error, remaining attempts, lockou
   assert.equal(r.store.logins[0].ok, true);
   r = await attemptLogin(s, "yok-boyle", "x", 1000);
   assert.equal(r.result.ok, false);
-  assert.equal(r.result.message, "Kullanıcı adı / e-posta veya şifre hatalı.");
+  assert.equal(r.result.message, "Usuario / correo o contraseña incorrectos.");
   // Aynı mesaj hem olmayan kullanıcı hem hatalı şifre için (kullanıcı varlığı açığa çıkmaz)
   const wrong = await attemptLogin(s, "yonetici", "yanlis-sifre1", 1000);
   assert.equal(wrong.result.message, r.result.message);
@@ -70,8 +70,8 @@ await test("Login: username or e-mail, generic error, remaining attempts, lockou
 await test("Session expires after idle time and absolute lifetime; re-authentication window", async () => {
   const st = DEFAULT_SETTINGS;
   assert.equal(sessionExpired({ startedAt: 0, lastActive: 0 }, st, 60000), null);
-  assert.match(sessionExpired({ startedAt: 0, lastActive: 0 }, st, st.idleMinutes * 60000 + 1), /işlem yapılmadığı/);
-  assert.match(sessionExpired({ startedAt: 0, lastActive: st.absoluteHours * 3600000 }, st, st.absoluteHours * 3600000 + 1), /süresi doldu/);
+  assert.match(sessionExpired({ startedAt: 0, lastActive: 0 }, st, st.idleMinutes * 60000 + 1), /inactividad/);
+  assert.match(sessionExpired({ startedAt: 0, lastActive: st.absoluteHours * 3600000 }, st, st.absoluteHours * 3600000 + 1), /venció/);
   assert(reauthValid(1000, st, 1000 + 60000));
   assert(!reauthValid(1000, st, 1000 + st.reauthMinutes * 60000 + 1));
   assert(!reauthValid(undefined, st, 1000));
@@ -94,39 +94,65 @@ await test("TOTP second factor follows RFC 6238 and accepts ±1 time step", asyn
   assert(r.result.ok && r.result.needsTotp);
 });
 
-await test("Role matrix: six roles, every screen mapped, sales cannot see company finances, viewer cannot act", async () => {
+await test("Role matrix: six Capitel roles, every screen mapped, sales cannot see company finances, viewer cannot act", async () => {
   assert.equal(ROLES.length, 6);
+  assert.deepEqual(ROLES.map((r) => r.id), ["admin", "architect", "finance", "sales", "buildings", "viewer"]);
+  assert.equal(ROLES[0].label, "Propietario / Administrador general");
   for (const r of ROLES) for (const m of MODULES) assert(["none", "view", "edit"].includes(ROLE_DEFAULTS[r.id].modules[m.id]));
-  const sections = JSON.parse(JSON.stringify(Object.keys(SECTION_MODULE)));
-  for (const s of ["finans", "butce", "raporlar", "odemeler", "musteriler", "araclar", "guvenlik", "kat-karsiligi"]) assert(sections.includes(s), s);
+  const sections = Object.keys(SECTION_MODULE);
+  // Cada ruta de la aplicación tiene módulo asignado
+  const routes = fs.readFileSync("app/[section]/page.tsx", "utf8").match(/"([a-z-]+)",/g).map((x) => x.slice(1, -2));
+  for (const r of routes) assert(sections.includes(r), r);
   const sales = { role: "sales" };
-  assert(canSection(sales, "musteriler") && canSection(sales, "sozlesmeler"));
-  for (const s of ["finans", "butce", "raporlar", "yonetim", "guvenlik", "operasyon", "odemeler"]) assert(!canSection(sales, s), s);
+  assert(canSection(sales, "clientes") && canSection(sales, "contratos") && canSection(sales, "unidades"));
+  for (const s of ["caja", "presupuestos", "informes", "configuracion", "seguridad", "certificaciones", "impuestos", "edificios"]) assert(!canSection(sales, s), s);
   assert.equal(checkAction(sales, "contract"), null);
   assert(checkAction(sales, "pay-order"));
   assert(checkAction(sales, "expense"));
+  assert(checkAction(sales, "receipt"), "ventas no registra cobros por defecto");
   const viewer = { role: "viewer" };
-  for (const t of ["receipt", "contract", "share-assign", "vehicle-km", "approve"]) assert(checkAction(viewer, t), t);
+  for (const t of ["receipt", "contract", "vehicle-km", "approve", "bld-fee-pay", "tax-done"]) assert(checkAction(viewer, t), t);
   assert(!effectivePermissions(viewer).flags.sensitiveDocs);
-  const acc = { role: "accounting" };
-  assert.equal(checkAction(acc, "receipt"), null);
-  assert(checkAction(acc, "approve"), "accounting cannot approve by default");
-  assert(!can(acc, "guvenlik"));
-  const site = { role: "site" };
-  assert.equal(checkAction(site, "vehicle-obligation-complete"), null);
-  assert(!canSection(site, "finans"));
-  assert(checkAction({ role: "owner" }, "reset"), "only admin resets");
+  const fin = { role: "finance" };
+  assert.equal(checkAction(fin, "receipt"), null);
+  assert.equal(checkAction(fin, "tax-done"), null);
+  assert(checkAction(fin, "approve"), "finanzas no aprueba por defecto");
+  assert(!can(fin, "guvenlik"));
+  const arch = { role: "architect" };
+  assert.equal(checkAction(arch, "work"), null);
+  assert.equal(checkAction(arch, "request"), null);
+  assert(!canSection(arch, "informes") && !canSection(arch, "seguridad"));
+  assert(!effectivePermissions(arch).flags.sensitiveDocs);
+  const bld = { role: "buildings" };
+  assert.equal(checkAction(bld, "bld-fee-pay"), null);
+  assert.equal(checkAction(bld, "bld-booking"), null);
+  assert(checkAction(bld, "receipt"), "edificios no cobra cuotas de compraventa");
+  assert(!canSection(bld, "caja") && canSection(bld, "edificios"));
+  assert(checkAction({ role: "finance" }, "reset"), "solo el administrador general reinicia");
   assert.equal(checkAction({ role: "admin" }, "reset"), null);
   assert(checkAction(null, "receipt"));
 });
 
-await test("Per-user overrides change what a single user can see and do", async () => {
+await test("Per-user overrides and project access change what a single user can see and do", async () => {
   const u = { role: "sales", overrides: { tahsilat: "edit", satis: "view" }, flagOverrides: { download: true } };
   assert.equal(checkAction(u, "receipt"), null);
   assert(checkAction(u, "contract"));
   assert(effectivePermissions(u).flags.download);
-  assert(!canSection({ role: "sales", overrides: { musteriler: "none" } }, "araclar"));
-  assert(!canSection({ role: "sales", overrides: { satis: "none" } }, "musteriler"));
+  assert(!canSection({ role: "sales", overrides: { satis: "none" } }, "clientes"));
+  // Acceso por proyecto: vacío = todos; lista = solo esos proyectos y nunca "todos"
+  assert(canProject({}, "luzzo") && canProject({}, "all"));
+  assert(canProject({ projects: ["luzzo"] }, "luzzo"));
+  assert(!canProject({ projects: ["luzzo"] }, "all"));
+  assert(!canProject({ projects: ["luzzo"] }, "otro"));
+  assert(!canProject(null, "luzzo"));
+});
+
+await test("Source has no developer master account, backdoor or bundled credentials", async () => {
+  const files = ["lib/security.ts", "components/security/auth.tsx", "components/login.tsx", "components/security/security-center.tsx"];
+  const src = files.map((f) => fs.readFileSync(f, "utf8")).join(String.fromCharCode(10));
+  assert(!/(master|backdoor|superuser|god[-_ ]?mode|bypass)/i.test(src.replace(/contrase(ñ|n)as? maestras?|cuentas maestras|accesos ocultos/gi, "")), "backdoor-like identifier");
+  assert(!/password\s*[:=]\s*["'][^"']{6,}["']/i.test(src), "hard-coded password literal");
+  assert(!/(@capitel|@grupocapitel|@gmail\.com)/i.test(src), "real e-mail in auth sources");
 });
 
 console.log(`${checks} security suites passed.`);

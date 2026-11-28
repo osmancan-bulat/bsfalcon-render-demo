@@ -34,7 +34,7 @@ test("Portfolio totals reconcile across project scopes", () => {
   ])
     assert.equal(
       all[key],
-      summary(seed(), "cengilli")[key] + summary(seed(), "nergis")[key] + summary(seed(), "agva")[key],
+      summary(seed(), "luzzo")[key],
     );
   assert.equal(all.revenue, all.collected + all.balance);
 });
@@ -87,7 +87,7 @@ test("Partial receipt updates customer balance, overdue, cash, and totals", () =
 });
 test("Approval creates payable; payment reduces cash exactly once without doubling cost", () => {
   let s = seed();
-  const r = requestList(s).find((r) => r.id === "HAK-024"),
+  const r = requestList(s).find((r) => r.id === "CER-014"),
     before = summary(s);
   assert.throws(() => applyAction(s, { type: "pay-order", id: r.id }));
   s = applyAction(s, { type: "approve", id: r.id });
@@ -104,42 +104,42 @@ test("Approval creates payable; payment reduces cash exactly once without doubli
 });
 test("Purchase revision, reapproval and delivery lifecycle", () => {
   let s = seed();
-  s = applyAction(s, { type: "reject", id: "SAT-018" });
+  s = applyAction(s, { type: "reject", id: "OC-021" });
   assert.equal(
     requestStatus(
       s,
-      requestList(s).find((r) => r.id === "SAT-018"),
+      requestList(s).find((r) => r.id === "OC-021"),
     ),
-    "İade edildi",
+    "Devuelto",
   );
   s = applyAction(s, {
     type: "edit-request",
-    id: "SAT-018",
+    id: "OC-021",
     patch: { amount: 900000 },
   });
   assert.equal(
     requestStatus(
       s,
-      requestList(s).find((r) => r.id === "SAT-018"),
+      requestList(s).find((r) => r.id === "OC-021"),
     ),
-    "Onay bekliyor",
+    "Pendiente de aprobación",
   );
-  assert.throws(() => applyAction(s, { type: "deliver", id: "SAT-018" }));
-  s = applyAction(s, { type: "approve", id: "SAT-018" });
-  s = applyAction(s, { type: "deliver", id: "SAT-018" });
-  assert(s.delivered.includes("SAT-018"));
-  assert.throws(() => applyAction(s, { type: "deliver", id: "SAT-018" }));
+  assert.throws(() => applyAction(s, { type: "deliver", id: "OC-021" }));
+  s = applyAction(s, { type: "approve", id: "OC-021" });
+  s = applyAction(s, { type: "deliver", id: "OC-021" });
+  assert(s.delivered.includes("OC-021"));
+  assert.throws(() => applyAction(s, { type: "deliver", id: "OC-021" }));
 });
 test("Reservations and new sale reconcile inventory, cash and 36 installments", () => {
   let s = seed();
-  const before = summary(s, "nergis");
-  s = applyAction(s, { type: "reserve", id: "nergis-60" });
-  assert.equal(summary(s, "nergis").reserved, before.reserved + 1);
-  s = applyAction(s, { type: "release", id: "nergis-60" });
-  assert.equal(summary(s, "nergis").reserved, before.reserved);
+  const before = summary(s, "luzzo");
+  s = applyAction(s, { type: "reserve", id: "luzzo-33" });
+  assert.equal(summary(s, "luzzo").reserved, before.reserved + 1);
+  s = applyAction(s, { type: "release", id: "luzzo-33" });
+  assert.equal(summary(s, "luzzo").reserved, before.reserved);
   const c = {
-    id: "nergis-60",
-    project: "nergis",
+    id: "luzzo-33",
+    project: "luzzo",
     name: "Test Müşteri",
     unit: "B-72",
     price: 3550000,
@@ -148,7 +148,7 @@ test("Reservations and new sale reconcile inventory, cash and 36 installments", 
     paidMonths: 0,
   };
   s = applyAction(s, { type: "contract", record: c });
-  const after = summary(s, "nergis");
+  const after = summary(s, "luzzo");
   assert.equal(after.sold, before.sold + 1);
   assert.equal(after.cash, before.cash + 850000);
   assert.equal(after.revenue, before.revenue + 3550000);
@@ -165,7 +165,7 @@ test("Reservations and new sale reconcile inventory, cash and 36 installments", 
   assert.throws(() =>
     applyAction(seed(), { type: "contract", record: { ...c, price: NaN } }),
   );
-  assert.throws(() => applyAction(s, { type: "reserve", id: "nergis-60" }));
+  assert.throws(() => applyAction(s, { type: "reserve", id: "luzzo-33" }));
 });
 test("Rescheduling preserves receivable and changes due bucket", () => {
   let s = seed();
@@ -181,25 +181,25 @@ test("Rescheduling preserves receivable and changes due bucket", () => {
 });
 test("Weighted progress updates all summaries", () => {
   let s = seed();
-  const before = projectProgress(s, "cengilli");
+  const before = projectProgress(s, "luzzo");
   s = applyAction(s, {
     type: "work",
-    id: "w7",
-    patch: { progress: 100, note: "Tamamlandı", material: "Hazır" },
+    id: "w5",
+    patch: { progress: 100, note: "Finalizado", material: "Listo" },
   });
-  assert(projectProgress(s, "cengilli") > before);
-  assert.equal(summary(s, "cengilli").progress, projectProgress(s, "cengilli"));
+  assert(projectProgress(s, "luzzo") > before);
+  assert.equal(summary(s, "luzzo").progress, projectProgress(s, "luzzo"));
   assert.throws(() =>
     applyAction(s, {
       type: "work",
-      id: "w7",
+      id: "w5",
       patch: { progress: 101, note: "", material: "" },
     }),
   );
 });
 test("Reset restores isolated seed and clears audit", () => {
   const s = applyAction(
-    applyAction(seed(), { type: "note", text: "Deneme", project: "nergis" }),
+    applyAction(seed(), { type: "note", text: "Deneme", project: "luzzo" }),
     { type: "reset" },
   );
   assert.deepEqual(s, seedState);
@@ -211,22 +211,22 @@ test("Barter reserves inventory without changing cash, receivables, cash sales o
     count = installmentList(base).length;
   const record = {
     id: "BARTER-TEST",
-    project: "nergis",
-    unitId: "nergis-61",
+    project: "luzzo",
+    unitId: "luzzo-34",
     company: "Örnek Firma",
     work: "Temsili cephe işi",
     amount: 3500000,
     start: "2026-11-15",
     end: "2026-12-15",
     progress: 0,
-    transfer: "Bekliyor",
+    transfer: "Pendiente",
   };
   const s = applyAction(base, { type: "barter", record });
   for (const key of ["cash", "collected", "balance", "revenue", "sold"])
     assert.equal(summary(s)[key], before[key]);
   assert.equal(summary(s).barterCount, before.barterCount + 1);
   assert.equal(installmentList(s).length, count);
-  assert.throws(() => applyAction(s, { type: "reserve", id: "nergis-61" }));
+  assert.throws(() => applyAction(s, { type: "reserve", id: "luzzo-34" }));
   assert.throws(() =>
     applyAction(s, { type: "barter", record: { ...record, id: "duplicate" } }),
   );
@@ -234,8 +234,8 @@ test("Barter reserves inventory without changing cash, receivables, cash sales o
     applyAction(s, {
       type: "contract",
       record: {
-        id: "nergis-61",
-        project: "nergis",
+        id: "luzzo-34",
+        project: "luzzo",
         name: "Demo",
         unit: "A-71",
         price: 3550000,
@@ -260,8 +260,8 @@ test("Unpaid deposit remains receivable; partial deposit changes cash exactly on
   let s = applyAction(base, {
     type: "contract",
     record: {
-      id: "nergis-62",
-      project: "nergis",
+      id: "luzzo-35",
+      project: "luzzo",
       name: "Demo Peşinat",
       unit: "B-70",
       price: 3550000,
@@ -276,7 +276,7 @@ test("Unpaid deposit remains receivable; partial deposit changes cash exactly on
   assert.equal(summary(s).balance, before.balance + 3550000);
   s = applyAction(s, {
     type: "deposit-receipt",
-    id: "nergis-62",
+    id: "luzzo-35",
     amount: 250000,
   });
   assert.equal(summary(s).cash, before.cash + 250000);
@@ -284,18 +284,18 @@ test("Unpaid deposit remains receivable; partial deposit changes cash exactly on
   assert.throws(() =>
     applyAction(s, {
       type: "deposit-receipt",
-      id: "nergis-62",
+      id: "luzzo-35",
       amount: 600001,
     }),
   );
   s = applyAction(s, {
     type: "deposit-receipt",
-    id: "nergis-62",
+    id: "luzzo-35",
     amount: 600000,
   });
   assert.equal(summary(s).balance, before.balance + 2700000);
   assert.throws(() =>
-    applyAction(s, { type: "deposit-receipt", id: "nergis-62", amount: 1 }),
+    applyAction(s, { type: "deposit-receipt", id: "luzzo-35", amount: 1 }),
   );
 });
 test("Custom reminders toggle without financial effect", () => {
@@ -303,7 +303,7 @@ test("Custom reminders toggle without financial effect", () => {
     type: "reminder",
     record: {
       id: "R1",
-      project: "nergis",
+      project: "luzzo",
       title: "Demo takip",
       due: "2026-11-20",
       done: false,

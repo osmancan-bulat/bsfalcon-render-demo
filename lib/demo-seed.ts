@@ -256,7 +256,7 @@ export const demoRequests = [
   },
   {
     // Gasto de obra pagado directamente: impacta caja y presupuesto
-    id: "GDO-001",
+    id: "GTO-001",
     project: "luzzo",
     company: "Alquiler de equipos (ejemplo)",
     name: "Alquiler de grúa torre · octubre",

@@ -1,73 +1,76 @@
-/* By Güzel katmanı (en son yüklenir). byguzel.com kurumsal renkleri: kömür grisi #222, turuncu #E0761F,
-   petrol mavisi #267188, Inter yazı tipi. Falcon/CEYCON bileşenleri korunur; yalnızca tasarım değişkenleri
-   ve By Güzel'e özel ekranlar (bg-*) burada tanımlanır. */
+/* Capa Grupo Capitel Urbano (se carga al final). Identidad del sitio oficial: oro #C6A14B / #E4C878 / #A9822F,
+   negro #0B0B0C, crema #F5F1E8; Montserrat (títulos) y Figtree (texto). Área de trabajo clara, navegación antracita. */
 :root {
-  /* Menü ve birincil yüzeyler: kömür grisi */
-  --forest-950: #151617;
-  --forest-900: #1d1e20;
-  --forest-800: #26282b;
-  --forest-700: #303236;
-  --forest-600: #464950;
-  --forest-500: #6a6e75;
-  --forest-300: #a7abb2;
-  --forest-100: #ecedef;
-  /* Vurgu: By Güzel turuncusu */
-  --bronze-700: #a4520f;
-  --bronze-500: #e0761f;
-  --bronze-300: #f2b57c;
-  --bronze-100: #fdf0e3;
-  --teal-700: #1b5466;
-  --teal-500: #267188;
-  --teal-100: #e3f0f4;
-  /* Açık, sıcak nötr içerik alanı */
-  --stone-25: #fcfcfb;
-  --stone-50: #f9f8f7;
-  --stone-100: #f4f3f1;
-  --stone-150: #ecebe8;
-  --stone-200: #e2e0dc;
-  --stone-300: #cecbc5;
-  --graphite-900: #1f2022;
-  --graphite-700: #3c3e42;
-  --graphite-500: #64676d;
-  --graphite-400: #8a8d93;
-  --info: var(--teal-500);
-  --info-bg: var(--teal-100);
+  /* Navegación y superficies oscuras: antracita y negro */
+  --forest-950: #0b0b0c;
+  --forest-900: #131312;
+  --forest-800: #1c1b19;
+  --forest-700: #2a2824;
+  --forest-600: #3d3a33;
+  --forest-500: #6b665b;
+  --forest-300: #a79f8f;
+  --forest-100: #ede8de;
+  /* Acento: oro Capitel */
+  --bronze-700: #8a6a26;
+  --bronze-500: #c6a14b;
+  --bronze-300: #e4c878;
+  --bronze-100: #f7f0dd;
+  /* Secundario: oro oscuro para enlaces; crema para fondos informativos */
+  --teal-700: #6f5520;
+  --teal-500: #8a6a26;
+  --teal-100: #f5f1e8;
+  /* Área de contenido clara y cálida */
+  --stone-25: #fdfcfa;
+  --stone-50: #faf8f4;
+  --stone-100: #f3f1ec;
+  --stone-150: #ebe7df;
+  --stone-200: #e0dbd1;
+  --stone-300: #cbc5b9;
+  --graphite-900: #191713;
+  --graphite-700: #3b3832;
+  --graphite-500: #6a655c;
+  --graphite-400: #8f897e;
+  --info: #5b6b7a;
+  --info-bg: #eef1f4;
   --accent: var(--bronze-500);
-  --focus: var(--teal-500);
-  --font-sans: Inter, "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  /* Daire durumları */
+  --focus: var(--bronze-700);
+  --font-sans: Figtree, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-head: Montserrat, Figtree, ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  /* Estados de unidades */
   --u-available: #ffffff;
-  --u-reserved: #f6d9b8;
-  --u-draft: #f2b57c;
-  --u-sold: var(--teal-500);
-  --u-late: #b2412e;
+  --u-reserved: #f1e4bf;
+  --u-draft: #e4c878;
+  --u-sold: #3d3a33;
+  --u-late: #a3412f;
   --u-delivered: #2f6b4f;
 }
+body { font-family: var(--font-sans); }
+h1, h2, h3, .bg-hero h1, .fc-head h1, .sec-head h1 { font-family: var(--font-head); }
 .u-delivered { --u: var(--u-delivered); }
-.cc-unit.u-delivered { color: #fff; }
+.cc-unit.u-delivered, .cc-unit.u-sold { color: #fff; }
 .unit-legend i.u-reserved { background: var(--u-reserved); border: 1px dashed var(--bronze-500); }
 
-/* Birincil eylem turuncu, ikincil vurgu petrol mavisi */
-.btn.primary { border-color: #c9640f; background: var(--bronze-500); }
-.btn.primary:hover { background: #c9670f; }
-.btn.ghost-light { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.35); color: #fff; }
-.btn.ghost-light:hover { background: rgb(255 255 255 / 0.22); }
-.progress i { background: var(--teal-500); }
-.e-text-link { color: var(--teal-500); }
-a.e-text-link:hover, button.e-text-link:hover { color: var(--teal-700); }
+/* Acción principal en oro con texto negro, como el sitio oficial */
+.btn.primary { border-color: #b08d3c; background: var(--bronze-500); color: #0b0b0c; font-weight: 650; }
+.btn.primary:hover { background: var(--bronze-300); color: #0b0b0c; }
+.btn.ghost-light { background: rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.35); color: #fff; }
+.btn.ghost-light:hover { background: rgb(255 255 255 / 0.2); }
+.progress i { background: var(--bronze-500); }
+.e-text-link { color: var(--bronze-700); }
+a.e-text-link:hover, button.e-text-link:hover { color: #000; }
 
-/* Marka (menü üstünde beyaz logo kartı) */
-.e-brand { background: #fff; box-shadow: none; border-radius: 10px; }
-.e-brand .official-logo { height: 40px; padding: 6px 10px; }
-.lv-brand { background: #fff; }
-.lv-visual {
-  background:
-    linear-gradient(160deg, rgb(21 22 23 / 0.88) 0%, rgb(21 22 23 / 0.6) 50%, rgb(21 22 23 / 0.92) 100%),
-    url("/images/byguzel/glp-0-4.jpg") center / cover no-repeat,
-    var(--forest-900);
-}
+/* Marca: logo oficial claro sobre la navegación negra */
+.e-brand { background: transparent; box-shadow: none; border-radius: 0; justify-content: center; }
+.e-brand .official-logo { height: 64px; padding: 4px 0; display: flex; justify-content: center; }
+.e-brand .official-logo img { height: 100%; width: auto; object-fit: contain; }
+.lv-brand { background: transparent; }
+.lv-visual { background: var(--forest-950); }
 .lv-facts b { color: var(--bronze-300); }
-.doc-header img { width: 170px; height: 34px; }
+.doc-header img { width: auto; height: 46px; }
+.e-sidebar { background: var(--forest-950); }
 .e-sidebar nav a.active::before { background: var(--bronze-500); }
 .e-sidebar nav a.active svg { color: var(--bronze-300); }
 

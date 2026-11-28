@@ -43,7 +43,7 @@ export const projects: Project[] = [
     budget: 46500000000,
     cost: 14200000000,
     delivery: "A confirmar (fuentes: nov 2027 / oct 2028)",
-    progress: 31,
+    progress: 35,
     description:
       "Primer proyecto y proyecto insignia de Grupo Capitel Urbano: edificio residencial de 13 niveles con 60 departamentos de 1 y 2 dormitorios, 60 cocheras, coworking y lobby con minimarket en planta baja, y terraza con gimnasio panorámico, sauna, laundry, SUM, dos quinchos y piscina.",
     terms:
@@ -178,7 +178,7 @@ const wp = (
 ) => ({ id, project, name, company, progress, weight, value, status, material });
 export const workItems = [
   wp("w1", "luzzo", "Fundaciones y subsuelo", FIRM.yapi, 100, 15, 5200000000, "Finalizado", "Recibido"),
-  wp("w2", "luzzo", "Estructura de hormigón · 13 niveles", FIRM.yapi, 46, 35, 16800000000, "En curso", "Losa del piso 6 programada"),
+  wp("w2", "luzzo", "Estructura de hormigón · 13 niveles", FIRM.yapi, 48, 35, 16800000000, "En curso", "Losa del piso 6 programada"),
   wp("w3", "luzzo", "Instalaciones eléctricas, sanitarias y ascensores", FIRM.teknik, 12, 20, 9300000000, "En curso", "Cañerías en pisos 1–3"),
   wp("w4", "luzzo", "Mampostería, fachada y aberturas", FIRM.cephe, 4, 20, 9800000000, "En curso", "Muestras de revestimiento"),
   wp("w5", "luzzo", "Terraza y amenities (piscina, quinchos, gimnasio, sauna)", FIRM.aluminyum, 0, 10, 5400000000, "Planificado", "Proyecto ejecutivo en revisión"),

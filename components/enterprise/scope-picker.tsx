@@ -54,7 +54,7 @@ export default function ScopePicker({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span className={`project-dot ${scope === "all" ? "company" : scope === "alion" ? "bronze" : ""}`} />
+        <span className={`project-dot ${scope === "all" ? "company" : scope === "luzzo" ? "bronze" : ""}`} />
         <span className="scope-text">
           <b>{current ? current.name : "Todos los proyectos"}</b>
           <small>{current ? `Capitel Urbano · ${current.code}` : "Capitel Urbano · toda la empresa"}</small>
@@ -96,7 +96,7 @@ export default function ScopePicker({
                   className="scope-item"
                   onClick={() => pick(p.id)}
                 >
-                  <span className={`project-dot ${p.id === "alion" ? "bronze" : ""}`} />
+                  <span className={`project-dot ${p.id === "luzzo" ? "bronze" : ""}`} />
                   <span className="scope-text">
                     <b>{p.name}</b>
                     <small>

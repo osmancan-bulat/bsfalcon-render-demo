@@ -84,7 +84,7 @@ export default function SiteProgress() {
                     w.material,
                   ]),
                 ],
-                "byguzel-saha-raporu.csv",
+                "capitel-avance-de-obra.csv",
               )
             }
           >

@@ -31,14 +31,14 @@ export default function Login() {
     if (r && r.startsWith("/") && !r.startsWith("//")) setTarget(r);
   }, []);
   return (
-    <main className="login-view cu-login">
+    <main className="login-v3 sec-login cu-login">
       <section className="lv-visual">
         <img className="lv-bg" src="/images/capitel/fachada-hum-1.webp" alt="" aria-hidden />
         <div className="lv-shade" />
         <div className="lv-brand">
           <Logo />
         </div>
-        <div className="lv-copy">
+        <div className="lv-story">
           <span className="eyebrow">GRUPO CAPITEL URBANO · CENTRO DE GESTIÓN INTEGRAL</span>
           <h1>
             Obra, ventas, cobranzas
@@ -57,9 +57,9 @@ export default function Login() {
         </div>
         <img className="lv-luzzo" src="/images/capitel/luzzo-logo.png" alt="LUZZO" />
       </section>
-      <section className="lv-panel">
-        <div className="lv-panel-inner">
-          <div className="lv-brandline">
+      <section className="lv-form">
+        <div className="lv-form-inner">
+          <div className="product-logo">
             GRUPO CAPITEL URBANO<span>·</span>Centro de Gestión Integral
           </div>
           <span className="sec-demo-badge">

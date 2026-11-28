@@ -262,11 +262,11 @@ export const seedState: EnterpriseState = {
       })),
     ...demoReceipts,
   ],
-  // GDO-001: gasto de obra pagado directamente; CER-012 pagado el día del vencimiento (historial AUD-D04)
-  approved: ["GDO-001"],
+  // GTO-001: gasto de obra pagado directamente; CER-012 pagado el día del vencimiento (historial AUD-D04)
+  approved: ["GTO-001"],
   rejected: [],
-  paidOrders: ["CER-012", "GDO-001"],
-  paidDates: { "CER-012": "2026-11-08", "GDO-001": "2026-11-06" },
+  paidOrders: ["CER-012", "GTO-001"],
+  paidDates: { "CER-012": "2026-11-08", "GTO-001": "2026-11-06" },
   delivered: [],
   requests: demoRequests,
   requestEdits: {},
@@ -624,10 +624,16 @@ export function reservedUnits(s: EnterpriseState, id: string) {
   syncCatalog(s);
   const p = projects.find((p) => p.id === id);
   if (!p) return [];
-  const sold = customers.filter((c) => c.project === id).length;
+  // Reservas iniciales: las primeras unidades libres del escenario base (fijas, no se desplazan con nuevas ventas).
+  const seedTaken = new Set([...customers, ...demoContracts, ...demoDrafts].map((c) => c.id));
+  const seeded = units
+    .filter((u) => u.project === id && !seedTaken.has(u.id))
+    .sort((x, y) => x.no - y.no)
+    .slice(0, p.builtIn ? p.reserved : 0)
+    .map((u) => u.id);
   return [
     ...new Set([
-      ...Array.from({ length: p.reserved }, (_, i) => `${id}-${sold + i + 1}`),
+      ...seeded,
       ...s.reserved.filter((k) => k.startsWith(id + "-")),
     ]),
   ].filter(

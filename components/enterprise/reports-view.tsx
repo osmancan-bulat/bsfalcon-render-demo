@@ -109,7 +109,7 @@ export default function ReportsView() {
             <button
               className="btn"
               disabled={invalid}
-              onClick={() => csvDownload(reportCsv(state, kind, f), `capitel-${kind}-raporu-${project}.csv`)}
+              onClick={() => csvDownload(reportCsv(state, kind, f), `capitel-informe-${kind}-${project}.csv`)}
             >
               <Download size={15} /> CSV (Excel)
             </button>

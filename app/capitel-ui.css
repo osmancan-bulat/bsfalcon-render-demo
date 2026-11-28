@@ -1,0 +1,200 @@
+/* ===================== Grupo Capitel Urbano · componentes nuevos ===================== */
+/* Ingreso */
+.cu-login .lv-visual { padding: 40px 56px; }
+.cu-login .lv-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; }
+.cu-login .lv-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(11 11 12 / 0.55) 0%, rgb(11 11 12 / 0.35) 40%, rgb(11 11 12 / 0.92) 100%); }
+.cu-login .lv-brand { position: relative; width: auto; padding: 0; background: transparent; }
+.cu-login .lv-brand .official-logo { height: 96px; overflow: visible; }
+.cu-login .lv-brand .official-logo img { width: auto; height: 100%; object-fit: contain; }
+.cu-login .lv-story { position: relative; max-width: 560px; }
+.cu-login .lv-story .eyebrow { color: var(--bronze-300); letter-spacing: 0.18em; font-family: var(--font-head); font-size: 11px; font-weight: 600; }
+.cu-login .lv-story h1 { font-family: var(--font-head); font-weight: 700; color: #f5f1e8; }
+.cu-login .lv-story p { color: #cfc9bc; }
+.cu-login .lv-luzzo { position: absolute; right: 40px; bottom: 34px; width: 150px; opacity: 0.9; }
+.cu-login .product-logo { font-family: var(--font-head); font-weight: 700; letter-spacing: 0.06em; font-size: 13px; color: var(--graphite-900); }
+.cu-login .product-logo span { color: var(--bronze-500); margin: 0 6px; }
+.cu-login .lv-enter { background: var(--forest-950); color: #f5f1e8; }
+.cu-login .lv-enter:hover { background: var(--bronze-500); color: #0b0b0c; }
+.cu-login .lv-tour-roles { grid-template-columns: 1fr 1fr; }
+
+/* Espacios de trabajo */
+.cu-spaces { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 4px 12px 10px; padding: 3px; border-radius: 6px; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.08); }
+.cu-spaces a { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 6px; border-radius: 4px; color: #a79f8f; font-size: 12px; font-weight: 600; text-decoration: none; }
+.cu-spaces a.on { background: var(--bronze-500); color: #0b0b0c; }
+.cu-spaces a:not(.on):hover { color: #f5f1e8; }
+
+/* Escritorio / móvil */
+.only-mobile { display: none; }
+.cu-bottom-nav { display: none; }
+@media (max-width: 760px) {
+  .only-mobile { display: block; }
+  .only-desktop { display: none; }
+  .cu-bottom-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--forest-950); border-top: 1px solid rgb(198 161 75 / 0.35); padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
+  }
+  .cu-bottom-nav a, .cu-bottom-nav button {
+    position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border: 0; background: none;
+    color: #a79f8f; font: inherit; font-size: 10.5px; font-weight: 600; text-decoration: none; cursor: pointer; min-height: 48px;
+  }
+  .cu-bottom-nav .on { color: var(--bronze-300); }
+  .cu-bottom-nav i { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font-style: normal; font-size: 10px; line-height: 16px; }
+  .e-main { padding-bottom: 72px; }
+  .e-content { padding: 14px 12px 24px; }
+  .bg-cur button { padding: 5px 7px; }
+}
+
+/* Inicio móvil */
+.cu-mhome { display: grid; gap: 14px; }
+.cu-mhello small { color: var(--text-muted); font-size: 12px; }
+.cu-mhello h1 { margin: 2px 0 0; font-size: 22px; font-weight: 700; }
+.cu-mhello p { margin: 0; color: var(--bronze-700); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.cu-mcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cu-mcard { display: grid; gap: 2px; padding: 10px; border-radius: 8px; background: var(--forest-950); color: #f5f1e8; text-decoration: none; min-width: 0; }
+.cu-mcard span { font-size: 11px; color: #a79f8f; }
+.cu-mcard b { font-size: 15px; font-family: var(--font-head); color: var(--bronze-300); overflow-wrap: anywhere; }
+.cu-mcard small { font-size: 10.5px; color: #cfc9bc; }
+.cu-mcard.bad b { color: #f0a08f; }
+.cu-msection { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+.cu-msection header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cu-msection h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; }
+.cu-msection header a { display: flex; align-items: center; font-size: 12.5px; color: var(--bronze-700); font-weight: 600; }
+.cu-mchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cu-mchips a { padding: 6px 10px; border-radius: 16px; background: var(--stone-100); color: var(--text); font-size: 12.5px; text-decoration: none; border: 1px solid var(--border); }
+.cu-mchips a.bad { background: var(--danger-bg); border-color: #e9c4ba; color: var(--danger); }
+.cu-mlist { list-style: none; margin: 0; padding: 0; display: grid; }
+.cu-mlist li { border-top: 1px solid var(--border-subtle); }
+.cu-mlist li:first-child { border-top: 0; }
+.cu-mlist a, .cu-mlist button { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 10px 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; text-decoration: none; cursor: pointer; min-height: 48px; }
+.cu-mlist b { display: block; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-mlist small { display: block; font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-mlist em { font-style: normal; font-size: 12.5px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cu-mdate { display: grid; place-items: center; height: 38px; border-radius: 6px; background: var(--stone-100); font-size: 11.5px; font-weight: 700; text-align: center; line-height: 1.1; }
+.cu-mdate.bad { background: var(--danger-bg); color: var(--danger); }
+.cu-mpay { display: grid; gap: 8px; padding: 4px 0 12px; }
+.cu-mpay label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.cu-mpay input { height: 44px; font-size: 16px; }
+.cu-mpay small { color: var(--text-muted); font-size: 11.5px; }
+.cu-mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cu-mgrid a { display: grid; justify-items: center; gap: 6px; padding: 14px 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 12px; font-weight: 600; text-decoration: none; }
+.cu-mgrid a svg { color: var(--bronze-700); }
+.cu-mproject { display: grid; grid-template-columns: 84px 1fr auto; gap: 12px; align-items: center; padding: 8px; border-radius: 8px; background: var(--forest-950); color: #f5f1e8; text-decoration: none; }
+.cu-mproject img { width: 84px; height: 60px; object-fit: cover; border-radius: 6px; }
+.cu-mproject b { display: block; font-family: var(--font-head); color: var(--bronze-300); letter-spacing: 0.12em; }
+.cu-mproject small { color: #cfc9bc; font-size: 11.5px; }
+
+/* Notificaciones */
+.cu-notif { display: grid; gap: 12px; }
+.cu-notif h3 { margin: 4px 0; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.cu-notif h3 small { background: var(--stone-150); border-radius: 10px; padding: 0 7px; font-size: 11px; }
+.cu-notif ul { list-style: none; margin: 0; padding: 0; }
+.cu-notif li button { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto 16px; gap: 10px; align-items: center; width: 100%; padding: 9px 0; border: 0; border-top: 1px solid var(--border-subtle); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.cu-notif li b { display: block; font-size: 13px; }
+.cu-notif li small { display: block; font-size: 11.5px; color: var(--text-muted); }
+.cu-notif li em { font-style: normal; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.cu-demo-note { display: flex; gap: 6px; align-items: center; margin: 0; padding: 7px 10px; border-radius: 6px; background: var(--bronze-100); color: var(--bronze-700); font-size: 12px; font-weight: 600; }
+.cu-notif-test { display: grid; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
+
+/* Centro de Vencimientos e impuestos */
+.cu-due-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.cu-due-tabs button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text-secondary); }
+.cu-due-tabs button b { min-width: 22px; padding: 0 6px; border-radius: 10px; background: var(--stone-150); font-size: 12px; text-align: center; }
+.cu-due-tabs button.on { background: var(--forest-950); color: #f5f1e8; border-color: var(--forest-950); }
+.cu-due-tabs button.on b { background: var(--bronze-500); color: #0b0b0c; }
+.cu-due-tabs button.bad b { background: var(--danger); color: #fff; }
+.cu-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+.cu-filters label { display: grid; gap: 2px; font-size: 11.5px; color: var(--text-muted); }
+.cu-filters select { height: 34px; }
+.cu-due-table td small { display: block; color: var(--text-muted); font-size: 11.5px; }
+.cu-due-table tr.late td:first-child b { color: var(--danger); }
+.cu-due-mini .cu-due-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+.cu-due-counts a { display: grid; gap: 2px; padding: 10px; border-radius: 6px; background: var(--stone-50); border: 1px solid var(--border); color: inherit; text-decoration: none; }
+.cu-due-counts a b { font-size: 22px; font-family: var(--font-head); }
+.cu-due-counts a span { font-size: 11.5px; color: var(--text-muted); }
+.cu-due-counts a.bad b { color: var(--danger); }
+.callout svg { vertical-align: -2px; }
+@media (max-width: 760px) {
+  .cu-due-table thead { display: none; }
+  .cu-due-table, .cu-due-table tbody, .cu-due-table tr, .cu-due-table td { display: block; width: 100%; }
+  .cu-due-table tr { padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .cu-due-table td { padding: 2px 0; border: 0; text-align: left !important; }
+  .cu-due-table td[data-label]::before { content: attr(data-label) " · "; color: var(--text-faint); font-size: 11px; }
+  .cu-due-mini .cu-due-counts { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Administración de edificios */
+.cu-subtabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.cu-subtabs button { flex: none; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
+.cu-subtabs button.on { background: var(--forest-950); color: var(--bronze-300); border-color: var(--forest-950); }
+.cu-sim { border-left: 3px solid var(--bronze-500); }
+.cu-period { display: grid; grid-template-columns: 80px 1fr; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle); font-size: 13px; }
+.cu-period b { grid-row: span 2; font-family: var(--font-head); }
+.cu-period span { color: var(--text-secondary); }
+.cu-inline-pay { display: flex; gap: 6px; align-items: center; flex-basis: 100%; padding: 6px 0; }
+.cu-inline-pay input { width: 160px; height: 34px; }
+.cu-rules { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+.cu-check { display: flex !important; align-items: center; gap: 6px; }
+.cu-check input { width: auto; height: auto; }
+.cu-transfer { display: grid; gap: 6px; padding: 10px 12px; border-radius: 6px; border: 1px dashed var(--bronze-500); background: var(--bronze-100); font-size: 13px; }
+.cu-transfer b { display: flex; align-items: center; gap: 6px; }
+.cu-transfer p { margin: 0; }
+.fh-list li.open { flex-wrap: wrap; }
+
+/* Centro del proyecto LUZZO */
+.cu-luzzo-logo { height: 26px; width: auto; display: block; }
+.cu-luzzo-logo.dark { filter: brightness(0.75) saturate(1.2); height: 30px; margin-bottom: 4px; }
+.cu-focus .pf-focus-desc svg { vertical-align: -2px; color: var(--bronze-700); }
+.cu-facts { display: grid; grid-template-columns: 1fr; gap: 0; margin: 8px 0; }
+.cu-facts div { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border-subtle); font-size: 13px; }
+.cu-facts dt { color: var(--text-muted); }
+.cu-facts dd { margin: 0; font-weight: 600; }
+.cu-facts dd small { display: block; font-weight: 400; color: var(--text-faint); font-size: 11px; }
+.cu-typos { grid-column: 1 / -1; display: grid; gap: 14px; padding-top: 16px; border-top: 1px solid var(--border); }
+.cu-typos header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cu-typos h2 { margin: 0; font-size: 18px; }
+.cu-typo { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.cu-typo figure { margin: 0; display: grid; gap: 8px; }
+.cu-typo figure > img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+.cu-typo figcaption { font-size: 11.5px; color: var(--text-muted); }
+.cu-typo-facts { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; font-size: 14px; }
+.cu-typo-facts li { display: flex; gap: 8px; align-items: center; }
+.cu-typo-facts svg { color: var(--bronze-700); }
+.cu-amen { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px; border-radius: 8px; background: var(--forest-950); color: #ede8de; }
+.cu-amen b { font-family: var(--font-head); color: var(--bronze-300); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+.cu-amen ul { margin: 6px 0 0; padding-left: 16px; font-size: 13px; display: grid; gap: 3px; }
+.cu-amen > small { grid-column: 1 / -1; color: #a79f8f; font-size: 11px; }
+@media (max-width: 860px) {
+  .cu-typo, .cu-amen { grid-template-columns: 1fr; }
+  .cu-facts div { grid-template-columns: 1fr; gap: 0; }
+}
+
+/* Panel general */
+.cu-projects { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.cu-planned { display: grid; gap: 10px; align-content: start; }
+.cu-planned article { display: grid; gap: 6px; padding: 14px; border-radius: 8px; border: 1px dashed var(--border-strong); background: var(--surface); }
+.cu-planned article b { font-family: var(--font-head); }
+.cu-planned article small { color: var(--text-muted); font-size: 12px; }
+.bg-pcard header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bg-pcard-body p svg { vertical-align: -2px; color: var(--bronze-700); }
+.bg-bars-track i.c { background: var(--bronze-100); box-shadow: inset 0 0 0 1px var(--bronze-300); }
+.bg-legend i.c { background: var(--bronze-100); }
+.bg-bars-track i.k, .bg-legend i.k { background: var(--bronze-500); }
+.bg-cur-note { background: var(--bronze-100); border-color: #eadcb5; }
+.bg-cur-note svg { color: var(--bronze-700); }
+.bg-kpi { border-top-color: var(--forest-950); }
+.bg-kpi.pos { border-top-color: var(--bronze-500); }
+.bg-hero { border-radius: 10px; }
+.bg-hero-shade { background: linear-gradient(90deg, rgb(11 11 12 / 0.92) 0%, rgb(11 11 12 / 0.6) 55%, rgb(11 11 12 / 0.1) 100%); }
+@media (max-width: 1100px) {
+  .cu-projects { grid-template-columns: 1fr; }
+}
+
+/* Cocheras */
+.cu-units-block { display: grid; gap: 16px; }
+.cu-parking-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.cu-park { display: grid; gap: 1px; padding: 6px 4px; border-radius: 4px; text-align: center; font-size: 11px; background: var(--u-available); border: 1px solid var(--border-strong); }
+.cu-park b { font-size: 12px; }
+.cu-park small { color: inherit; opacity: 0.75; }
+.cu-park.u-sold, .cu-park.u-late, .cu-park.u-delivered { background: var(--u-sold); color: #fff; border-color: var(--u-sold); }
+.cu-park.u-late { background: var(--u-late); border-color: var(--u-late); }
+.cu-park.u-reserved, .cu-park.u-draft { background: var(--u-reserved); border-color: var(--bronze-300); }

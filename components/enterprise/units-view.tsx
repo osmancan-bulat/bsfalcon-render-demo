@@ -76,8 +76,8 @@ export function useUnitStates(projectId: string) {
 export default function UnitsView() {
   const { project } = useApp();
   // Şirket genelinde arşivdeki projeler listelenmez; arşivdeki proje seçiliyse yalnızca o gösterilir.
-  // Guzel Life Premium (5 blok) önce gösterilir
-  const ORDER = ["nergis", "cengilli", "agva"];
+  // LUZZO primero
+  const ORDER = ["luzzo"];
   const rank = (id: string) => (ORDER.indexOf(id) + 1 || 99);
   const ids =
     project === "all"
@@ -98,9 +98,38 @@ export default function UnitsView() {
         </div>
       </header>
       {ids.map((id) => (
-        <ProjectUnits key={id} projectId={id} />
+        <div key={id} className="cu-units-block">
+          <ProjectUnits projectId={id} />
+          <ParkingPanel projectId={id} />
+        </div>
       ))}
     </>
+  );
+}
+
+/** Cocheras: una por departamento en la demo (60 publicadas en LUZZO). El estado sigue al de la unidad vinculada. */
+function ParkingPanel({ projectId }: { projectId: string }) {
+  const { map } = useUnitStates(projectId);
+  const withParking = map.filter((m) => m.unit.parking);
+  if (!withParking.length) return null;
+  const taken = withParking.filter((m) => m.state !== "available").length;
+  return (
+    <section className="panel cu-parking">
+      <div className="panel-heading">
+        <div>
+          <h2>Cocheras · {pname(projectId)}</h2>
+          <p>{withParking.length} cocheras (publicado) · {taken} vinculadas a ventas, reservas o firmas · numeración y asignación de demostración</p>
+        </div>
+      </div>
+      <div className="cu-parking-grid">
+        {withParking.map(({ unit: u, state: st }) => (
+          <span key={u.id} className={`cu-park u-${st}`} title={`${u.parking} · Depto. ${u.label} · ${UNIT_STATE_LABEL[st]}`}>
+            <b>{u.parking}</b>
+            <small>{u.label}</small>
+          </span>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -138,7 +167,7 @@ function ProjectUnits({ projectId }: { projectId: string }) {
           <h2>{p.name}</h2>
           <p>
             {sold} / {p.total} vendidas
-            {blocks.length > 0 && `· ${blocks.length} torres (${blocks.join(", ")})`}
+            {blocks.length > 0 && `· ${blocks.length} ${blocks.length === 1 ? "torre" : "torres"} (${blocks.join(", ")})`}
             {p.status !== "Activo" && ` · ${p.status}`}
           </p>
         </div>
