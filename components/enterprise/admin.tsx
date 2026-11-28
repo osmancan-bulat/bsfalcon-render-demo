@@ -1,6 +1,6 @@
 "use client";
-// Yönetim & Ayarlar: şirket–proje yapısı, bu tarayıcıdaki veri durumu ve demo kapsamı.
-// Kullanıcı/rol yönetimi bu sürümde yoktur; varmış gibi gösterilmez.
+// Configuración: empresa y proyectos, tipo de cambio de referencia, datos de este navegador y alcance de la demo.
+// La gestión de usuarios y roles no existe en esta versión y no se simula.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Download, RotateCcw, ShieldAlert } from "lucide-react";
@@ -11,7 +11,7 @@ import { Panel } from "./shared";
 import { projects, customerList, SNAPSHOT } from "@/lib/enterprise";
 import { salesReport } from "@/lib/reports";
 import { date } from "@/lib/data";
-import FxPanel from "../byguzel/fx-panel";
+import FxPanel from "../capitel/fx-panel";
 
 
 
@@ -22,8 +22,8 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
   useEffect(() => {
     try {
       setStorage({
-        size: (localStorage.getItem("byguzel-enterprise-v1") ?? "").length,
-        backup: !!localStorage.getItem("byguzel-enterprise-v1-yedek-v1"),
+        size: (localStorage.getItem("capitel-enterprise-v1") ?? "").length,
+        backup: !!localStorage.getItem("capitel-enterprise-v1-yedek-v1"),
       });
     } catch {
       setStorage(null);
@@ -34,41 +34,41 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `byguzel-demo-kayitlari-${SNAPSHOT}.json`;
+    a.download = `capitel-demo-registros-${SNAPSHOT}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const counts: [string, number][] = [
-    [`Satış sözleşmesi (${currency})`, customerList(state).length],
-    ["İmza sürecindeki sözleşme", state.drafts.length],
-    ["Tahsilat makbuzu", state.receipts.length],
-    ["Sonradan alınan peşinat", state.depositPayments.length],
-    ["Satış sonrası talep", state.aftersales?.tickets.length ?? 0],
-    ["Hatırlatma", state.reminders.length],
-    ["İşlem geçmişi kaydı", state.audit.length],
+    [`Contratos de compraventa (${currency})`, customerList(state).length],
+    ["Contratos en proceso de firma", state.drafts.length],
+    ["Recibos de cobro", state.receipts.length],
+    ["Anticipos cobrados después de la firma", state.depositPayments.length],
+    ["Reclamos de postventa", state.aftersales?.tickets.length ?? 0],
+    ["Recordatorios", state.reminders.length],
+    ["Registros del historial", state.audit.length],
   ];
   return (
     <div className="admin">
       <header className="page-head">
         <div>
-          <h1>Yönetim & Ayarlar</h1>
-          <p>Şirket ve proje yapısı, bu tarayıcıdaki kayıtlar ve demo kapsamı.</p>
+          <h1>Configuración</h1>
+          <p>Empresa y proyectos, tipo de cambio, registros de este navegador y alcance de la demo.</p>
         </div>
       </header>
 
       <FxPanel />
 
-      <Panel title="Şirket ve projeler" subtitle="By Güzel ana şirkettir; projeler şirkete bağlıdır. Proje adı ve konumu resmîdir; satış ve finans verileri temsilidir.">
+      <Panel title="Empresa y proyectos" subtitle="Grupo Capitel Urbano S.A. es la empresa; los proyectos dependen de ella. Los datos publicados de LUZZO son oficiales; ventas, cobros y finanzas son datos de demostración.">
         <div className="e-table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Proje</th>
-                <th>Konum</th>
-                <th className="numeric">Bağımsız bölüm</th>
-                <th className="numeric">Satılan</th>
-                <th>Teslim</th>
-                <th aria-label="İşlem" />
+                <th>Proyecto</th>
+                <th>Ubicación</th>
+                <th className="numeric">Unidades</th>
+                <th className="numeric">Vendidas</th>
+                <th>Entrega</th>
+                <th aria-label="Acción" />
               </tr>
             </thead>
             <tbody>
@@ -83,7 +83,7 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
                     <td>{p.location}</td>
                     <td className="numeric num">{s.total}</td>
                     <td className="numeric num">{s.sold}</td>
-                    <td>{p.delivery || "Açıklanmadı"}</td>
+                    <td>{p.delivery || "No publicada"}</td>
                     <td className="row-actions">
                       <button
                         className="btn compact"
@@ -92,7 +92,7 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
                           router.push(hubHref(p.id));
                         }}
                       >
-                        Projeye geç <ArrowRight size={14} />
+                        Ir al proyecto <ArrowRight size={14} />
                       </button>
                     </td>
                   </tr>
@@ -105,7 +105,7 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
 
       <Backups />
       <div className="admin-grid">
-        <Panel title="Veri ve depolama" subtitle="Kayıtlar yalnızca bu tarayıcıda saklanır.">
+        <Panel title="Datos y almacenamiento" subtitle="Los registros se guardan solo en este navegador.">
           <dl className="admin-list">
             {counts.map(([k, v]) => (
               <div key={k}>
@@ -114,50 +114,47 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
               </div>
             ))}
             <div>
-              <dt>Örnek satış fiyat şeması</dt>
-              <dd>{state.basePricing === "v3.1" ? "Önceki sürümden korunan bedeller" : "Temiz başlangıç (katalog)"}</dd>
+              <dt>Esquema de precios de las ventas de ejemplo</dt>
+              <dd>{state.basePricing === "v3.1" ? "Precios conservados de la versión anterior" : "Inicio limpio (catálogo)"}</dd>
             </div>
             <div>
-              <dt>Önceki sürüm yedeği</dt>
-              <dd>{storage ? (storage.backup ? "Var (bu tarayıcıda)" : "Yok") : "—"}</dd>
+              <dt>Respaldo de versión anterior</dt>
+              <dd>{storage ? (storage.backup ? "Sí (en este navegador)" : "No") : "—"}</dd>
             </div>
             <div>
-              <dt>Kayıt boyutu</dt>
+              <dt>Tamaño de los registros</dt>
               <dd className="num">{storage ? `${Math.max(1, Math.round(storage.size / 1024))} KB` : "—"}</dd>
             </div>
             <div>
-              <dt>Senaryo tarihi</dt>
+              <dt>Fecha de corte</dt>
               <dd>{date(SNAPSHOT)} (sabit)</dd>
             </div>
           </dl>
           <div className="form-actions">
             <button className="btn" onClick={exportJson}>
-              <Download size={15} /> Kayıtları JSON olarak indir
+              <Download size={15} /> Descargar registros en JSON
             </button>
             <button className="btn" onClick={onReset}>
-              <RotateCcw size={15} /> Demoyu sıfırla
+              <RotateCcw size={15} /> Restablecer demo
             </button>
           </div>
         </Panel>
 
-        <Panel title="Kullanıcılar ve yetkiler">
+        <Panel title="Usuarios y permisos">
           <div className="admin-honest">
             <ShieldAlert size={20} />
             <div>
-              <b>Bu demo sürümünde kullanıcı hesabı, rol ve yetkilendirme yoktur.</b>
+              <b>Esta versión de demostración no tiene cuentas de usuario, roles ni permisos.</b>
               <p>
-                Giriş ekranı şifresizdir ve herkes aynı demo kayıtlarını görür.
-                Gerçek kullanım için kurumsal kimlik doğrulama, rol bazlı yetki
-                (yönetici, satış, finans, şantiye), merkezî veritabanı ve denetim
-                izi ayrı bir aşamada kurulacaktır.
+                El ingreso, los roles y los permisos de esta demo funcionan en el navegador y cada navegador ve sus propios registros de demostración. Para uso real se implementan Firebase Authentication, reglas de Firestore y Storage, base de datos bajo control de la empresa y auditoría en el servidor (ver Centro de seguridad › Arquitectura de producción).
               </p>
             </div>
           </div>
           <ul className="confirm-list">
-            <li>Kişi ve firma adları kurgusaldır; gerçek müşteri, çalışan veya yüklenici değildir.</li>
-            <li>Daire tipi, m², kat, cephe ve liste fiyatları temsili varsayımdır.</li>
-            <li>SMS, e-posta, banka veya muhasebe entegrasyonu yoktur.</li>
-            <li>Belgeler kayıtlardan anlık üretilir ve hukuki geçerliliği yoktur.</li>
+            <li>Los nombres de personas y empresas son ficticios; no son clientes, empleados ni proveedores reales.</li>
+            <li>Los precios de lista y la muestra de unidades de Lofty y V Tower son de ejemplo; la estructura de ALION y Business One proviene de fuentes públicas.</li>
+            <li>No hay integración con SMS, correo, bancos, contabilidad, CRM ni facturación electrónica (SIFEN).</li>
+            <li>Los documentos se generan desde los registros y no tienen validez legal ni fiscal.</li>
           </ul>
         </Panel>
       </div>

@@ -1,19 +1,18 @@
-// Satış sonrası (By Güzel): teslim ve tapu süreci, müşteri talepleri ve hizmet kayıtları.
-// Süreç adımları Türkiye'de konut devrinde izlenen genel adımlardır; hukuki danışmanlık değildir.
-// Yabancı alıcılarda değerleme raporu (SPK lisanslı) ve tapu işlemlerinde yeminli tercüman gerekebilir.
-// Tüm kayıtlar TEMSİLİDİR. E-posta, SMS veya WhatsApp gönderimi yoktur.
+// Entregas y postventa (Grupo Capitel Urbano · demo): proceso de entrega y escrituración, reclamos y consultas.
+// Los pasos son un flujo de trabajo general para venta en pozo en Paraguay; no constituyen asesoramiento legal.
+// LUZZO está en obra: en el escenario inicial ninguna unidad fue entregada. Todos los registros son DE DEMOSTRACIÓN.
+// No se envían correos, SMS ni WhatsApp.
 
 export const HANDOVER_STEPS = [
-  { key: "odeme", title: "Bakiye kontrolü", detail: "Peşin / vadeli bakiye ve ipotek durumu" },
-  { key: "degerleme", title: "Değerleme raporu", detail: "Yabancı alıcıda SPK lisanslı ekspertiz" },
-  { key: "randevu", title: "Tapu randevusu", detail: "Web Tapu başvurusu · gerekirse yeminli tercüman" },
-  { key: "tapu", title: "Tapu devri", detail: "Harç ödemesi ve tapu senedi" },
-  { key: "teslim", title: "Anahtar teslimi", detail: "Teslim tutanağı, sayaç değerleri" },
-  { key: "abonelik", title: "Abonelik ve DASK", detail: "Elektrik, su, internet, DASK poliçesi" },
+  { key: "saldo", title: "Control de saldo", detail: "Saldo contra entrega cobrado o financiación aprobada" },
+  { key: "inspeccion", title: "Inspección con el comprador", detail: "Recorrida y lista de observaciones" },
+  { key: "llaves", title: "Entrega de llaves", detail: "Acta de entrega y lectura de medidores" },
+  { key: "escritura", title: "Escrituración", detail: "Escribanía · régimen de propiedad horizontal" },
+  { key: "administracion", title: "Alta en administración del edificio", detail: "Propietario y unidad en el consorcio" },
 ] as const;
 export type StepKey = (typeof HANDOVER_STEPS)[number]["key"];
-export type TicketCategory = "Arıza / bakım" | "Kiralama yönetimi" | "Yeniden satış" | "Tapu / evrak" | "Oturum izni / vatandaşlık" | "Aidat ve site yönetimi";
-export const TICKET_CATEGORIES: TicketCategory[] = ["Arıza / bakım", "Kiralama yönetimi", "Yeniden satış", "Tapu / evrak", "Oturum izni / vatandaşlık", "Aidat ve site yönetimi"];
+export type TicketCategory = "Consulta de obra" | "Cambio de terminaciones" | "Documentación / escritura" | "Cesión o reventa" | "Garantía y reparaciones" | "Administración del edificio";
+export const TICKET_CATEGORIES: TicketCategory[] = ["Consulta de obra", "Cambio de terminaciones", "Documentación / escritura", "Cesión o reventa", "Garantía y reparaciones", "Administración del edificio"];
 export type Ticket = {
   id: string;
   unitId: string;
@@ -21,43 +20,31 @@ export type Ticket = {
   category: TicketCategory;
   title: string;
   opened: string;
-  status: "Açık" | "İşlemde" | "Çözüldü";
-  priority: "Normal" | "Yüksek";
+  status: "Abierto" | "En proceso" | "Resuelto";
+  priority: "Normal" | "Alta";
   notes: { date: string; text: string }[];
   closed?: string;
 };
 export type AftersalesState = {
-  /** Bölüm → tamamlanan adımlar ve tarihleri. */
+  /** Unidad → pasos completados y sus fechas. */
   handover: Record<string, Partial<Record<StepKey, string>>>;
   tickets: Ticket[];
 };
 
-const done = (dates: string[]): Partial<Record<StepKey, string>> =>
-  Object.fromEntries(HANDOVER_STEPS.map((s, i) => [s.key, dates[i]]).filter(([, d]) => d)) as Partial<Record<StepKey, string>>;
-// Guzel Life Premium (2024'te tamamlandı): örnek satışların 1–30'u teslim edildi, 31–36 tapu aşamasında.
-const handover: AftersalesState["handover"] = {};
-for (let n = 1; n <= 30; n++) {
-  const m = String(1 + (n % 9)).padStart(2, "0");
-  handover[`nergis-${n}`] = done([`2024-${m}-05`, `2024-${m}-08`, `2024-${m}-12`, `2024-${m}-19`, `2024-${m}-20`, `2024-${m}-27`]);
-}
-for (let n = 31; n <= 36; n++) handover[`nergis-${n}`] = done(["2026-10-02", "2026-10-20", n % 2 ? "2026-11-04" : ""]);
-handover["nergis-53"] = done(["2026-08-25"]);
-// Guzel Nature ve City Prime: inşaat sürüyor; değerleme ön hazırlığı
-handover["cengilli-3"] = done(["2026-09-01"]);
-
 export const seedAftersales: AftersalesState = {
-  handover,
+  // LUZZO en obra: solo un control de saldo anticipado de ejemplo
+  handover: { "luzzo-1": { saldo: "2026-11-02" } },
   tickets: [
-    { id: "TLP-001", unitId: "nergis-3", project: "nergis", category: "Arıza / bakım", title: "Salon klimasında gaz kaçağı şüphesi", opened: "2026-11-11", status: "İşlemde", priority: "Yüksek", notes: [{ date: "2026-11-12", text: "Teknik servis randevusu 18 Kasım (temsili)" }] },
-    { id: "TLP-002", unitId: "nergis-7", project: "nergis", category: "Kiralama yönetimi", title: "Kış sezonu uzun dönem kiralama talebi", opened: "2026-11-05", status: "Açık", priority: "Normal", notes: [] },
-    { id: "TLP-003", unitId: "nergis-12", project: "nergis", category: "Oturum izni / vatandaşlık", title: "İkamet izni yenilemesi için tapu ve DASK kopyası", opened: "2026-11-09", status: "İşlemde", priority: "Normal", notes: [{ date: "2026-11-10", text: "Belgeler müşteriye e-postayla iletilecek (demo: gönderim yapılmaz)" }] },
-    { id: "TLP-004", unitId: "nergis-21", project: "nergis", category: "Yeniden satış", title: "Daireyi 2027 yazında satmak istiyor · değerleme talebi", opened: "2026-10-28", status: "Açık", priority: "Normal", notes: [] },
-    { id: "TLP-005", unitId: "nergis-34", project: "nergis", category: "Tapu / evrak", title: "Tapu randevusu için yeminli tercüman (Rusça)", opened: "2026-11-03", status: "Açık", priority: "Yüksek", notes: [] },
-    { id: "TLP-006", unitId: "nergis-15", project: "nergis", category: "Aidat ve site yönetimi", title: "2026 aidat ekstresi talebi", opened: "2026-10-14", status: "Çözüldü", priority: "Normal", notes: [{ date: "2026-10-15", text: "Ekstre hazırlandı" }], closed: "2026-10-15" },
+    { id: "PV-001", unitId: "luzzo-4", project: "luzzo", category: "Consulta de obra", title: "Consulta sobre el avance de la estructura y fecha estimada de entrega", opened: "2026-11-11", status: "En proceso", priority: "Normal", notes: [{ date: "2026-11-12", text: "Se enviará el informe mensual de obra (demo: no se envía)" }] },
+    { id: "PV-002", unitId: "luzzo-7", project: "luzzo", category: "Cambio de terminaciones", title: "Solicita cambio de revestimiento en baño principal", opened: "2026-11-05", status: "Abierto", priority: "Normal", notes: [] },
+    { id: "PV-003", unitId: "luzzo-12", project: "luzzo", category: "Documentación / escritura", title: "Constancia de saldo para trámite de crédito bancario", opened: "2026-11-09", status: "En proceso", priority: "Alta", notes: [{ date: "2026-11-10", text: "Estado de cuenta preparado por Administración" }] },
+    { id: "PV-004", unitId: "luzzo-21", project: "luzzo", category: "Cesión o reventa", title: "Consulta por cesión del boleto de compraventa a un familiar", opened: "2026-10-28", status: "Abierto", priority: "Normal", notes: [] },
+    { id: "PV-005", unitId: "luzzo-2", project: "luzzo", category: "Documentación / escritura", title: "Copia del contrato firmado", opened: "2026-10-14", status: "Resuelto", priority: "Normal", notes: [{ date: "2026-10-15", text: "Copia entregada en oficina" }], closed: "2026-10-15" },
   ],
 };
 
-export const isDelivered = (a: AftersalesState | undefined, unitId: string) => !!a?.handover[unitId]?.teslim;
+/** Unidad entregada = llaves entregadas. */
+export const isDelivered = (a: AftersalesState | undefined, unitId: string) => !!a?.handover[unitId]?.llaves;
 export const handoverProgress = (a: AftersalesState | undefined, unitId: string) => {
   const h = a?.handover[unitId] ?? {};
   const doneCount = HANDOVER_STEPS.filter((s) => h[s.key]).length;
@@ -70,50 +57,56 @@ export type AftersalesAction =
   | { type: "ticket-create"; record: Omit<Ticket, "id" | "status" | "notes" | "closed"> & { note?: string } }
   | { type: "ticket-update"; id: string; status: Ticket["status"]; note?: string; date: string };
 
-/** Satış sonrası işlemini uygular; satılmış bölüm kontrolü çağıran tarafından yapılır (sold). */
+/** Aplica una operación de postventa; quien llama indica si la unidad está vendida (sold). */
 export function applyAftersales(a: AftersalesState, act: AftersalesAction, sold: (unitId: string) => boolean): { next: AftersalesState; message: string; entity: string } {
   const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
   if (act.type === "handover-step") {
-    if (!sold(act.unit)) throw Error("Teslim ve tapu süreci yalnızca satılmış bağımsız bölüm için izlenir.");
+    if (!sold(act.unit)) throw Error("El proceso de entrega solo se sigue para unidades vendidas.");
     const step = HANDOVER_STEPS.find((s) => s.key === act.key);
-    if (!step) throw Error("Süreç adımı bulunamadı.");
+    if (!step) throw Error("Paso del proceso no encontrado.");
+    if (act.key === "administracion") throw Error("El alta en administración se realiza desde Administración de edificios › Transferir unidad.");
     const cur = { ...(a.handover[act.unit] ?? {}) };
     if (act.date === null) {
-      if (act.key !== "abonelik" && cur[HANDOVER_STEPS[HANDOVER_STEPS.indexOf(step) + 1]?.key as StepKey])
-        throw Error("Sonraki adım tamamlanmış; önce sonraki adımı geri alın.");
+      if (cur[HANDOVER_STEPS[HANDOVER_STEPS.indexOf(step) + 1]?.key as StepKey])
+        throw Error("El paso siguiente ya está completo; primero deshaga el paso siguiente.");
       delete cur[act.key];
     } else {
-      if (!iso(act.date)) throw Error("Tarih geçersiz.");
+      if (!iso(act.date)) throw Error("Fecha no válida.");
       const idx = HANDOVER_STEPS.indexOf(step);
-      if (idx > 0 && !cur[HANDOVER_STEPS[idx - 1].key]) throw Error(`Önce “${HANDOVER_STEPS[idx - 1].title}” adımı tamamlanmalı.`);
+      if (idx > 0 && !cur[HANDOVER_STEPS[idx - 1].key]) throw Error(`Primero debe completarse el paso “${HANDOVER_STEPS[idx - 1].title}”.`);
       cur[act.key] = act.date;
     }
     return {
       next: { ...a, handover: { ...a.handover, [act.unit]: cur } },
-      message: act.date === null ? `${step.title} geri alındı` : `${step.title} tamamlandı${act.key === "teslim" ? " · daire teslim edildi" : ""}`,
+      message: act.date === null ? `${step.title}: deshecho` : `${step.title}: completado${act.key === "llaves" ? " · unidad entregada" : ""}`,
       entity: act.unit,
     };
   }
   if (act.type === "ticket-create") {
     const r = act.record;
-    if (!r.title.trim()) throw Error("Talep açıklaması gerekli.");
-    if (!sold(r.unitId)) throw Error("Talep yalnızca satılmış bağımsız bölüm için açılır.");
-    if (!iso(r.opened)) throw Error("Tarih geçersiz.");
+    if (!r.title.trim()) throw Error("La descripción del reclamo es obligatoria.");
+    if (!sold(r.unitId)) throw Error("Los reclamos solo se abren para unidades vendidas.");
+    if (!iso(r.opened)) throw Error("Fecha no válida.");
     let n = a.tickets.length + 1;
-    while (a.tickets.some((t) => t.id === `TLP-${String(n).padStart(3, "0")}`)) n++;
-    const id = `TLP-${String(n).padStart(3, "0")}`;
-    const t: Ticket = { id, unitId: r.unitId, project: r.project, category: r.category, title: r.title.trim(), opened: r.opened, priority: r.priority, status: "Açık", notes: r.note?.trim() ? [{ date: r.opened, text: r.note.trim() }] : [] };
-    return { next: { ...a, tickets: [t, ...a.tickets] }, message: `Müşteri talebi açıldı: ${t.title}`, entity: id };
+    while (a.tickets.some((t) => t.id === `PV-${String(n).padStart(3, "0")}`)) n++;
+    const id = `PV-${String(n).padStart(3, "0")}`;
+    const t: Ticket = { id, unitId: r.unitId, project: r.project, category: r.category, title: r.title.trim(), opened: r.opened, priority: r.priority, status: "Abierto", notes: r.note?.trim() ? [{ date: r.opened, text: r.note.trim() }] : [] };
+    return { next: { ...a, tickets: [t, ...a.tickets] }, message: `Reclamo abierto: ${t.title}`, entity: id };
   }
   const t = a.tickets.find((x) => x.id === act.id);
-  if (!t) throw Error("Talep bulunamadı.");
-  if (!iso(act.date)) throw Error("Tarih geçersiz.");
-  if (t.status === act.status && !act.note?.trim()) throw Error("Değişiklik yok.");
+  if (!t) throw Error("Reclamo no encontrado.");
+  if (!iso(act.date)) throw Error("Fecha no válida.");
+  if (t.status === act.status && !act.note?.trim()) throw Error("No hay cambios.");
   const nt: Ticket = {
     ...t,
     status: act.status,
-    closed: act.status === "Çözüldü" ? act.date : undefined,
+    closed: act.status === "Resuelto" ? act.date : undefined,
     notes: act.note?.trim() ? [...t.notes, { date: act.date, text: act.note.trim() }] : t.notes,
   };
-  return { next: { ...a, tickets: a.tickets.map((x) => (x.id === t.id ? nt : x)) }, message: `Talep ${t.id}: ${act.status}`, entity: t.id };
+  return { next: { ...a, tickets: a.tickets.map((x) => (x.id === t.id ? nt : x)) }, message: `Reclamo ${t.id}: ${act.status}`, entity: t.id };
+}
+
+/** Marca el alta en administración (lo usa la transferencia controlada a Administración de edificios). */
+export function markAdministration(a: AftersalesState, unitId: string, date: string): AftersalesState {
+  return { ...a, handover: { ...a.handover, [unitId]: { ...(a.handover[unitId] ?? {}), administracion: date } } };
 }

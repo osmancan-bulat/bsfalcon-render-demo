@@ -1,0 +1,162 @@
+// Centro de Vencimientos (Grupo Capitel Urbano · demo): reúne en una sola lista los vencimientos de cuotas de
+// clientes, impuestos, vehículos, proveedores, contratos, gastos y expensas del edificio, mantenimiento y
+// recordatorios. Cada vencimiento conserva su moneda (USD o PYG); los montos no se suman entre monedas.
+// Fecha, responsable y días de aviso se pueden ajustar (taxes.meta). No se envían mensajes externos.
+import { SNAPSHOT, paymentRows, requestList, requestStatus, netPayable, contractCurrency, pname } from "./enterprise.ts";
+import type { EnterpriseState } from "./enterprise.ts";
+import { seedFleet } from "./fleet.ts";
+import { seedBuildings, feeBalance } from "./buildings.ts";
+import { seedTaxes, type DueMeta } from "./taxes.ts";
+import { curOf, type Currency } from "./currency.ts";
+import { unitById } from "./units.ts";
+
+export const DUE_CATEGORIES = [
+  "Cuotas de clientes",
+  "Impuestos",
+  "Vehículos · patente",
+  "Vehículos · seguro",
+  "Vehículos · mantenimiento",
+  "Proveedores",
+  "Contratos",
+  "Gastos del edificio",
+  "Expensas",
+  "Mantenimiento y servicios",
+  "Recordatorios",
+] as const;
+export type DueCategory = (typeof DUE_CATEGORIES)[number];
+export type DueItem = {
+  id: string;
+  cat: DueCategory;
+  title: string;
+  detail: string;
+  due: string;
+  amount?: number;
+  currency?: Currency;
+  owner: string;
+  /** Días de anticipación del aviso. */
+  lead: number;
+  href: string;
+  done: boolean;
+  /** true si la fecha o el responsable fueron ajustados por el usuario. */
+  edited: boolean;
+};
+export type DueBucket = "Vencidos" | "Hoy" | "Próximos 7 días" | "Próximos 30 días" | "Más adelante";
+export const DUE_BUCKETS: DueBucket[] = ["Vencidos", "Hoy", "Próximos 7 días", "Próximos 30 días", "Más adelante"];
+
+const DEFAULTS: Record<DueCategory, { owner: string; lead: number }> = {
+  "Cuotas de clientes": { owner: "Cobranzas", lead: 3 },
+  Impuestos: { owner: "Administración y Finanzas", lead: 7 },
+  "Vehículos · patente": { owner: "Administración", lead: 15 },
+  "Vehículos · seguro": { owner: "Administración", lead: 15 },
+  "Vehículos · mantenimiento": { owner: "Administración", lead: 7 },
+  Proveedores: { owner: "Administración y Finanzas", lead: 5 },
+  Contratos: { owner: "Ventas", lead: 3 },
+  "Gastos del edificio": { owner: "Administración de edificios", lead: 5 },
+  Expensas: { owner: "Administración de edificios", lead: 3 },
+  "Mantenimiento y servicios": { owner: "Administración de edificios", lead: 7 },
+  Recordatorios: { owner: "Dirección", lead: 1 },
+};
+
+export const dayDiff = (iso: string, from = SNAPSHOT) =>
+  Math.round((Date.parse(iso + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000);
+export function bucketOfDue(d: Pick<DueItem, "due">, today = SNAPSHOT): DueBucket {
+  const n = dayDiff(d.due, today);
+  if (n < 0) return "Vencidos";
+  if (n === 0) return "Hoy";
+  if (n <= 7) return "Próximos 7 días";
+  if (n <= 30) return "Próximos 30 días";
+  return "Más adelante";
+}
+
+/** Todos los vencimientos pendientes (y los marcados como realizados) con los ajustes del usuario aplicados. */
+export function dueItems(s: EnterpriseState, horizon = 120): DueItem[] {
+  const out: Omit<DueItem, "owner" | "lead" | "edited">[] = [];
+  const meta: Record<string, DueMeta> = (s.taxes ?? seedTaxes).meta;
+  const limit = (iso: string) => dayDiff(iso) <= horizon;
+
+  // Cuotas, anticipos y pagos intermedios de clientes (cada uno en la moneda de su contrato)
+  for (const r of paymentRows(s)) {
+    if (r.remaining <= 0 || !limit(r.due)) continue;
+    const u = unitById(r.customerId);
+    out.push({
+      id: `CLI:${r.id}`,
+      cat: "Cuotas de clientes",
+      title: `${r.label} · Depto. ${u?.label ?? r.customerId}`,
+      detail: `${pname(r.project)} · ${r.status}`,
+      due: r.due,
+      amount: r.remaining,
+      currency: contractCurrency(s, r.customerId),
+      href: `/clientes?cliente=${encodeURIComponent(r.customerId)}`,
+      done: false,
+    });
+  }
+  // Impuestos (fechas de ejemplo definidas por el usuario)
+  for (const t of (s.taxes ?? seedTaxes).items)
+    out.push({ id: `IMP:${t.id}`, cat: "Impuestos", title: t.name, detail: `${t.authority} · período ${t.period} · fecha de ejemplo`, due: t.due, amount: t.amount, currency: "PYG", href: `/impuestos?id=${t.id}`, done: t.status !== "Pendiente" });
+  // Vehículos
+  const fleet = s.fleet ?? seedFleet;
+  for (const o of fleet.obligations) {
+    if (o.status !== "Abierto" || !limit(o.due)) continue;
+    const v = fleet.vehicles.find((x) => x.id === o.vehicleId);
+    const cat: DueCategory = o.kind === "Patente municipal" ? "Vehículos · patente" : o.kind === "Seguro" ? "Vehículos · seguro" : "Vehículos · mantenimiento";
+    out.push({ id: `VEH:${o.id}`, cat, title: `${o.kind} · ${v?.plate ?? o.vehicleId}`, detail: `${v ? `${v.brand} ${v.model}` : ""}${o.provider ? ` · ${o.provider}` : ""}`, due: o.due, amount: o.amount, currency: "PYG", href: `/vehiculos?vehiculo=${o.vehicleId}`, done: false });
+  }
+  // Proveedores: certificados y compras aprobados pendientes de pago
+  for (const r of requestList(s)) {
+    if (requestStatus(s, r) !== "Aprobado" || !limit(r.due)) continue;
+    out.push({ id: `PRV:${r.id}`, cat: "Proveedores", title: `${r.id} · ${r.company}`, detail: `${r.type} · ${r.name}`, due: r.due, amount: netPayable(s, r), currency: curOf(r, "PYG"), href: "/certificaciones", done: false });
+  }
+  // Contratos: anticipos y firmas pendientes
+  for (const d of s.drafts) {
+    const due = d.plan?.deposits[0]?.due ?? d.depositDue;
+    if (!due) continue;
+    out.push({ id: `CTR:${d.id}`, cat: "Contratos", title: `Firma y anticipo · Depto. ${unitById(d.id)?.label ?? d.unit}`, detail: `${d.name} · ${s.contractMeta[d.id]?.status ?? "Borrador"}`, due, amount: d.depositExpected, currency: curOf(d), href: "/contratos", done: false });
+  }
+  // Edificio: servicios, gastos comunes impagos, expensas y mantenimiento
+  const b = s.buildings ?? seedBuildings;
+  for (const v of b.services)
+    out.push({ id: `SVC:${v.id}`, cat: "Gastos del edificio", title: v.name, detail: `${v.provider} · simulación`, due: v.due, amount: v.amount, currency: "PYG", href: "/edificios?tab=servicios", done: v.status === "Pagado" });
+  for (const e of b.expenses.filter((x) => !x.paid))
+    out.push({ id: `GC:${e.id}`, cat: "Gastos del edificio", title: e.concept, detail: `${e.provider} · simulación`, due: e.date, amount: e.amount, currency: "PYG", href: "/edificios?tab=gastos", done: false });
+  const periods = [...new Set(b.fees.map((f) => f.period))];
+  for (const p of periods) {
+    const fs = b.fees.filter((f) => f.period === p && feeBalance(b, f) > 0);
+    if (!fs.length) continue;
+    out.push({ id: `EXP:${p}`, cat: "Expensas", title: `Expensas ${p.slice(5)}/${p.slice(0, 4)} · ${fs.length} unidades con saldo`, detail: "Consorcio LUZZO · simulación", due: fs[0].due, amount: fs.reduce((a, f) => a + feeBalance(b, f), 0), currency: "PYG", href: "/edificios?tab=cobranzas", done: false });
+  }
+  for (const o of b.orders.filter((x) => x.status !== "Resuelto"))
+    out.push({ id: `OT:${o.id}`, cat: "Mantenimiento y servicios", title: o.title, detail: `${o.area} · ${o.provider} · simulación`, due: o.due, amount: o.cost, currency: "PYG", href: "/edificios?tab=mantenimiento", done: false });
+  // Recordatorios
+  for (const r of s.reminders)
+    out.push({ id: `REM:${r.id}`, cat: "Recordatorios", title: r.title, detail: r.project === "all" ? "General" : pname(r.project), due: r.due, href: "/vencimientos", done: r.done });
+
+  return out
+    .map((x) => {
+      const m = meta[x.id] ?? {};
+      const d = DEFAULTS[x.cat];
+      const owner = m.owner ?? (x.cat === "Recordatorios" ? s.reminders.find((r) => `REM:${r.id}` === x.id)?.owner : undefined) ?? d.owner;
+      return { ...x, due: m.due ?? x.due, owner, lead: m.lead ?? d.lead, done: m.done ?? x.done, edited: !!(m.due || m.owner || m.lead !== undefined) };
+    })
+    .sort((a, b2) => a.due.localeCompare(b2.due) || a.cat.localeCompare(b2.cat));
+}
+
+export function dueSummary(items: DueItem[], today = SNAPSHOT) {
+  const open = items.filter((x) => !x.done);
+  const by = (b: DueBucket) => open.filter((x) => bucketOfDue(x, today) === b);
+  return {
+    open,
+    overdue: by("Vencidos"),
+    today: by("Hoy"),
+    week: by("Próximos 7 días"),
+    month: by("Próximos 30 días"),
+    later: by("Más adelante"),
+    /** Avisos activos: vencidos + los que entraron en su período de aviso. */
+    alerts: open.filter((x) => dayDiff(x.due, today) <= x.lead),
+  };
+}
+/** Suma por moneda (nunca mezcla monedas). */
+export function totalsByCurrency(items: DueItem[]) {
+  const t: Partial<Record<Currency, number>> = {};
+  for (const x of items) if (x.amount && x.currency) t[x.currency] = (t[x.currency] ?? 0) + x.amount;
+  return t;
+}

@@ -1,7 +1,8 @@
 "use client";
-// Giriş ekranı: By Güzel kurumsal kimliği, kullanıcı adı/e-posta + şifre, şifreyi göster/gizle, 2 adımlı
-// doğrulama, kontrollü hata mesajları ve oturum süresi bildirimleri. İlk açılışta DEMO kurulumu: yönetici
-// şifresini kullanıcı belirler (kaynak kodda şifre yoktur). Bu ekran DEMO'dur: doğrulama tarayıcıda yapılır.
+// Ingreso: identidad de Grupo Capitel Urbano, usuario/correo + contraseña, mostrar/ocultar contraseña, verificación en
+// dos pasos, mensajes de error controlados y cambio obligatorio de contraseña temporal. En el primer uso: alta del
+// primer administrador (la contraseña la define el cliente; el código no trae contraseñas ni cuentas del desarrollador).
+// Modo de presentación claramente etiquetado. Esta pantalla es una DEMO: la verificación se hace en el navegador.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -9,89 +10,74 @@ import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, LogOut, ShieldAlert, Sh
 import { Logo } from "./enterprise/shared";
 import { useApp } from "./enterprise/context";
 import { useAuth } from "./security/auth";
-import { projects } from "@/lib/enterprise";
 import { generatePassword, passwordProblem, roleLabel, type RoleId } from "@/lib/security";
 
 const SAMPLE_ROLES: { role: RoleId; username: string; name: string }[] = [
-  { role: "owner", username: "ust.yonetim", name: "Üst yönetim (örnek)" },
-  { role: "accounting", username: "muhasebe", name: "Muhasebe (örnek)" },
-  { role: "sales", username: "satis", name: "Satış danışmanı (örnek)" },
-  { role: "site", username: "santiye", name: "Şantiye sorumlusu (örnek)" },
-  { role: "viewer", username: "izleyici", name: "Görüntüleyici (örnek)" },
+  { role: "architect", username: "direccion.tecnica", name: "Dirección técnica (ejemplo)" },
+  { role: "finance", username: "finanzas", name: "Administración y Finanzas (ejemplo)" },
+  { role: "sales", username: "ventas", name: "Ventas (ejemplo)" },
+  { role: "buildings", username: "edificios", name: "Administración de edificios (ejemplo)" },
+  { role: "viewer", username: "consulta", name: "Solo lectura (ejemplo)" },
 ];
 
 export default function Login() {
   useApp();
   const auth = useAuth();
   const router = useRouter();
-  const active = projects.filter((p) => p.status === "Aktif");
-  const [target, setTarget] = useState("/genel-bakis");
+  const [target, setTarget] = useState("/resumen");
   const [created, setCreated] = useState<{ username: string; role: RoleId; password: string }[] | null>(null);
   useEffect(() => {
     const r = new URLSearchParams(location.search).get("r");
     if (r && r.startsWith("/") && !r.startsWith("//")) setTarget(r);
   }, []);
   return (
-    <main className="login-v3 sec-login">
+    <main className="login-view cu-login">
       <section className="lv-visual">
+        <img className="lv-bg" src="/images/capitel/fachada-hum-1.webp" alt="" aria-hidden />
+        <div className="lv-shade" />
         <div className="lv-brand">
           <Logo />
         </div>
-        <div className="lv-story">
-          <span className="eyebrow">BY GÜZEL · YÖNETİM MERKEZİ</span>
+        <div className="lv-copy">
+          <span className="eyebrow">GRUPO CAPITEL URBANO · CENTRO DE GESTIÓN INTEGRAL</span>
           <h1>
-            Alanya'daki projeler, satıştan
+            Obra, ventas, cobranzas
             <br />
-            tapu teslimine tek merkezde.
+            y edificios en un solo lugar.
           </h1>
           <p>
-            Guzel Life Premium'un 5 bloğu, Guzel Nature ve City Prime: daire planı, EUR / USD / TL sözleşmeler,
-            taksit ve tahsilat, teslim, tapu ve satış sonrası hizmet. Proje bilgileri byguzel.com'dan; kayıtlar temsilidir.
+            Desarrolladora y constructora · Administración de edificios. Proyectos, cuotas en USD y guaraníes, vencimientos,
+            impuestos, vehículos y seguridad por roles. Ciudad del Este, Paraguay.
           </p>
           <ul className="lv-facts">
-            <li>
-              <b>90</b>
-              <span>GLP dairesi · 5 blok</span>
-            </li>
-            <li>
-              <b>3</b>
-              <span>Para birimi · ayrı hesap</span>
-            </li>
-            <li>
-              <b>{active.length}</b>
-              <span>Demoda yönetilen proje</span>
-            </li>
+            <li><b>60</b><span>Departamentos LUZZO</span></li>
+            <li><b>US$ · ₲</b><span>Monedas separadas</span></li>
+            <li><b>2</b><span>Espacios de trabajo</span></li>
           </ul>
         </div>
-        <ol className="lv-projects" aria-label="Devam eden projeler">
-          {active.slice(0, 4).map((p) => (
-            <li key={p.id}>
-              <i className={p.id === "cengilli" ? "bronze" : ""} />
-              {p.name} {p.location && <small>{p.location}</small>}
-            </li>
-          ))}
-        </ol>
+        <img className="lv-luzzo" src="/images/capitel/luzzo-logo.png" alt="LUZZO" />
       </section>
-
-      <section className="lv-form">
-        <div className="lv-form-inner">
-          <div className="product-logo">
-            By Güzel<span>·</span>Yönetim Merkezi
+      <section className="lv-panel">
+        <div className="lv-panel-inner">
+          <div className="lv-brandline">
+            GRUPO CAPITEL URBANO<span>·</span>Centro de Gestión Integral
           </div>
           <span className="sec-demo-badge">
-            <ShieldAlert size={14} /> DEMO GİRİŞİ · tarayıcı içi doğrulama
+            <ShieldAlert size={14} /> INGRESO DE DEMOSTRACIÓN · verificación en el navegador
           </span>
           {!auth.ready ? (
-            <p className="lv-lead">Güvenlik bileşenleri yükleniyor…</p>
+            <p className="lv-lead">Cargando componentes de seguridad…</p>
           ) : created ? (
             <CreatedList created={created} onDone={() => router.push(target)} />
+          ) : auth.user?.mustChange ? (
+            <ChangePassword onDone={() => router.push(target)} />
           ) : auth.user ? (
             <SignedIn target={target} />
           ) : auth.tourAllowed ? (
             <>
               <Tour onDone={() => router.push(target)} />
               <details className="lv-setup">
-                <summary>Kendi yönetici hesabınızla kurulum (isteğe bağlı)</summary>
+                <summary>Crear el primer administrador (configuración inicial)</summary>
                 <Setup onDone={() => router.push(target)} onCreated={setCreated} />
               </details>
             </>
@@ -103,27 +89,29 @@ export default function Login() {
           <p className="lv-disclaimer">
             <LockKeyhole size={15} />
             <span>
-              <b>Bu giriş bir DEMO'dur.</b> Bu sürüm statik bir sitede çalışır; şifre özeti, oturum ve yetki kontrolleri
-              yalnızca bu tarayıcıda tutulur ve teknik bilgisi olan biri tarafından atlatılabilir. Gerçek şirket verisi
-              girmeyin. Gerçek kullanım için sunucu tarafı kimlik doğrulama, merkezî veritabanı ve rol bazlı erişim
-              kontrolü gerekir (Güvenlik Merkezi › Üretim mimarisi). Kişi, firma ve tutarlar temsilidir.
+              <b>Este ingreso es una DEMO.</b> Funciona en un sitio estático: el resumen de la contraseña, la sesión y los permisos
+              se guardan solo en este navegador y alguien con conocimientos técnicos podría saltearlos. No cargue datos reales.
+              La versión real usa autenticación y reglas en el servidor, con la base de datos bajo control de la empresa
+              (Centro de seguridad › Arquitectura de producción). Personas, empresas y montos son de ejemplo.
             </span>
           </p>
         </div>
-        <footer>By Güzel için hazırlanmış özel yazılım demosu · Alanya / Antalya</footer>
+        <footer>Demostración preparada para Grupo Capitel Urbano S.A. · Ciudad del Este, Paraguay</footer>
       </section>
     </main>
   );
 }
 
 const TOUR_ROLES: { role: RoleId; title: string; detail: string }[] = [
-  { role: "owner", title: "Üst yönetim", detail: "Tüm projeler, finans, raporlar" },
-  { role: "accounting", title: "Muhasebe", detail: "Tahsilat, kasa, cari" },
-  { role: "sales", title: "Satış danışmanı", detail: "Daire planı, satış, müşteri" },
-  { role: "viewer", title: "Görüntüleyici", detail: "Yalnızca okuma" },
+  { role: "admin", title: "Propietario / Administrador general", detail: "Toda la empresa, usuarios y seguridad" },
+  { role: "architect", title: "Arquitecto / Dirección técnica", detail: "Obra, certificados, presupuestos" },
+  { role: "finance", title: "Administración y Finanzas", detail: "Cobranzas, caja, impuestos" },
+  { role: "sales", title: "Ventas", detail: "Unidades, reservas, contratos" },
+  { role: "buildings", title: "Administración de edificios", detail: "Expensas, mantenimiento, amenities" },
+  { role: "viewer", title: "Solo lectura", detail: "Consulta sin operaciones" },
 ];
 
-/** Tanıtım modu: kurulum yapılmamış tarayıcıda şifresiz örnek rol girişi. Güvenlik sağlamaz, öyle de gösterilmez. */
+/** Modo de presentación: en un navegador sin configurar, ingreso por rol sin contraseña. No da seguridad y así se indica. */
 function Tour({ onDone }: { onDone: () => void }) {
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
@@ -131,15 +119,15 @@ function Tour({ onDone }: { onDone: () => void }) {
   return (
     <div className="lv-tour">
       <p className="lv-lead">
-        <b>Tanıtım modu.</b> Bir rol seçin; demo örnek verilerle açılır. Bu giriş şifresizdir ve <b>güvenlik sağlamaz</b> —
-        yalnızca ürünü incelemek içindir.
+        <b>Modo de presentación.</b> Elija un rol y la demo se abre con datos de ejemplo. Este ingreso no usa contraseña y
+        <b> no es autenticación real</b>: sirve solo para recorrer el producto. Se cierra cuando se crea el primer administrador.
       </p>
       <div className="lv-tour-roles">
         {TOUR_ROLES.map((t) => (
           <button
             key={t.role}
             type="button"
-            className={t.role === "owner" ? "btn primary" : "btn"}
+            className={t.role === "admin" ? "btn primary" : "btn"}
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -166,7 +154,7 @@ function PasswordInput({ value, onChange, autoComplete, id, label }: { value: st
       {label}
       <span className="sec-pw">
         <input id={id} type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} required />
-        <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Şifreyi gizle" : "Şifreyi göster"} aria-pressed={show}>
+        <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={show}>
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </span>
@@ -191,26 +179,26 @@ function SignIn({ onDone }: { onDone: () => void }) {
         const r = await auth.login(id, pw);
         setBusy(false);
         setPw("");
-        if (!r.ok) return setErr(r.message ?? "Giriş yapılamadı.");
+        if (!r.ok) return setErr(r.message ?? "No se pudo iniciar sesión.");
         if (!r.needsTotp) onDone();
       }}
     >
-      <h2>Oturum açın</h2>
-      <p className="lv-lead">Size tanımlanan kullanıcı adı veya e-posta ile giriş yapın.</p>
+      <h2>Iniciar sesión</h2>
+      <p className="lv-lead">Ingrese con el usuario o correo que le asignó el administrador.</p>
       {auth.notice && !err && <p className="sec-info" role="status">{auth.notice}</p>}
       <label className="sec-field" htmlFor="login-id">
-        Kullanıcı adı veya e-posta
+        Usuario o correo electrónico
         <span className="sec-input-icon">
           <UserRound size={16} />
           <input id="login-id" value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" autoFocus required />
         </span>
       </label>
-      <PasswordInput id="login-pw" label="Şifre" value={pw} onChange={setPw} autoComplete="current-password" />
+      <PasswordInput id="login-pw" label="Contraseña" value={pw} onChange={setPw} autoComplete="current-password" />
       {err && <p className="sec-error" role="alert">{err}</p>}
       <button className="lv-enter" type="submit" disabled={busy}>
-        {busy ? "Doğrulanıyor…" : "Oturum aç"} <ArrowRight size={18} />
+        {busy ? "Verificando…" : "Ingresar"} <ArrowRight size={18} />
       </button>
-      <p className="sec-help">Şifrenizi unuttuysanız sistem yöneticisi Güvenlik Merkezi'nden yeni geçici şifre tanımlar.</p>
+      <p className="sec-help">¿Olvidó su contraseña? El administrador general le asigna una contraseña temporal desde el Centro de seguridad.</p>
     </form>
   );
 }
@@ -230,10 +218,10 @@ function SecondFactor({ onDone }: { onDone: () => void }) {
         onDone();
       }}
     >
-      <h2>İki adımlı doğrulama</h2>
-      <p className="lv-lead">Doğrulama uygulamanızdaki (Google Authenticator, Microsoft Authenticator vb.) 6 haneli kodu girin.</p>
+      <h2>Verificación en dos pasos</h2>
+      <p className="lv-lead">Ingrese el código de 6 dígitos de su aplicación de verificación (Google Authenticator, Microsoft Authenticator, etc.).</p>
       <label className="sec-field" htmlFor="totp">
-        Doğrulama kodu
+        Código de verificación
         <span className="sec-input-icon">
           <KeyRound size={16} />
           <input id="totp" inputMode="numeric" maxLength={6} pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoComplete="one-time-code" autoFocus required />
@@ -241,11 +229,43 @@ function SecondFactor({ onDone }: { onDone: () => void }) {
       </label>
       {err && <p className="sec-error" role="alert">{err}</p>}
       <button className="lv-enter" type="submit">
-        Doğrula <ArrowRight size={18} />
+        Verificar <ArrowRight size={18} />
       </button>
       <button type="button" className="sec-link" onClick={auth.cancelSecondFactor}>
-        Farklı kullanıcıyla giriş
+        Ingresar con otro usuario
       </button>
+    </form>
+  );
+}
+
+/** Cambio obligatorio de la contraseña temporal en el primer ingreso. */
+function ChangePassword({ onDone }: { onDone: () => void }) {
+  const auth = useAuth();
+  const [cur, setCur] = useState("");
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [err, setErr] = useState("");
+  const problem = pw ? passwordProblem(pw, auth.user?.username) : null;
+  return (
+    <form
+      className="sec-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (pw !== pw2) return setErr("Las contraseñas no coinciden.");
+        const m = await auth.changeOwnPassword(cur, pw);
+        if (m) return setErr(m);
+        onDone();
+      }}
+    >
+      <h2><KeyRound size={20} /> Cambie su contraseña temporal</h2>
+      <p className="lv-lead"><b>{auth.user?.name}</b> · {auth.user ? roleLabel(auth.user.role) : ""}. Por seguridad, defina una contraseña personal antes de continuar.</p>
+      <PasswordInput id="cp-cur" label="Contraseña temporal" value={cur} onChange={setCur} autoComplete="current-password" />
+      <PasswordInput id="cp-new" label="Nueva contraseña (10+ caracteres, letras y números)" value={pw} onChange={setPw} autoComplete="new-password" />
+      {problem && <small className="sec-hint">{problem}</small>}
+      <PasswordInput id="cp-new2" label="Repita la nueva contraseña" value={pw2} onChange={setPw2} autoComplete="new-password" />
+      {err && <p className="sec-error" role="alert">{err}</p>}
+      <button className="lv-enter" type="submit">Guardar y continuar <ArrowRight size={18} /></button>
+      <button type="button" className="sec-link" onClick={() => auth.logout("Sesión cerrada.")}><LogOut size={14} /> Cerrar sesión</button>
     </form>
   );
 }
@@ -254,15 +274,15 @@ function SignedIn({ target }: { target: string }) {
   const auth = useAuth();
   return (
     <div className="sec-form">
-      <h2>Oturum açık</h2>
+      <h2>Sesión iniciada</h2>
       <p className="lv-lead">
         <b>{auth.user!.name}</b> · {roleLabel(auth.user!.role)}
       </p>
       <Link href={target} className="lv-enter">
-        Yönetim merkezine devam <ArrowRight size={18} />
+        Continuar al Centro de Gestión <ArrowRight size={18} />
       </Link>
-      <button type="button" className="sec-link" onClick={() => auth.logout("Oturum kapatıldı.")}>
-        <LogOut size={14} /> Oturumu kapat
+      <button type="button" className="sec-link" onClick={() => auth.logout("Sesión cerrada.")}>
+        <LogOut size={14} /> Cerrar sesión
       </button>
     </div>
   );
@@ -271,14 +291,14 @@ function SignedIn({ target }: { target: string }) {
 function CreatedList({ created, onDone }: { created: { username: string; role: RoleId; password: string }[]; onDone: () => void }) {
   return (
     <div className="sec-form">
-      <h2>Örnek rol kullanıcıları</h2>
+      <h2>Usuarios de ejemplo por rol</h2>
       <p className="lv-lead">
-        Şifreler rastgele üretildi ve <b>yalnızca şimdi</b> gösteriliyor; tarayıcıda yalnızca özetleri saklanır. Rolleri
-        denemek için not alın. İlk girişte şifre değişikliği önerilir.
+        Las contraseñas se generaron al azar y se muestran <b>solo ahora</b>; en el navegador se guarda únicamente su resumen.
+        Anótelas para probar los roles. En el primer ingreso cada usuario debe cambiarla.
       </p>
       <table className="sec-cred">
         <thead>
-          <tr><th>Kullanıcı adı</th><th>Rol</th><th>Geçici şifre</th></tr>
+          <tr><th>Usuario</th><th>Rol</th><th>Contraseña temporal</th></tr>
         </thead>
         <tbody>
           {created.map((c) => (
@@ -287,7 +307,7 @@ function CreatedList({ created, onDone }: { created: { username: string; role: R
         </tbody>
       </table>
       <button className="lv-enter" type="button" onClick={onDone}>
-        Yönetim merkezine geç <ArrowRight size={18} />
+        Ir al Centro de Gestión <ArrowRight size={18} />
       </button>
     </div>
   );
@@ -307,7 +327,7 @@ function Setup({ onDone, onCreated }: { onDone: () => void; onCreated: (c: { use
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
-        if (f.pw !== f.pw2) return setErr("Şifreler eşleşmiyor.");
+        if (f.pw !== f.pw2) return setErr("Las contraseñas no coinciden.");
         setBusy(true);
         const list = samples ? SAMPLE_ROLES.map((x) => ({ ...x, password: generatePassword() })) : [];
         const m = await auth.setupAdmin({ name: f.name, username: f.username, email: f.email, password: f.pw }, list);
@@ -318,27 +338,27 @@ function Setup({ onDone, onCreated }: { onDone: () => void; onCreated: (c: { use
       }}
     >
       <h2>
-        <ShieldCheck size={20} /> Demo kurulumu
+        <ShieldCheck size={20} /> Primer administrador
       </h2>
       <p className="lv-lead">
-        Bu tarayıcıda henüz kullanıcı yok. İlk <b>sistem yöneticisi</b> hesabını oluşturun. Şifreyi siz belirlersiniz;
-        kaynak kodda hazır şifre bulunmaz.
+        Este navegador todavía no tiene usuarios. Cree la cuenta del <b>Propietario / Administrador general</b>. La contraseña la
+        define usted; el código no incluye contraseñas ni cuentas del desarrollador. Al crearla, el modo de presentación se cierra.
       </p>
-      <label className="sec-field">Ad soyad<input value={f.name} onChange={set("name")} required autoComplete="name" /></label>
+      <label className="sec-field">Nombre y apellido<input value={f.name} onChange={set("name")} required autoComplete="name" /></label>
       <div className="sec-two">
-        <label className="sec-field">Kullanıcı adı<input value={f.username} onChange={set("username")} required autoComplete="username" placeholder="ör. yonetici" /></label>
-        <label className="sec-field">E-posta<input type="email" value={f.email} onChange={set("email")} required autoComplete="email" placeholder="ad@ornek.test" /></label>
+        <label className="sec-field">Usuario<input value={f.username} onChange={set("username")} required autoComplete="username" placeholder="ej. direccion" /></label>
+        <label className="sec-field">Correo electrónico<input type="email" value={f.email} onChange={set("email")} required autoComplete="email" placeholder="nombre@ejemplo.test" /></label>
       </div>
-      <PasswordInput id="setup-pw" label="Şifre (en az 10 karakter, harf ve rakam)" value={f.pw} onChange={(v) => setF({ ...f, pw: v })} autoComplete="new-password" />
+      <PasswordInput id="setup-pw" label="Contraseña (10+ caracteres, letras y números)" value={f.pw} onChange={(v) => setF({ ...f, pw: v })} autoComplete="new-password" />
       {problem && <small className="sec-hint">{problem}</small>}
-      <PasswordInput id="setup-pw2" label="Şifre (tekrar)" value={f.pw2} onChange={(v) => setF({ ...f, pw2: v })} autoComplete="new-password" />
+      <PasswordInput id="setup-pw2" label="Repita la contraseña" value={f.pw2} onChange={(v) => setF({ ...f, pw2: v })} autoComplete="new-password" />
       <label className="sec-check">
-        <input type="checkbox" checked={samples} onChange={(e) => setSamples(e.target.checked)} /> Rolleri denemek için 5 örnek kullanıcı oluştur
-        (üst yönetim, muhasebe, satış, şantiye, görüntüleyici; şifreler rastgele üretilir ve bir kez gösterilir)
+        <input type="checkbox" checked={samples} onChange={(e) => setSamples(e.target.checked)} /> Crear 5 usuarios de ejemplo para probar los roles
+        (dirección técnica, finanzas, ventas, edificios y solo lectura; contraseñas aleatorias que se muestran una sola vez)
       </label>
       {err && <p className="sec-error" role="alert">{err}</p>}
       <button className="lv-enter" type="submit" disabled={busy}>
-        {busy ? "Oluşturuluyor…" : "Yöneticiyi oluştur ve giriş yap"} <ArrowRight size={18} />
+        {busy ? "Creando…" : "Crear administrador e ingresar"} <ArrowRight size={18} />
       </button>
     </form>
   );

@@ -1,7 +1,6 @@
-// Proje ve daire kataloğu: yerleşik projeler (Guzel Nature, Guzel Life Premium, City Prime) + kullanıcının
-// eklediği projeler, bloklar ve daireler. `projects` ve `units` dizileri tüm uygulamada paylaşılır;
-// syncCatalog(durum) bunları o durumun kataloğuyla yerinde günceller (kod değişikliği gerekmeden
-// yeni projeler her ekrana, seçiciye ve rapora otomatik dahil olur).
+// Catálogo de proyectos y unidades: proyecto precargado (LUZZO) + proyectos, bloques y unidades que agrega el
+// usuario. Los arreglos `projects` y `units` se comparten en toda la aplicación; syncCatalog(estado) los actualiza
+// en el lugar (un proyecto nuevo aparece en cada pantalla, selector e informe sin cambios de código).
 import { projects, type Project, type ProjectStatus } from "./data.ts";
 import { units, rebuildUnitIndex, type Unit } from "./units.ts";
 
@@ -17,7 +16,7 @@ const BUILTIN_UNITS: Unit[] = units.map((u) => ({ ...u }));
 export const BUILTIN_PROJECT_IDS = BUILTIN_PROJECTS.map((p) => p.id);
 
 let synced: object | null = null;
-/** Katalogu verilen durumla eşitler (aynı durum için tekrar hesaplamaz). */
+/** Sincroniza el catálogo con el estado dado (no recalcula para el mismo estado). */
 export function syncCatalog(s: CatalogState) {
   if (synced === s) return;
   synced = s;
@@ -33,44 +32,40 @@ export function syncCatalog(s: CatalogState) {
   units.splice(0, units.length, ...us);
   rebuildUnitIndex();
 }
-/** Bir sonraki çağrıda yeniden eşitlemeyi zorlar (testler ve sıfırlama için). */
+/** Fuerza la resincronización en la próxima llamada (pruebas y restablecimiento). */
 export const resetCatalogCache = () => {
   synced = null;
 };
 
 export const projectById = (id: string) => projects.find((p) => p.id === id);
 /**
- * Çalışma kapsamı kuralı (tek kaynak): "all" veya mevcut ve arşivde olmayan bir proje geçerlidir.
- * Silinmiş, arşivlenmiş veya hiç olmamış proje kimliği kapsam olarak kullanılamaz.
+ * Regla de alcance (fuente única): es válido "all" o un proyecto existente y no archivado.
+ * Un proyecto eliminado, archivado o inexistente no puede usarse como alcance.
  */
 export const isScopeValid = (id: string | null | undefined): id is string =>
-  id === "all" || projects.some((p) => p.id === id && p.status !== "Arşiv");
-/** Geçersiz kapsamı güvenle "all"a (tüm projeler) çevirir. */
+  id === "all" || projects.some((p) => p.id === id && p.status !== "Archivado");
+/** Convierte un alcance no válido en "all" (todos los proyectos). */
 export const resolveScope = (id: string | null | undefined) =>
   isScopeValid(id) ? id : "all";
-/** Geçersiz kapsamın nedeni: arşivdeki proje mi, mevcut olmayan proje mi? */
+/** Motivo del alcance no válido: ¿proyecto archivado o inexistente? */
 export const scopeProblem = (id: string | null | undefined) =>
   isScopeValid(id) ? null : projectById(id ?? "") ? "archived" : "missing";
 export const projectCode = (id: string) => projectById(id)?.code ?? "XX";
-/** Seçicide ve genel bakışta gösterilen projeler (arşivdekiler hariç). */
-export const visibleProjects = () => projects.filter((p) => p.status !== "Arşiv");
-export const PROJECT_STATUSES: ProjectStatus[] = ["Aktif", "Tamamlandı", "Arşiv"];
+/** Proyectos visibles en el selector y el resumen (excepto archivados). */
+export const visibleProjects = () => projects.filter((p) => p.status !== "Archivado");
+export const PROJECT_STATUSES: ProjectStatus[] = ["Activo", "Finalizado", "Archivado"];
 
-/** Proje merkezi adresi: yerleşik projelerin eski adresleri korunur, yeniler genel adresi kullanır. */
+/** Dirección del centro de proyecto: LUZZO tiene su propia dirección; los nuevos usan la dirección general. */
 export const hubHref = (id: string) =>
-  id === "cengilli"
-    ? "/guzel-nature"
-    : id === "nergis"
-      ? "/guzel-life-premium"
-      : id === "agva"
-        ? "/city-prime"
-        : id === "all"
-        ? "/genel-bakis"
-        : `/proje/?id=${encodeURIComponent(id)}`;
+  id === "luzzo"
+    ? "/luzzo"
+    : id === "all"
+      ? "/resumen"
+      : `/proyecto/?id=${encodeURIComponent(id)}`;
 
 const floorLabel = (f: number) =>
-  f === 0 ? "Zemin kat" : f < 0 ? `${-f}. bodrum kat` : `${f}. kat`;
-/** Bir projeye yeni blok için daireler üretir; numaralar projede kaldığı yerden devam eder. */
+  f === 0 ? "Planta baja" : f < 0 ? `Subsuelo ${-f}` : `Piso ${f}`;
+/** Genera las unidades de un bloque nuevo; la numeración continúa desde la última unidad del proyecto. */
 export function makeBlockUnits(
   project: string,
   existing: Unit[],

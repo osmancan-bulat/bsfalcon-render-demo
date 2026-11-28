@@ -1,55 +1,46 @@
-// Kurgusal kimlik kataloğu. Kişi ve firma adlarının tamamı uydurmadır; gerçek By Güzel
-// müşterileri, çalışanları veya yüklenicileriyle ilişkisi yoktur.
-// Ad, kayıt numarasından deterministik üretilir: aynı numara her ekranda aynı kişiyi verir.
+// Catálogo de identidades ficticias. Todas las personas y empresas son inventadas; no tienen relación con
+// clientes, empleados ni proveedores reales de Grupo Capitel Urbano.
+// El nombre se deriva del número de registro: el mismo número da siempre la misma persona.
 const FIRST = [
-  "Selin", "Mert", "Zeynep", "Burak", "Elif", "Emre", "Derya", "Can", "Deniz",
-  "Kerem", "Ece", "Onur", "Merve", "Serkan", "Gizem", "Hakan", "Aslı", "Tolga",
-  "Pınar", "Barış", "Nazlı", "Murat", "Esra", "Cem", "İrem",
+  "Lucía", "Martín", "Valentina", "Diego", "Camila", "Santiago", "Florencia", "Matías", "Sofía",
+  "Rodrigo", "Micaela", "Gustavo", "Paula", "Federico", "Natalia", "Hernán", "Carolina", "Andrés",
+  "Romina", "Pablo", "Agustina", "Ramón", "Belén", "Joaquín", "Gabriela",
 ];
 const LAST = [
-  "Yılmaz", "Demir", "Arslan", "Kaya", "Çelik", "Şahin", "Aydın", "Öztürk",
-  "Koç", "Kurt", "Özdemir", "Polat", "Erdem", "Aksoy", "Tekin", "Korkmaz",
-  "Güneş", "Doğan", "Yıldız", "Bulut", "Karaca", "Uysal", "Ateş", "Ekinci",
+  "Benítez", "Giménez", "Acosta", "Ortiz", "Duarte", "Villalba", "Cabrera", "Franco",
+  "Rojas", "Sosa", "Martínez", "Fernández", "Cáceres", "Ayala", "Ramírez", "Galeano",
+  "Insfrán", "Meza", "Báez", "Núñez", "López", "Zárate", "Aquino", "Riveros",
 ];
 
 /**
- * n. kurgusal müşterinin adı. 25 ad × 24 soyad, Çin kalan teoremi gereği n < 600 için
- * benzersizdir (ad n mod 25, soyad 7n mod 24 ile belirlenir; 7 ile 24 aralarında asal).
+ * Nombre del n-ésimo cliente ficticio. 25 nombres × 24 apellidos; por el teorema chino del resto es único
+ * para n < 600 (nombre n mod 25, apellido 7n mod 24; 7 y 24 son coprimos).
  */
 export const personName = (n: number) =>
   `${FIRST[(n + 19) % 25]} ${LAST[(n * 7 + 9) % 24]}`;
 
-/** Kurgusal yüklenici ve tedarikçi firmalar. */
+/** Contratistas y proveedores ficticios. */
 export const FIRM = {
-  yapi: "Karataş Yapı Taahhüt",
-  teknik: "Atlas Mekanik Elektrik",
-  cephe: "Kuzey Cephe Sistemleri",
-  demir: "Bozkır Demir Çelik",
-  aluminyum: "Lale Alüminyum Doğrama",
+  yapi: "Estructuras del Paraná S.R.L.",
+  teknik: "Instalaciones Itaipú S.A.",
+  cephe: "Fachadas y Aberturas del Este",
+  demir: "Aceros Alto Paraná",
+  aluminyum: "Vidriería Monday",
 } as const;
 
-/** Kurgusal satış danışmanları (müşteri sorumlusu seçimi). */
-export const ADVISORS = ["Nazlı Kurt · Satış", "Onur Tekin · Satış"];
+/** Asesores comerciales ficticios. */
+export const ADVISORS = ["Agustina Rojas · Ventas", "Federico Ayala · Ventas"];
 
-/** Önceki demo sürümünün jenerik adları → kurgusal kimlikler. */
+/** Nombres genéricos de versiones anteriores → identidades ficticias actuales. */
 const LEGACY_FIRMS: [string, string][] = [
-  ["Örnek Yapı", FIRM.yapi],
-  ["Örnek Teknik", FIRM.teknik],
-  ["Örnek Cephe", FIRM.cephe],
-  ["Örnek Demir", FIRM.demir],
-  ["Örnek Alüminyum", FIRM.aluminyum],
-  ["Demo danışman 1", ADVISORS[0]],
-  ["Demo danışman 2", ADVISORS[1]],
+  ["Constructora Ejemplo", FIRM.yapi],
+  ["Asesor demo 1", ADVISORS[0]],
+  ["Asesor demo 2", ADVISORS[1]],
 ];
 
-/**
- * Önceki sürümün metnindeki "Demo Müşteri 081" ve "Örnek Yapı" gibi adları aynı kayıt
- * numarasına karşılık gelen kurgusal kimlikle değiştirir. Kimlikler (ID) değişmez.
- */
+/** Reemplaza nombres de versiones anteriores ("Cliente demo 081") por la identidad ficticia del mismo número. */
 export function renameLegacy(text: string): string {
-  let out = text.replace(/Demo Müşteri (\d{1,3})/g, (_, n) =>
-    personName(Number(n)),
-  );
+  let out = text.replace(/Cliente demo (\d{1,3})/g, (_, n) => personName(Number(n)));
   for (const [from, to] of LEGACY_FIRMS) out = out.split(from).join(to);
   return out;
 }

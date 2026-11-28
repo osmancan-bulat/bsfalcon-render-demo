@@ -1,77 +1,78 @@
 "use client";
-// Güvenlik Merkezi (DEMO). Kullanıcılar ve yetkiler, oturumlar, giriş kayıtları, kritik finansal değişiklikler,
-// belge erişim geçmişi, yedekleme, ayarlar ve üretim mimarisi. Gerçekten uygulanmayan kontroller "aktif"
-// gösterilmez: her kontrolün yanında nerede çalıştığı (tarayıcı / üretimde sunucu) açıkça yazılır.
+// Centro de seguridad (DEMO). Usuarios y permisos (por módulo, por proyecto y documentos sensibles), sesiones,
+// ingresos, cambios financieros críticos, accesos a documentos, respaldos, configuración y arquitectura de producción.
+// Ningún control que no funcione de verdad se muestra como "activo": cada uno indica dónde funciona (navegador / servidor).
 import { useMemo, useState } from "react";
 import {
   ShieldCheck, ShieldAlert, Users, MonitorSmartphone, LogIn, FileLock2, Landmark, DatabaseBackup, Settings2, Server,
-  KeyRound, LockOpen, UserPlus, AlertTriangle, CheckCircle2, CircleSlash,
+  KeyRound, LockOpen, UserPlus, CircleSlash,
 } from "lucide-react";
 import { useAuth } from "./auth";
 import { useApp } from "../enterprise/context";
 import { Panel, Badge } from "../enterprise/shared";
 import Backups from "../enterprise/backups";
+import { projects } from "@/lib/enterprise";
 import {
   ROLES, MODULES, ROLE_DEFAULTS, effectivePermissions, roleLabel, generatePassword, newTotpSecret, otpauthUri, sessionExpired,
   type RoleId, type Level, type ModuleId, type User, type Flags,
 } from "@/lib/security";
 
 const TABS = [
-  ["genel", "Genel durum", ShieldCheck],
-  ["kullanicilar", "Kullanıcılar ve yetkiler", Users],
-  ["oturumlar", "Aktif oturumlar", MonitorSmartphone],
-  ["girisler", "Giriş kayıtları", LogIn],
-  ["finansal", "Kritik finansal değişiklikler", Landmark],
-  ["belgeler", "Belge erişim geçmişi", FileLock2],
-  ["yedek", "Yedekleme", DatabaseBackup],
-  ["ayarlar", "Ayarlar ve hesabım", Settings2],
-  ["mimari", "Üretim mimarisi", Server],
+  ["general", "Estado general", ShieldCheck],
+  ["usuarios", "Usuarios y permisos", Users],
+  ["sesiones", "Sesiones", MonitorSmartphone],
+  ["ingresos", "Registro de ingresos", LogIn],
+  ["financiero", "Cambios financieros", Landmark],
+  ["documentos", "Accesos a documentos", FileLock2],
+  ["respaldos", "Respaldos", DatabaseBackup],
+  ["ajustes", "Configuración y mi cuenta", Settings2],
+  ["produccion", "Arquitectura de producción", Server],
 ] as const;
 type Tab = (typeof TABS)[number][0];
-const dt = (t?: number) => (t ? new Date(t).toLocaleString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+const dt = (t?: number) => (t ? new Date(t).toLocaleString("es-PY", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const FLAG_LABELS: [keyof Flags, string][] = [
-  ["sensitiveDocs", "Hassas belgeleri görüntüleme"],
-  ["download", "İndirme / yazdırma / CSV"],
-  ["approve", "Onay ve ödeme"],
-  ["manageUsers", "Kullanıcı ve yetki yönetimi"],
+  ["sensitiveDocs", "Ver documentos sensibles"],
+  ["download", "Descargar / imprimir / exportar CSV"],
+  ["approve", "Aprobar y pagar"],
+  ["manageUsers", "Gestionar usuarios y permisos"],
 ];
 
 export default function SecurityCenter() {
   const auth = useAuth();
-  const [tab, setTab] = useState<Tab>("genel");
   const admin = !!auth.perms?.flags.manageUsers;
+  const [tab, setTab] = useState<Tab>("general");
   return (
     <div className="sec-center">
       <header className="sec-head">
         <div>
-          <span className="sec-eyebrow">By Güzel · Güvenlik ve denetim</span>
-          <h1>Güvenlik Merkezi</h1>
+          <span className="sec-eyebrow">Capitel Urbano · Seguridad y auditoría</span>
+          <h1>Centro de seguridad</h1>
           <p>
-            Kullanıcılar, roller, oturumlar ve hassas işlem kayıtları. <b>DEMO:</b> bu sürümde kontroller yalnızca bu
-            tarayıcıda çalışır; gerçek kullanım için gereken sunucu altyapısı “Üretim mimarisi” sekmesinde listelenir.
+            Usuarios, roles, acceso por proyecto, sesiones y registro de operaciones sensibles. <b>DEMO:</b> en esta versión los
+            controles funcionan solo en este navegador; la infraestructura real figura en “Arquitectura de producción”.
           </p>
         </div>
-        <span className="sec-demo-badge"><ShieldAlert size={14} /> İstemci tarafı demo · sunucu doğrulaması yok</span>
+        <span className="sec-demo-badge"><ShieldAlert size={14} /> Demo del lado del navegador · sin verificación en servidor</span>
       </header>
-      <nav className="sec-tabs" role="tablist" aria-label="Güvenlik Merkezi bölümleri">
+      <nav className="sec-tabs" role="tablist" aria-label="Secciones del Centro de seguridad">
         {TABS.map(([id, label, Icon]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
             <Icon size={15} /> {label}
           </button>
         ))}
       </nav>
-      {!admin && tab !== "genel" && tab !== "ayarlar" && tab !== "mimari" && (
-        <p className="sec-info">Salt okunur görünüm: kullanıcı ve yetki değişiklikleri yalnızca sistem yöneticisine açıktır.</p>
+      {!admin && tab !== "general" && tab !== "ajustes" && tab !== "produccion" && (
+        <p className="sec-info">Vista de solo lectura: los cambios de usuarios y permisos están reservados al administrador general.</p>
       )}
-      {tab === "genel" && <Overview go={setTab} />}
-      {tab === "kullanicilar" && <UsersTab admin={admin} />}
-      {tab === "oturumlar" && <SessionsTab admin={admin} />}
-      {tab === "girisler" && <LoginsTab />}
-      {tab === "finansal" && <FinancialTab />}
-      {tab === "belgeler" && <DocsTab />}
-      {tab === "yedek" && <BackupTab />}
-      {tab === "ayarlar" && <SettingsTab admin={admin} />}
-      {tab === "mimari" && <ArchitectureTab />}
+      {tab === "general" && <Overview go={setTab} />}
+      {tab === "usuarios" && <UsersTab admin={admin} />}
+      {tab === "sesiones" && <SessionsTab admin={admin} />}
+      {tab === "ingresos" && <LoginsTab />}
+      {tab === "financiero" && <FinancialTab />}
+      {tab === "documentos" && <DocsTab />}
+      {tab === "respaldos" && <BackupTab />}
+      {tab === "ajustes" && <SettingsTab admin={admin} />}
+      {tab === "produccion" && <ArchitectureTab />}
     </div>
   );
 }
@@ -88,67 +89,73 @@ function Overview({ go }: { go: (t: Tab) => void }) {
   const mustChange = users.filter((u) => u.active && u.mustChange);
   const active = store.sessions.filter((s) => !s.endedAt && !sessionExpired(s, store.settings, now));
   const docs24 = store.docs.filter((d) => d.at > day);
+  const tour = users.length > 0 && users.every((u) => u.username.startsWith("presentacion."));
   const alerts: { tone: "red" | "amber" | "info"; title: string; detail: string; tab?: Tab }[] = [
-    { tone: "red", title: "Sunucu tarafı kimlik doğrulama yok", detail: "Statik demo: giriş, oturum ve yetki kontrolleri tarayıcıda çalışır ve atlatılabilir. Gerçek şirket verisi girilmemelidir.", tab: "mimari" },
-    ...(adminsNo2fa.length ? [{ tone: "amber" as const, title: `${adminsNo2fa.length} sistem yöneticisinde iki adımlı doğrulama kapalı`, detail: adminsNo2fa.map((u) => u.username).join(", "), tab: "ayarlar" as Tab }] : []),
-    ...(locked.length ? [{ tone: "amber" as const, title: `${locked.length} hesap geçici olarak kilitli`, detail: locked.map((u) => u.username).join(", "), tab: "kullanicilar" as Tab }] : []),
-    ...(failed24.length ? [{ tone: failed24.length >= 5 ? ("red" as const) : ("amber" as const), title: `Son 24 saatte ${failed24.length} başarısız giriş denemesi`, detail: [...new Set(failed24.map((l) => l.username))].slice(0, 6).join(", "), tab: "girisler" as Tab }] : []),
-    ...(store.denied.filter((d) => d.at > day).length ? [{ tone: "amber" as const, title: `Son 24 saatte ${store.denied.filter((d) => d.at > day).length} yetkisiz erişim denemesi`, detail: "Engellendi ve kaydedildi", tab: "belgeler" as Tab }] : []),
-    ...(mustChange.length ? [{ tone: "info" as const, title: `${mustChange.length} kullanıcı geçici şifreyle çalışıyor`, detail: "İlk girişte şifre değiştirmeleri önerilir", tab: "kullanicilar" as Tab }] : []),
+    { tone: "red", title: "Sin autenticación en servidor", detail: "Demo estática: ingreso, sesión y permisos funcionan en el navegador y pueden saltearse. No cargue datos reales.", tab: "produccion" },
+    ...(tour ? [{ tone: "amber" as const, title: "Modo de presentación activo", detail: "Todavía no se creó el primer administrador; el ingreso por rol no usa contraseña.", tab: "usuarios" as Tab }] : []),
+    ...(adminsNo2fa.length ? [{ tone: "amber" as const, title: `${adminsNo2fa.length} administradores sin verificación en dos pasos`, detail: adminsNo2fa.map((u) => u.username).join(", "), tab: "ajustes" as Tab }] : []),
+    ...(locked.length ? [{ tone: "amber" as const, title: `${locked.length} cuentas bloqueadas temporalmente`, detail: locked.map((u) => u.username).join(", "), tab: "usuarios" as Tab }] : []),
+    ...(failed24.length ? [{ tone: failed24.length >= 5 ? ("red" as const) : ("amber" as const), title: `${failed24.length} ingresos fallidos en las últimas 24 h`, detail: [...new Set(failed24.map((l) => l.username))].slice(0, 6).join(", "), tab: "ingresos" as Tab }] : []),
+    ...(store.denied.filter((d) => d.at > day).length ? [{ tone: "amber" as const, title: `${store.denied.filter((d) => d.at > day).length} intentos sin permiso en las últimas 24 h`, detail: "Bloqueados y registrados", tab: "documentos" as Tab }] : []),
+    ...(mustChange.length ? [{ tone: "info" as const, title: `${mustChange.length} usuarios con contraseña temporal`, detail: "Deben cambiarla en el primer ingreso", tab: "usuarios" as Tab }] : []),
   ];
   return (
     <>
       <div className="sec-kpis">
-        <Kpi icon={<Users size={16} />} label="Kullanıcı" value={`${users.filter((u) => u.active).length} / ${users.length}`} sub="aktif / toplam (bu tarayıcı)" />
-        <Kpi icon={<KeyRound size={16} />} label="İki adımlı doğrulama" value={`${users.filter((u) => u.totp).length} / ${users.length}`} sub="TOTP etkin kullanıcı" tone={adminsNo2fa.length ? "warn" : "good"} />
-        <Kpi icon={<MonitorSmartphone size={16} />} label="Aktif oturum" value={String(active.length)} sub={`${store.settings.idleMinutes} dk hareketsizlikte kapanır`} />
-        <Kpi icon={<LogIn size={16} />} label="Başarısız giriş (24 s)" value={String(failed24.length)} sub={`${store.settings.lockAfter} hatada ${store.settings.lockMinutes} dk kilit`} tone={failed24.length ? "warn" : undefined} />
-        <Kpi icon={<FileLock2 size={16} />} label="Hassas belge erişimi (24 s)" value={String(docs24.length)} sub={`${docs24.filter((d) => d.action === "denied").length} engellendi`} />
-        <Kpi icon={<CircleSlash size={16} />} label="Kilitli hesap" value={String(locked.length)} sub="geçici kilit" tone={locked.length ? "bad" : undefined} />
+        <Kpi icon={<Users size={16} />} label="Usuarios" value={`${users.filter((u) => u.active).length} / ${users.length}`} sub="activos / total (este navegador)" />
+        <Kpi icon={<KeyRound size={16} />} label="Verificación en dos pasos" value={`${users.filter((u) => u.totp).length} / ${users.length}`} sub="usuarios con TOTP" tone={adminsNo2fa.length ? "warn" : "good"} />
+        <Kpi icon={<MonitorSmartphone size={16} />} label="Sesiones activas" value={String(active.length)} sub={`se cierran tras ${store.settings.idleMinutes} min sin actividad`} />
+        <Kpi icon={<LogIn size={16} />} label="Ingresos fallidos (24 h)" value={String(failed24.length)} sub={`bloqueo de ${store.settings.lockMinutes} min tras ${store.settings.lockAfter} errores`} tone={failed24.length ? "warn" : undefined} />
+        <Kpi icon={<FileLock2 size={16} />} label="Accesos a documentos (24 h)" value={String(docs24.length)} sub={`${docs24.filter((d) => d.action === "denied").length} bloqueados`} />
+        <Kpi icon={<CircleSlash size={16} />} label="Cuentas bloqueadas" value={String(locked.length)} sub="bloqueo temporal" tone={locked.length ? "bad" : undefined} />
       </div>
       <div className="sec-grid">
-        <Panel title="Güvenlik uyarıları" subtitle="Kayıtlardan anlık hesaplanır">
+        <Panel title="Alertas de seguridad" subtitle="Calculadas al instante con los registros">
           <ul className="sec-alerts">
-            {alerts.map((a, i) => (
-              <li key={i} className={a.tone}>
-                <AlertTriangle size={16} />
-                <div>
-                  <b>{a.title}</b>
-                  <small>{a.detail}</small>
-                </div>
-                {a.tab && <button className="btn small" onClick={() => go(a.tab!)}>İncele</button>}
+            {alerts.map((a) => (
+              <li key={a.title} className={a.tone}>
+                <span><b>{a.title}</b><small>{a.detail}</small></span>
+                {a.tab && <button className="btn small" onClick={() => go(a.tab!)}>Ver</button>}
               </li>
             ))}
           </ul>
         </Panel>
-        <Panel title="Kontrol durumu" subtitle="Ne çalışıyor, nerede çalışıyor">
-          <ul className="sec-controls">
-            {CONTROLS.map(([name, status, where]) => (
-              <li key={name}>
-                {status === "demo" ? <CheckCircle2 size={15} className="ok" /> : <CircleSlash size={15} className="no" />}
-                <span>{name}</span>
-                <Badge tone={status === "demo" ? "amber" : "neutral"}>{where}</Badge>
+        <Panel title="Estado de los controles" subtitle="Qué funciona y dónde funciona">
+          <ul className="sec-checks">
+            {CHECKS.map(([label, st, where]) => (
+              <li key={label}>
+                <span>{label}</span>
+                {st === "demo" ? <Badge tone="amber">{where}</Badge> : <Badge tone="red">{where}</Badge>}
               </li>
             ))}
           </ul>
         </Panel>
       </div>
+      <Panel title="Propiedad de los datos después de la entrega" subtitle="Compromiso de la versión real">
+        <ul className="cu-rules">
+          <li>La base de datos, el almacenamiento de archivos y el hosting se crean en cuentas a nombre de Grupo Capitel Urbano.</li>
+          <li>El desarrollador no conserva cuentas de administrador, accesos ocultos, contraseñas maestras ni claves guardadas.</li>
+          <li>Durante el soporte, el acceso técnico se otorga con un usuario temporal creado por la empresa y queda en el registro de auditoría; la empresa lo puede revocar en cualquier momento.</li>
+          <li>Al finalizar la entrega se rotan las claves de servicio y se transfiere la titularidad de dominio, repositorio y proyecto en la nube.</li>
+        </ul>
+      </Panel>
     </>
   );
 }
-const CONTROLS: [string, "demo" | "none", string][] = [
-  ["Kullanıcı adı / e-posta + şifre ile giriş", "demo", "Tarayıcı içi"],
-  ["Şifre özeti (PBKDF2-SHA256, tuzlu)", "demo", "Tarayıcı içi"],
-  ["Hatalı girişte kilitleme", "demo", "Tarayıcı içi"],
-  ["Oturum zaman aşımı ve çıkış", "demo", "Tarayıcı içi"],
-  ["İki adımlı doğrulama (TOTP)", "demo", "Tarayıcı içi"],
-  ["Rol bazlı ekran ve işlem yetkisi", "demo", "Tarayıcı içi"],
-  ["Hassas belgede yeniden doğrulama", "demo", "Tarayıcı içi"],
-  ["Erişim ve işlem kayıtları", "demo", "Tarayıcı içi"],
-  ["Sunucu tarafı kimlik doğrulama", "none", "Üretimde gerekli"],
-  ["Merkezî veritabanı ve şifreli belge deposu", "none", "Üretimde gerekli"],
-  ["HttpOnly / Secure oturum çerezi", "none", "Üretimde gerekli"],
-  ["Otomatik sunucu yedeği", "none", "Üretimde gerekli"],
+
+const CHECKS: [string, "demo" | "none", string][] = [
+  ["Ingreso con usuario / correo y contraseña", "demo", "En el navegador"],
+  ["Resumen de contraseña (PBKDF2-SHA256 con sal)", "demo", "En el navegador"],
+  ["Bloqueo por intentos fallidos", "demo", "En el navegador"],
+  ["Cierre de sesión por inactividad y vencimiento", "demo", "En el navegador"],
+  ["Verificación en dos pasos (TOTP)", "demo", "En el navegador"],
+  ["Permisos por rol, módulo y proyecto", "demo", "En el navegador"],
+  ["Reautenticación para documentos sensibles", "demo", "En el navegador"],
+  ["Registro de accesos y operaciones", "demo", "En el navegador"],
+  ["Autenticación en servidor (Firebase Authentication)", "none", "Necesario en producción"],
+  ["Base de datos con reglas de seguridad (Firestore)", "none", "Necesario en producción"],
+  ["Archivos en almacenamiento seguro (Cloud Storage)", "none", "Necesario en producción"],
+  ["Respaldo automático en servidor", "none", "Necesario en producción"],
 ];
 
 function Kpi({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string; sub: string; tone?: "good" | "warn" | "bad" }) {
@@ -174,26 +181,26 @@ function UsersTab({ admin }: { admin: boolean }) {
     const m = await auth.resetPassword(u.id, p);
     if (m) return notify(m);
     setShown({ user: u.username, password: p });
-    notify(`${u.username} için geçici şifre üretildi.`);
+    notify(`Contraseña temporal generada para ${u.username}.`);
   };
   return (
     <>
       {shown && (
-        <p className="sec-info sec-onetime" role="status">
-          <b>{shown.user}</b> geçici şifresi (yalnızca şimdi gösterilir): <code>{shown.password}</code>
-          <button className="btn small" onClick={() => setShown(null)}>Gizle</button>
+        <p className="sec-info" role="status">
+          Contraseña temporal de <b>{shown.user}</b> (se muestra solo ahora): <code>{shown.password}</code>
+          <button className="btn small" onClick={() => setShown(null)}>Ocultar</button>
         </p>
       )}
       <Panel
-        title="Kullanıcılar"
-        subtitle="Bu tarayıcıdaki demo kullanıcıları · şifreler yalnızca tuzlu özet olarak saklanır"
-        action={admin && <button className="btn primary" onClick={() => setCreating(!creating)}><UserPlus size={15} /> Kullanıcı ekle</button>}
+        title="Usuarios"
+        subtitle="Usuarios de demostración de este navegador · las contraseñas se guardan solo como resumen con sal"
+        action={admin && <button className="btn primary" onClick={() => setCreating(!creating)}><UserPlus size={15} /> Agregar usuario</button>}
       >
-        {creating && admin && <CreateUser onDone={(u, p) => { setCreating(false); setShown({ user: u, password: p }); }} />}
+        {creating && admin && <CreateUser onDone={(user, password) => { setCreating(false); setShown({ user, password }); }} />}
         <div className="table-wrap">
           <table className="sec-table">
             <thead>
-              <tr><th>Kullanıcı</th><th>Rol</th><th>Durum</th><th>2 adımlı</th><th>Son giriş</th><th /></tr>
+              <tr><th>Usuario</th><th>Rol</th><th>Proyectos</th><th>Estado</th><th>2 pasos</th><th>Último ingreso</th><th /></tr>
             </thead>
             <tbody>
               {auth.store.users.map((u) => {
@@ -203,28 +210,29 @@ function UsersTab({ admin }: { admin: boolean }) {
                     <td><b>{u.name}</b><small>{u.username} · {u.email}</small></td>
                     <td>
                       {admin ? (
-                        <select value={u.role} aria-label={`${u.username} rolü`} onChange={(e) => { const m = auth.updateUser(u.id, { role: e.target.value as RoleId, overrides: undefined, flagOverrides: undefined }); notify(m ?? `${u.username} rolü güncellendi.`); }}>
+                        <select value={u.role} aria-label={`Rol de ${u.username}`} onChange={(e) => { const m = auth.updateUser(u.id, { role: e.target.value as RoleId, overrides: undefined, flagOverrides: undefined }); notify(m ?? `Rol de ${u.username} actualizado.`); }}>
                           {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                         </select>
                       ) : roleLabel(u.role)}
-                      {(u.overrides || u.flagOverrides) && <small>Kişiye özel yetki</small>}
+                      {(u.overrides || u.flagOverrides) && <small>Permisos personalizados</small>}
                     </td>
+                    <td>{u.projects?.length ? u.projects.map((p) => projects.find((x) => x.id === p)?.name ?? p).join(", ") : "Todos"}</td>
                     <td>
-                      <Badge tone={!u.active ? "neutral" : locked ? "red" : "green"}>{!u.active ? "Pasif" : locked ? "Kilitli" : "Aktif"}</Badge>
-                      {u.mustChange && <small>Geçici şifre</small>}
+                      <Badge tone={!u.active ? "neutral" : locked ? "red" : "green"}>{!u.active ? "Desactivado" : locked ? "Bloqueado" : "Activo"}</Badge>
+                      {u.mustChange && <small>Contraseña temporal</small>}
                     </td>
-                    <td>{u.totp ? <Badge tone="green">Etkin</Badge> : <Badge tone="neutral">Kapalı</Badge>}</td>
+                    <td>{u.totp ? <Badge tone="green">Activa</Badge> : <Badge tone="neutral">No</Badge>}</td>
                     <td>{dt(u.lastLogin)}</td>
                     <td className="sec-row-actions">
-                      <button className="btn small" onClick={() => setSel(sel === u.id ? null : u.id)}>Yetkiler</button>
+                      <button className="btn small" onClick={() => setSel(sel === u.id ? null : u.id)}>Permisos</button>
                       {admin && (
                         <>
-                          {locked && <button className="btn small" onClick={() => notify(auth.unlockUser(u.id) ?? "Kilit kaldırıldı.")}><LockOpen size={13} /> Kilidi aç</button>}
-                          <button className="btn small" onClick={() => reset(u)}>Şifre sıfırla</button>
-                          {u.totp && <button className="btn small" onClick={() => notify(auth.disableTotp(u.id) ?? "İki adımlı doğrulama kapatıldı.")}>2FA kapat</button>}
+                          {locked && <button className="btn small" onClick={() => notify(auth.unlockUser(u.id) ?? "Bloqueo quitado.")}><LockOpen size={13} /> Desbloquear</button>}
+                          <button className="btn small" onClick={() => reset(u)}>Restablecer contraseña</button>
+                          {u.totp && <button className="btn small" onClick={() => notify(auth.disableTotp(u.id) ?? "Verificación en dos pasos desactivada.")}>Quitar 2 pasos</button>}
                           {u.id !== auth.user?.id && (
-                            <button className="btn small" onClick={() => notify(auth.updateUser(u.id, { active: !u.active }) ?? (u.active ? "Hesap pasifleştirildi." : "Hesap etkinleştirildi."))}>
-                              {u.active ? "Pasifleştir" : "Etkinleştir"}
+                            <button className="btn small" onClick={() => notify(auth.updateUser(u.id, { active: !u.active }) ?? (u.active ? "Cuenta desactivada." : "Cuenta activada."))}>
+                              {u.active ? "Desactivar" : "Activar"}
                             </button>
                           )}
                         </>
@@ -238,14 +246,14 @@ function UsersTab({ admin }: { admin: boolean }) {
         </div>
       </Panel>
       {selected && <PermissionEditor user={selected} admin={admin} />}
-      <Panel title="Rol varsayılanları" subtitle="Düzenle = işlem yapabilir · Görür = yalnızca görüntüler · — = erişemez">
+      <Panel title="Permisos por rol" subtitle="Edita = puede registrar operaciones · Ve = solo lectura · — = sin acceso. Los roles finales los define la empresa.">
         <div className="table-wrap">
           <table className="sec-table sec-matrix">
             <thead>
-              <tr><th>Modül</th>{ROLES.map((r) => <th key={r.id}>{r.label}</th>)}</tr>
+              <tr><th>Módulo</th>{ROLES.map((r) => <th key={r.id}>{r.label}</th>)}</tr>
             </thead>
             <tbody>
-              {MODULES.map((m) => (
+              {MODULES.filter((m) => m.id !== "kat").map((m) => (
                 <tr key={m.id}>
                   <td>{m.label}</td>
                   {ROLES.map((r) => <td key={r.id}><LevelBadge l={ROLE_DEFAULTS[r.id].modules[m.id]} /></td>)}
@@ -264,34 +272,40 @@ function UsersTab({ admin }: { admin: boolean }) {
     </>
   );
 }
-const LevelBadge = ({ l }: { l: Level }) => (l === "edit" ? <Badge tone="green">Düzenle</Badge> : l === "view" ? <Badge tone="info">Görür</Badge> : <span className="muted">—</span>);
+const LevelBadge = ({ l }: { l: Level }) => (l === "edit" ? <Badge tone="green">Edita</Badge> : l === "view" ? <Badge tone="info">Ve</Badge> : <span className="muted">—</span>);
 
 function CreateUser({ onDone }: { onDone: (username: string, password: string) => void }) {
   const auth = useAuth();
   const { notify } = useApp();
-  const [f, setF] = useState({ name: "", username: "", email: "", role: "sales" as RoleId });
+  const [f, setF] = useState({ name: "", username: "", email: "", role: "sales" as RoleId, project: "" });
   return (
     <form
       className="sec-inline"
       onSubmit={async (e) => {
         e.preventDefault();
         const p = generatePassword();
-        const m = await auth.createUser({ ...f, password: p });
+        const m = await auth.createUser({ name: f.name, username: f.username, email: f.email, role: f.role, password: p, projects: f.project ? [f.project] : undefined });
         if (m) return notify(m);
-        notify(`${f.username} oluşturuldu.`);
+        notify(`Usuario ${f.username} creado.`);
         onDone(f.username, p);
       }}
     >
-      <label>Ad soyad<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
-      <label>Kullanıcı adı<input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required /></label>
-      <label>E-posta<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
+      <label>Nombre y apellido<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
+      <label>Usuario<input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required /></label>
+      <label>Correo electrónico<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
       <label>Rol
         <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as RoleId })}>
           {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
         </select>
       </label>
-      <button className="btn primary" type="submit">Oluştur (geçici şifre üretilir)</button>
-      <small className="muted">Yalnızca kurgusal kişi bilgisi girin. Geçici şifre bir kez gösterilir.</small>
+      <label>Acceso a proyectos
+        <select value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}>
+          <option value="">Todos los proyectos</option>
+          {projects.map((p) => <option key={p.id} value={p.id}>Solo {p.name}</option>)}
+        </select>
+      </label>
+      <button className="btn primary" type="submit">Crear (se genera una contraseña temporal)</button>
+      <small className="muted">Ingrese solo datos ficticios. La contraseña temporal se muestra una vez y debe cambiarse en el primer ingreso.</small>
     </form>
   );
 }
@@ -305,34 +319,42 @@ function PermissionEditor({ user, admin }: { user: User; admin: boolean }) {
     const o = { ...(user.overrides ?? {}) };
     if (base.modules[m] === l) delete o[m];
     else o[m] = l;
-    notify(auth.updateUser(user.id, { overrides: Object.keys(o).length ? o : undefined }) ?? "Yetki güncellendi.");
+    notify(auth.updateUser(user.id, { overrides: Object.keys(o).length ? o : undefined }) ?? "Permiso actualizado.");
   };
   const setFlag = (k: keyof Flags, v: boolean) => {
     const o = { ...(user.flagOverrides ?? {}) };
     if (base.flags[k] === v) delete o[k];
     else o[k] = v;
-    notify(auth.updateUser(user.id, { flagOverrides: Object.keys(o).length ? o : undefined }) ?? "Yetki güncellendi.");
+    notify(auth.updateUser(user.id, { flagOverrides: Object.keys(o).length ? o : undefined }) ?? "Permiso actualizado.");
+  };
+  const toggleProject = (id: string, on: boolean) => {
+    const cur = new Set(user.projects ?? []);
+    if (on) cur.add(id);
+    else cur.delete(id);
+    notify(auth.updateUser(user.id, { projects: cur.size ? [...cur] : undefined }) ?? "Acceso a proyectos actualizado.");
   };
   return (
     <Panel
-      title={`${user.name} · yetkiler`}
-      subtitle={`${roleLabel(user.role)} rolü varsayılanları; değiştirilen alanlar kişiye özeldir`}
+      title={`${user.name} · permisos`}
+      subtitle={`Base: rol ${roleLabel(user.role)}; los campos cambiados son personales`}
       action={admin && (user.overrides || user.flagOverrides) && (
-        <button className="btn small" onClick={() => notify(auth.updateUser(user.id, { overrides: undefined, flagOverrides: undefined }) ?? "Rol varsayılanına dönüldü.")}>Rol varsayılanına dön</button>
+        <button className="btn small" onClick={() => notify(auth.updateUser(user.id, { overrides: undefined, flagOverrides: undefined }) ?? "Se volvió a los permisos del rol.")}>Volver a los permisos del rol</button>
       )}
     >
+      <h3 className="subheading">Módulos</h3>
       <div className="sec-perm-grid">
-        {MODULES.map((m) => (
+        {MODULES.filter((m) => m.id !== "kat").map((m) => (
           <label key={m.id} className={user.overrides?.[m.id] ? "changed" : ""}>
             <span>{m.label}</span>
             <select disabled={!admin} value={eff.modules[m.id]} onChange={(e) => setLevel(m.id, e.target.value as Level)}>
-              <option value="none">Erişemez</option>
-              <option value="view">Görüntüler</option>
-              <option value="edit">Düzenler</option>
+              <option value="none">Sin acceso</option>
+              <option value="view">Ve</option>
+              <option value="edit">Edita</option>
             </select>
           </label>
         ))}
       </div>
+      <h3 className="subheading">Información sensible</h3>
       <div className="sec-flags">
         {FLAG_LABELS.map(([k, label]) => (
           <label key={k} className={user.flagOverrides?.[k] !== undefined ? "changed" : ""}>
@@ -340,9 +362,18 @@ function PermissionEditor({ user, admin }: { user: User; admin: boolean }) {
           </label>
         ))}
       </div>
+      <h3 className="subheading">Proyectos</h3>
+      <div className="sec-flags">
+        {projects.map((p) => (
+          <label key={p.id} className={user.projects?.length ? "changed" : ""}>
+            <input type="checkbox" disabled={!admin} checked={!user.projects?.length || user.projects.includes(p.id)} onChange={(e) => toggleProject(p.id, e.target.checked)} /> {p.name}
+          </label>
+        ))}
+        <small className="muted">Sin selección = acceso a todos los proyectos, incluidos los que se agreguen en el futuro.</small>
+      </div>
       <p className="muted">
-        DEMO: yetkiler menüde, ekranlarda, işlemlerde ve belgelerde tarayıcı içinde uygulanır. Üretim sürümünde her istek
-        sunucuda aynı yetki tablosuna göre denetlenmelidir; menü gizleme tek başına güvenlik sağlamaz.
+        DEMO: los permisos se aplican en el menú, las pantallas, las operaciones y los documentos dentro del navegador. En producción cada
+        solicitud se valida en el servidor con la misma tabla de permisos (reglas de Firestore y funciones del servidor); ocultar el menú no es seguridad.
       </p>
     </Panel>
   );
@@ -354,21 +385,21 @@ function SessionsTab({ admin }: { admin: boolean }) {
   const name = (id: string) => auth.store.users.find((u) => u.id === id)?.username ?? id;
   const rows = auth.store.sessions.slice(0, 40);
   return (
-    <Panel title="Oturumlar" subtitle="Yalnızca bu tarayıcıda açılan oturumlar görünür (statik demo; merkezî oturum listesi yoktur)">
+    <Panel title="Sesiones" subtitle="Solo se ven las sesiones abiertas en este navegador (demo estática; no hay lista central de sesiones)">
       <div className="table-wrap">
         <table className="sec-table">
-          <thead><tr><th>Kullanıcı</th><th>Başlangıç</th><th>Son etkinlik</th><th>Durum</th><th /></tr></thead>
+          <thead><tr><th>Usuario</th><th>Inicio</th><th>Última actividad</th><th>Estado</th><th /></tr></thead>
           <tbody>
             {rows.map((s) => {
               const exp = sessionExpired(s, auth.store.settings, now);
               const live = !s.endedAt && !exp;
               return (
                 <tr key={s.sid}>
-                  <td><b>{name(s.userId)}</b><small>{s.sid}{s.sid === auth.session?.sid ? " · bu oturum" : ""}</small></td>
+                  <td><b>{name(s.userId)}</b><small>{s.sid}{s.sid === auth.session?.sid ? " · esta sesión" : ""}</small></td>
                   <td>{dt(s.startedAt)}</td>
                   <td>{dt(s.lastActive)}</td>
-                  <td>{live ? <Badge tone="green">Aktif</Badge> : <Badge tone="neutral">{s.endReason ?? "Süresi doldu"}</Badge>}</td>
-                  <td>{live && (admin || s.userId === auth.user?.id) && <button className="btn small" onClick={() => auth.endSession(s.sid)}>Sonlandır</button>}</td>
+                  <td>{live ? <Badge tone="green">Activa</Badge> : <Badge tone="neutral">{s.endReason ?? "Vencida"}</Badge>}</td>
+                  <td>{live && (admin || s.userId === auth.user?.id) && <button className="btn small" onClick={() => auth.endSession(s.sid)}>Cerrar</button>}</td>
                 </tr>
               );
             })}
@@ -382,31 +413,31 @@ function SessionsTab({ admin }: { admin: boolean }) {
 function LoginsTab() {
   const { store } = useAuth();
   const [only, setOnly] = useState<"all" | "fail">("all");
-  const rows = store.logins.filter((l) => only === "all" || !l.ok).slice(0, 120);
+  const rows = store.logins.filter((l) => only === "all" || !l.ok).slice(0, 150);
   return (
     <Panel
-      title="Giriş kayıtları"
-      subtitle={`${store.logins.length} kayıt · başarısız denemelerde kullanıcı varlığı açığa çıkarılmaz`}
+      title="Registro de ingresos"
+      subtitle={`${store.logins.length} registros · los intentos fallidos no revelan si el usuario existe`}
       action={
         <div className="sec-seg">
-          <button className={only === "all" ? "on" : ""} onClick={() => setOnly("all")}>Tümü</button>
-          <button className={only === "fail" ? "on" : ""} onClick={() => setOnly("fail")}>Başarısız ({store.logins.filter((l) => !l.ok).length})</button>
+          <button className={only === "all" ? "on" : ""} onClick={() => setOnly("all")}>Todos</button>
+          <button className={only === "fail" ? "on" : ""} onClick={() => setOnly("fail")}>Fallidos ({store.logins.filter((l) => !l.ok).length})</button>
         </div>
       }
     >
       <div className="table-wrap">
         <table className="sec-table">
-          <thead><tr><th>Zaman</th><th>Girilen kullanıcı</th><th>Sonuç</th><th>Ayrıntı</th></tr></thead>
+          <thead><tr><th>Fecha y hora</th><th>Usuario ingresado</th><th>Resultado</th><th>Detalle</th></tr></thead>
           <tbody>
             {rows.map((l) => (
               <tr key={l.id}>
                 <td>{dt(l.at)}</td>
                 <td>{l.username}</td>
-                <td>{l.ok ? <Badge tone="green">Başarılı</Badge> : <Badge tone="red">Başarısız</Badge>}</td>
+                <td>{l.ok ? <Badge tone="green">Correcto</Badge> : <Badge tone="red">Fallido</Badge>}</td>
                 <td>{l.reason}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={4} className="muted">Kayıt yok.</td></tr>}
+            {!rows.length && <tr><td colSpan={4} className="muted">Sin registros.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -414,47 +445,47 @@ function LoginsTab() {
   );
 }
 
-const FIN = /THS-|PSN-|HAK-|SAT-|GDR-|MHS-|tahsilat|ödeme|peşinat|imzalandı|iptal|mahsup|gider|sözleşme|devri|vade|silindi|arşiv/i;
+const FIN = /REC-|PEX-|CER-|OC-|GTO-|GDO-|cobro|pago|anticipo|firmad|anulad|compens|gasto|contrato|cesión|vencimiento|eliminad|archiv|expensa/i;
 function FinancialTab() {
   const { state } = useApp();
   const rows = useMemo(() => state.audit.filter((a) => FIN.test(`${a.entity} ${a.message}`)), [state.audit]);
   return (
-    <Panel title="Kritik finansal değişiklikler" subtitle="Tahsilat, ödeme, sözleşme, iptal, mahsup ve gider kayıtları · işlemi yapan kullanıcıyla">
+    <Panel title="Cambios financieros críticos" subtitle="Cobros, pagos, contratos, anulaciones, compensaciones, gastos y expensas · con el usuario que operó">
       <div className="table-wrap">
         <table className="sec-table">
-          <thead><tr><th>Zaman</th><th>Kayıt</th><th>Değişiklik</th><th>Kullanıcı</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Registro</th><th>Cambio</th><th>Usuario</th></tr></thead>
           <tbody>
             {rows.map((a) => (
               <tr key={a.id}>
                 <td>{a.time}</td>
                 <td><code>{a.entity}</code></td>
                 <td>{a.message}</td>
-                <td>{a.user ?? <span className="muted">Örnek kayıt (oturumdan önce)</span>}</td>
+                <td>{a.user ?? <span className="muted">Registro de ejemplo (anterior a la sesión)</span>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="muted">Kayıtlar bu tarayıcıda tutulur ve son 100 işlemle sınırlıdır. Üretimde değiştirilemez (append-only) sunucu denetim kaydı gerekir.</p>
+      <p className="muted">Los registros se guardan en este navegador y se limitan a las últimas 100 operaciones. En producción se usa un registro de auditoría en el servidor que no se puede modificar.</p>
     </Panel>
   );
 }
 
 const ACTION_LABEL: Record<string, [string, string]> = {
-  view: ["Görüntüleme", "info"],
-  download: ["İndirme / yazdırma", "amber"],
-  denied: ["Engellendi", "red"],
-  reauth: ["Yeniden doğrulandı", "green"],
-  "reauth-failed": ["Doğrulama başarısız", "red"],
+  view: ["Consulta", "info"],
+  download: ["Descarga / impresión", "amber"],
+  denied: ["Bloqueado", "red"],
+  reauth: ["Reautenticado", "green"],
+  "reauth-failed": ["Verificación fallida", "red"],
 };
 function DocsTab() {
   const { store } = useAuth();
   return (
     <>
-      <Panel title="Belge erişim geçmişi" subtitle="Sözleşme, ekstre, makbuz, rapor, arşiv dosyası, müşteri kişisel bilgisi ve CSV dışa aktarma">
+      <Panel title="Accesos a documentos sensibles" subtitle="Contratos, estados de cuenta, recibos, informes, archivos, datos personales y exportaciones CSV">
         <div className="table-wrap">
           <table className="sec-table">
-            <thead><tr><th>Zaman</th><th>Kullanıcı</th><th>Belge</th><th>Tür</th><th>İşlem</th><th>Ayrıntı</th></tr></thead>
+            <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Documento</th><th>Tipo</th><th>Acción</th><th>Detalle</th></tr></thead>
             <tbody>
               {store.docs.slice(0, 150).map((d) => (
                 <tr key={d.id}>
@@ -466,20 +497,20 @@ function DocsTab() {
                   <td>{d.detail ?? ""}</td>
                 </tr>
               ))}
-              {!store.docs.length && <tr><td colSpan={6} className="muted">Henüz hassas belge erişimi yok.</td></tr>}
+              {!store.docs.length && <tr><td colSpan={6} className="muted">Todavía no hay accesos a documentos sensibles.</td></tr>}
             </tbody>
           </table>
         </div>
       </Panel>
-      <Panel title="Yetkisiz erişim denemeleri" subtitle="Engellenen ekran ve işlem denemeleri">
+      <Panel title="Intentos sin permiso" subtitle="Pantallas y operaciones bloqueadas">
         <div className="table-wrap">
           <table className="sec-table">
-            <thead><tr><th>Zaman</th><th>Kullanıcı</th><th>Deneme</th></tr></thead>
+            <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Intento</th></tr></thead>
             <tbody>
               {store.denied.slice(0, 100).map((d) => (
                 <tr key={d.id}><td>{dt(d.at)}</td><td>{d.user}</td><td>{d.what}</td></tr>
               ))}
-              {!store.denied.length && <tr><td colSpan={3} className="muted">Engellenen deneme yok.</td></tr>}
+              {!store.denied.length && <tr><td colSpan={3} className="muted">No hay intentos bloqueados.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -492,9 +523,9 @@ function BackupTab() {
   return (
     <>
       <p className="sec-info">
-        Aşağıdaki yedekler yalnızca bu tarayıcıdaki demo kayıtları içindir (manuel JSON yedeği ve geri yükleme). Merkezî,
-        otomatik veya şifreli sunucu yedeği <b>yoktur</b>; üretimde günlük otomatik veritabanı yedeği, belirli bir ana geri
-        dönüş ve düzenli geri yükleme testi gerekir.
+        Estos respaldos corresponden solo a los registros de demostración de este navegador (respaldo manual en JSON y restauración).
+        <b> No hay</b> respaldo central, automático ni cifrado en servidor; en producción se programan respaldos diarios de Firestore,
+        retención con versiones y pruebas periódicas de restauración, en la cuenta de la empresa.
       </p>
       <Backups />
     </>
@@ -511,28 +542,28 @@ function SettingsTab({ admin }: { admin: boolean }) {
   const [code, setCode] = useState("");
   return (
     <div className="sec-grid">
-      <Panel title="Hesabım" subtitle={`${auth.user?.name} · ${auth.user && roleLabel(auth.user.role)}`}>
+      <Panel title="Mi cuenta" subtitle={`${auth.user?.name} · ${auth.user && roleLabel(auth.user.role)}`}>
         <form
           className="sec-inline"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (pw.next !== pw.again) return notify("Yeni şifreler eşleşmiyor.");
+            if (pw.next !== pw.again) return notify("Las contraseñas nuevas no coinciden.");
             const m = await auth.changeOwnPassword(pw.cur, pw.next);
-            notify(m ?? "Şifre değiştirildi.");
+            notify(m ?? "Contraseña cambiada.");
             if (!m) setPw({ cur: "", next: "", again: "" });
           }}
         >
-          <label>Mevcut şifre<input type="password" value={pw.cur} onChange={(e) => setPw({ ...pw, cur: e.target.value })} autoComplete="current-password" required /></label>
-          <label>Yeni şifre<input type="password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" required /></label>
-          <label>Yeni şifre (tekrar)<input type="password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} autoComplete="new-password" required /></label>
-          <button className="btn primary" type="submit">Şifreyi değiştir</button>
+          <label>Contraseña actual<input type="password" value={pw.cur} onChange={(e) => setPw({ ...pw, cur: e.target.value })} autoComplete="current-password" required /></label>
+          <label>Nueva contraseña<input type="password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" required /></label>
+          <label>Repita la nueva contraseña<input type="password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} autoComplete="new-password" required /></label>
+          <button className="btn primary" type="submit">Cambiar contraseña</button>
         </form>
         <div className="sec-totp">
-          <h3><KeyRound size={16} /> İki adımlı doğrulama (TOTP)</h3>
+          <h3><KeyRound size={16} /> Verificación en dos pasos (TOTP)</h3>
           {auth.user?.totp ? (
             <>
-              <p><Badge tone="green">Etkin</Badge> Girişte ve hassas belgelerde doğrulama kodu istenir.</p>
-              <button className="btn small" onClick={() => notify(auth.disableTotp(auth.user!.id) ?? "İki adımlı doğrulama kapatıldı.")}>Kapat</button>
+              <p><Badge tone="green">Activa</Badge> Se pide el código al ingresar y al abrir documentos sensibles.</p>
+              <button className="btn small" onClick={() => notify(auth.disableTotp(auth.user!.id) ?? "Verificación en dos pasos desactivada.")}>Desactivar</button>
             </>
           ) : secret ? (
             <form
@@ -540,95 +571,95 @@ function SettingsTab({ admin }: { admin: boolean }) {
               onSubmit={async (e) => {
                 e.preventDefault();
                 const m = await auth.enableTotp(secret, code);
-                notify(m ?? "İki adımlı doğrulama etkinleştirildi.");
+                notify(m ?? "Verificación en dos pasos activada.");
                 if (!m) {
                   setSecret("");
                   setCode("");
                 }
               }}
             >
-              <p>Doğrulama uygulamanıza bu anahtarı elle ekleyin (hesap türü: zamana dayalı), ardından üretilen 6 haneli kodu girin.</p>
+              <p>Agregue esta clave a su aplicación de verificación (tipo: basada en tiempo) y escriba el código de 6 dígitos que genera.</p>
               <code className="sec-secret">{secret.match(/.{1,4}/g)?.join(" ")}</code>
               <small className="muted sec-uri">{otpauthUri(secret, auth.user?.username ?? "")}</small>
-              <label>Doğrulama kodu<input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required /></label>
-              <button className="btn primary" type="submit">Etkinleştir</button>
-              <button className="btn" type="button" onClick={() => setSecret("")}>Vazgeç</button>
+              <label>Código de verificación<input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required /></label>
+              <button className="btn primary" type="submit">Activar</button>
+              <button className="btn" type="button" onClick={() => setSecret("")}>Cancelar</button>
             </form>
           ) : (
             <>
-              <p className="muted">Kapalı. DEMO: gizli anahtar bu tarayıcıda saklanır; üretimde sunucuda şifreli tutulur.</p>
-              <button className="btn" onClick={() => setSecret(newTotpSecret())}>Etkinleştirmeyi başlat</button>
+              <p className="muted">Desactivada. DEMO: la clave secreta se guarda en este navegador; en producción se guarda cifrada en el servidor.</p>
+              <button className="btn" onClick={() => setSecret(newTotpSecret())}>Comenzar activación</button>
             </>
           )}
         </div>
       </Panel>
-      <Panel title="Oturum ve giriş kuralları" subtitle={admin ? "Sistem yöneticisi değiştirebilir" : "Salt okunur"}>
+      <Panel title="Reglas de sesión e ingreso" subtitle={admin ? "Las modifica el administrador general" : "Solo lectura"}>
         <form
           className="sec-inline"
           onSubmit={(e) => {
             e.preventDefault();
-            notify(auth.updateSettings(f) ?? "Güvenlik ayarları kaydedildi.");
+            notify(auth.updateSettings(f) ?? "Configuración de seguridad guardada.");
           }}
         >
-          <label>Hareketsizlikte oturum kapanışı (dk)<input type="number" min={2} max={120} value={f.idleMinutes} onChange={(e) => setF({ ...f, idleMinutes: Number(e.target.value) })} disabled={!admin} /></label>
-          <label>Kilitlemeden önce hatalı deneme<input type="number" min={3} max={10} value={f.lockAfter} onChange={(e) => setF({ ...f, lockAfter: Number(e.target.value) })} disabled={!admin} /></label>
-          <label>Kilit süresi (dk)<input type="number" min={1} max={120} value={f.lockMinutes} onChange={(e) => setF({ ...f, lockMinutes: Number(e.target.value) })} disabled={!admin} /></label>
-          <label>Yeniden doğrulama geçerliliği (dk)<input type="number" min={1} max={60} value={f.reauthMinutes} onChange={(e) => setF({ ...f, reauthMinutes: Number(e.target.value) })} disabled={!admin} /></label>
-          {admin && <button className="btn primary" type="submit">Kaydet</button>}
+          <label>Cierre por inactividad (min)<input type="number" min={2} max={120} value={f.idleMinutes} onChange={(e) => setF({ ...f, idleMinutes: Number(e.target.value) })} disabled={!admin} /></label>
+          <label>Intentos fallidos antes del bloqueo<input type="number" min={3} max={10} value={f.lockAfter} onChange={(e) => setF({ ...f, lockAfter: Number(e.target.value) })} disabled={!admin} /></label>
+          <label>Duración del bloqueo (min)<input type="number" min={1} max={120} value={f.lockMinutes} onChange={(e) => setF({ ...f, lockMinutes: Number(e.target.value) })} disabled={!admin} /></label>
+          <label>Validez de la reautenticación (min)<input type="number" min={1} max={60} value={f.reauthMinutes} onChange={(e) => setF({ ...f, reauthMinutes: Number(e.target.value) })} disabled={!admin} /></label>
+          {admin && <button className="btn primary" type="submit">Guardar</button>}
         </form>
-        <p className="muted">Mutlak oturum süresi {st.absoluteHours} saattir. Şifre kuralı: en az 10 karakter, harf ve rakam, kullanıcı adını ve kolay dizileri içermez.</p>
-        {admin && <button className="btn small" onClick={() => { auth.clearLogs(); notify("Giriş ve belge kayıtları temizlendi (demo)."); }}>Demo kayıtlarını temizle</button>}
+        <p className="muted">Duración máxima de la sesión: {st.absoluteHours} horas. Regla de contraseña: 10+ caracteres, letras y números, sin el usuario ni secuencias fáciles.</p>
+        {admin && <button className="btn small" onClick={() => { auth.clearLogs(); notify("Registros de ingresos y documentos borrados (demo)."); }}>Borrar registros de la demo</button>}
       </Panel>
     </div>
   );
 }
 
-const ARCH: [string, string, string, "demo" | "partial" | "prod"][] = [
-  ["Kimlik doğrulama", "Tarayıcıda PBKDF2 özetiyle şifre kontrolü; atlatılabilir.", "Sunucuda kimlik doğrulama (ör. Auth.js / kurumsal SSO), oturum kimliği sunucuda üretilir.", "partial"],
-  ["Rol bazlı erişim (RBAC)", "Menü, ekran, işlem ve belge düzeyinde tarayıcı içi denetim.", "Her API isteğinde sunucu tarafı yetki kontrolü; satış personeli için kayıt sahipliği (yalnızca kendi müşterileri) veritabanı sorgusunda uygulanır.", "partial"],
-  ["Merkezî veritabanı", "Yok. Kayıtlar tarayıcı localStorage / IndexedDB alanında.", "Yönetilen PostgreSQL; satır düzeyinde yetki, şifreli bağlantı, ayrı ortamlar (test / canlı).", "prod"],
-  ["HTTPS", "Render statik sitesi HTTPS ile sunulur (aktarım şifreli).", "HTTPS + HSTS, güvenlik başlıkları (CSP, X-Frame-Options), yalnızca TLS 1.2+.", "partial"],
-  ["Oturum ve çerez", "localStorage'da süreli oturum kaydı; hareketsizlik ve mutlak süre sınırı.", "HttpOnly, Secure, SameSite=Strict çerez; sunucuda oturum iptali, cihaz listesi, eşzamanlı oturum sınırı.", "partial"],
-  ["Şifre saklama", "PBKDF2-SHA256, 210.000 tekrar, kullanıcıya özel tuz (tarayıcıda).", "Sunucuda Argon2id veya bcrypt; sızmış şifre kontrolü; hız sınırlama ve IP bazlı kilitleme.", "partial"],
-  ["Çok faktörlü doğrulama", "TOTP (RFC 6238) tarayıcıda doğrulanır; gizli anahtar tarayıcıda.", "Sunucuda doğrulanan TOTP veya WebAuthn/passkey; gizli anahtar şifreli saklanır; kurtarma kodları.", "partial"],
-  ["Hassas belge depolama", "Belgeler tarayıcıda üretilir/saklanır; görüntüleme öncesi yeniden doğrulama.", "Şifreli nesne deposu (sunucu tarafı şifreleme), herkese açık URL yok, süreli imzalı bağlantılar, virüs taraması.", "prod"],
-  ["Denetim kayıtları", "Giriş, belge erişimi, yetkisiz deneme ve finansal işlem kayıtları tarayıcıda.", "Değiştirilemez (append-only) sunucu kaydı, zaman damgası, IP/cihaz bilgisi, saklama süresi ve dışa aktarım.", "partial"],
-  ["Yedekleme ve geri yükleme", "Manuel JSON yedeği (yalnızca bu tarayıcı).", "Otomatik günlük yedek, belirli zamana geri dönüş, farklı bölgede kopya, düzenli geri yükleme testi.", "prod"],
-  ["KVKK uyumu", "Kişi verisi yok; tüm kayıtlar kurgusal.", "Aydınlatma metni, gerekirse açık rıza, VERBİS kaydı, kişisel veri işleme envanteri, saklama-imha politikası, erişim yetki matrisi, veri ihlali bildirim süreci (72 saat), yurt dışı aktarım değerlendirmesi, personel gizlilik taahhütleri.", "prod"],
+const ARCH: [string, string, string, "partial" | "prod"][] = [
+  ["Autenticación", "Contraseña verificada en el navegador con resumen PBKDF2; se puede saltear.", "Firebase Authentication (correo y contraseña, invitación del administrador, segundo factor por SMS o TOTP); tokens verificados en el servidor.", "partial"],
+  ["Permisos por rol y proyecto", "Control de menú, pantallas, operaciones y documentos en el navegador.", "Firestore Security Rules + custom claims por rol y lista de proyectos; las operaciones financieras pasan por Cloud Functions que vuelven a verificar el permiso.", "partial"],
+  ["Base de datos", "No hay: los registros viven en el localStorage del navegador.", "Cloud Firestore en un proyecto de Google Cloud a nombre de la empresa; región sudamericana (São Paulo); entornos de prueba y producción separados.", "prod"],
+  ["Documentos sensibles", "Se generan en el navegador; reautenticación antes de abrirlos.", "Cloud Storage con reglas por rol, sin enlaces públicos, URLs firmadas de corta duración y registro de cada descarga.", "prod"],
+  ["Registro de auditoría", "Ingresos, accesos a documentos, intentos bloqueados y operaciones financieras en el navegador.", "Colección de auditoría de solo escritura desde Cloud Functions (nadie la edita ni la borra), con fecha, usuario, dispositivo y cambio.", "partial"],
+  ["Respaldos", "Respaldo manual en JSON (solo este navegador).", "Exportación programada diaria de Firestore y Storage a un bucket de la empresa, con retención y prueba de restauración.", "prod"],
+  ["Notificaciones móviles", "Avisos dentro de la app y notificación local de prueba.", "Firebase Cloud Messaging (Web Push) + Cloud Scheduler que revisa vencimientos y envía avisos aunque la app esté cerrada; al tocar se abre el registro.", "prod"],
+  ["HTTPS y encabezados", "Render sirve el sitio con HTTPS; encabezados noindex/nosniff.", "Firebase Hosting o Render con HTTPS, HSTS, CSP y X-Frame-Options; dominio de la empresa.", "partial"],
+  ["Acceso del desarrollador", "No aplica (demo sin datos reales).", "Sin cuentas maestras ni accesos ocultos. El soporte usa un usuario temporal creado y revocable por la empresa, registrado en auditoría.", "prod"],
+  ["Datos personales", "Todos los datos son ficticios.", "Política de privacidad y consentimiento según la normativa paraguaya de protección de datos vigente (a revisar con el asesor legal), retención y borrado, acceso mínimo necesario.", "prod"],
 ];
 function ArchitectureTab() {
   return (
     <>
       <p className="sec-info">
-        <b>Mevcut demo gerçek şirket verisi için uygun değildir.</b> Statik sitede sunucu olmadığından veriler ve güvenlik
-        kontrolleri kullanıcının tarayıcısındadır. Gerçek kullanım için aşağıdaki üretim altyapısı kurulmalıdır.
+        <b>Esta demo no es apta para datos reales de la empresa.</b> Sin servidor, los datos y los controles de seguridad están en el
+        navegador del usuario. Para el uso real se implementa la siguiente infraestructura, en cuentas propiedad de Grupo Capitel Urbano.
       </p>
-      <Panel title="Gereksinim · bu demoda · üretimde" subtitle="“Kısmi” = mantık hazır, ancak sunucu tarafında uygulanmadığı için güvenlik sağlamaz">
+      <Panel title="Requisito · en esta demo · en producción" subtitle="“Parcial” = la lógica existe, pero sin servidor no brinda seguridad">
         <div className="table-wrap">
           <table className="sec-table sec-arch">
-            <thead><tr><th>Gereksinim</th><th>Bu demoda</th><th>Üretimde gereken</th><th>Durum</th></tr></thead>
+            <thead><tr><th>Requisito</th><th>En esta demo</th><th>En producción</th><th>Estado</th></tr></thead>
             <tbody>
               {ARCH.map(([k, demo, prod, st]) => (
                 <tr key={k}>
                   <td><b>{k}</b></td>
                   <td>{demo}</td>
                   <td>{prod}</td>
-                  <td>{st === "prod" ? <Badge tone="red">Üretim gerekli</Badge> : <Badge tone="amber">Kısmi · istemci</Badge>}</td>
+                  <td>{st === "prod" ? <Badge tone="red">Requiere producción</Badge> : <Badge tone="amber">Parcial · navegador</Badge>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Panel>
-      <Panel title="Önerilen üretim yapısı" subtitle="Mevcut ekranlar korunarak">
+      <Panel title="Plan de implementación" subtitle="Conservando las pantallas y los cálculos de esta demo">
         <ol className="sec-steps">
-          <li><b>Uygulama sunucusu:</b> Next.js'in sunucu modunda (statik dışa aktarım yerine) çalıştırılması; tüm okuma/yazma işlemleri yetki kontrollü API üzerinden.</li>
-          <li><b>Veritabanı:</b> yönetilen PostgreSQL; mevcut hesap kuralları (bakiye, ödeme planı, mahsup) sunucu tarafına taşınır ve aynı testlerle doğrulanır.</li>
-          <li><b>Kimlik:</b> sunucu tarafı oturum, Argon2id şifre özeti, TOTP/WebAuthn, hız sınırlama; kurumsal e-posta ile davetli kullanıcı.</li>
-          <li><b>Belgeler:</b> şifreli nesne deposu ve süreli imzalı bağlantılar; belge açma/indirme kayıtları sunucuda.</li>
-          <li><b>İşletim:</b> otomatik yedek ve geri yükleme testi, erişim kayıtlarının saklanması, güvenlik güncellemeleri, sızma testi ve KVKK dokümantasyonu.</li>
+          <li><b>Proyecto en la nube de la empresa:</b> Firebase / Google Cloud creado con la cuenta de Grupo Capitel Urbano; el desarrollador recibe acceso temporal revocable.</li>
+          <li><b>Datos:</b> Firestore con las mismas reglas de cálculo (saldos, planes de pago, expensas separadas); las pruebas automáticas actuales se ejecutan contra el servidor.</li>
+          <li><b>Identidad:</b> Firebase Authentication con invitación, contraseña fuerte, segundo factor, bloqueo por intentos y cierre de sesiones remoto.</li>
+          <li><b>Documentos:</b> Cloud Storage privado con URLs firmadas y registro de descargas.</li>
+          <li><b>Notificaciones:</b> PWA instalable en Android e iPhone (iOS 16.4+ desde la pantalla de inicio) con Web Push vía Firebase Cloud Messaging y tareas programadas.</li>
+          <li><b>Operación:</b> respaldos diarios con prueba de restauración, monitoreo, actualizaciones de seguridad y traspaso de titularidad al finalizar.</li>
         </ol>
-        <p className="muted">Bu adımlar ücretli barındırma ve veritabanı hizmeti gerektirebilir; bu demoda hiçbir ücretli servis başlatılmamıştır.</p>
+        <p className="muted">Estos servicios tienen niveles gratuitos para el volumen de una empresa de este tamaño, pero pueden generar costos según el uso; en esta demo no se activó ningún servicio pago.</p>
       </Panel>
     </>
   );

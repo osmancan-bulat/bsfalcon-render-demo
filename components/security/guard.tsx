@@ -1,6 +1,6 @@
 "use client";
-// Ekran ve oturum korumaları (DEMO · tarayıcı içi). Oturum yoksa giriş ekranına yönlendirir; yetkisiz
-// ekranda içerik yerine erişim engeli gösterir ve denemeyi Güvenlik Merkezi kaydına yazar.
+// Protección de pantallas y sesión (DEMO · en el navegador). Sin sesión redirige al ingreso; en una pantalla sin
+// permiso muestra el bloqueo en lugar del contenido y registra el intento en el Centro de seguridad.
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,7 @@ import { ShieldX } from "lucide-react";
 import { useAuth } from "./auth";
 import { roleLabel, SECTION_MODULE, MODULES } from "@/lib/security";
 
-/** Oturum yoksa giriş ekranına (dönüş adresiyle) yönlendirir. */
+/** Sin sesión, redirige al ingreso (con dirección de regreso). */
 export function useSessionGuard() {
   const auth = useAuth();
   const router = useRouter();
@@ -32,13 +32,13 @@ export function AccessDenied({ what, module }: { what: string; module?: string }
   return (
     <section className="sec-denied" role="alert">
       <ShieldX size={34} />
-      <h1>Bu bölüme erişim yetkiniz yok</h1>
+      <h1>No tiene permiso para esta sección</h1>
       <p>
-        {auth.user ? `${auth.user.name} · ${roleLabel(auth.user.role)}` : "Oturum yok"} kullanıcısının
-        {mod ? ` “${mod}”` : ""} için görüntüleme yetkisi bulunmuyor. Deneme Güvenlik Merkezi'ne kaydedildi.
+        El usuario {auth.user ? `${auth.user.name} · ${roleLabel(auth.user.role)}` : "sin sesión"} no tiene permiso de
+        lectura{mod ? ` para “${mod}”` : ""}. El intento quedó registrado en el Centro de seguridad.
       </p>
-      <p className="muted">Yetki gerekiyorsa sistem yöneticisine başvurun.</p>
-      <Link className="btn primary" href="/genel-bakis">Genel bakışa dön</Link>
+      <p className="muted">Si necesita acceso, consulte al administrador general.</p>
+      <Link className="btn primary" href="/resumen">Volver al panel general</Link>
     </section>
   );
 }

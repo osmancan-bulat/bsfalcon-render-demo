@@ -1,12 +1,13 @@
-// Araç ve filo yönetimi (By Güzel). Araçlar, zimmetler, kilometre, yasal yükümlülükler (MTV, trafik
-// sigortası, kasko, muayene), bakım/lastik, yakıt, arıza/servis ve evrak kayıtları.
-// TÜM KAYITLAR TEMSİLİDİR: plakalar, personel adları, poliçe numaraları ve tutarlar örnektir.
-// Hatırlatmalar uygulama içinde hesaplanır; e-posta, SMS veya WhatsApp gönderimi YOKTUR.
+// Vehículos de la empresa (Grupo Capitel Urbano · demo). Vehículos, asignaciones, kilometraje, obligaciones
+// (patente municipal, seguro, inspección técnica), mantenimiento, neumáticos, combustible, averías y documentos.
+// TODOS LOS REGISTROS SON DE DEMOSTRACIÓN: chapas, personas, pólizas y montos son ejemplos (montos en PYG).
+// Las fechas de vencimiento son de ejemplo: no se cargaron calendarios oficiales de la municipalidad ni de la DNIT.
+// Los recordatorios se calculan dentro de la aplicación; no se envían correos, SMS ni WhatsApp.
 
 export const FLEET_SNAPSHOT = "2026-11-15";
-export type VehicleType = "Binek" | "Hafif ticari" | "Kamyonet" | "Kamyon" | "İş makinesi";
-export type ObligationKind = "MTV" | "Trafik sigortası" | "Kasko" | "Muayene" | "Periyodik bakım" | "Lastik değişimi";
-export const OBLIGATION_KINDS: ObligationKind[] = ["MTV", "Trafik sigortası", "Kasko", "Muayene", "Periyodik bakım", "Lastik değişimi"];
+export type VehicleType = "Automóvil" | "Utilitario" | "Camioneta" | "Camión" | "Maquinaria";
+export type ObligationKind = "Patente municipal" | "Seguro" | "Inspección técnica" | "Mantenimiento periódico" | "Cambio de neumáticos";
+export const OBLIGATION_KINDS: ObligationKind[] = ["Patente municipal", "Seguro", "Inspección técnica", "Mantenimiento periódico", "Cambio de neumáticos"];
 export type Vehicle = {
   id: string;
   plate: string;
@@ -14,12 +15,12 @@ export type Vehicle = {
   model: string;
   year: number;
   type: VehicleType;
-  fuel: "Dizel" | "Benzin" | "Hibrit" | "Elektrik";
+  fuel: "Diésel" | "Nafta" | "Híbrido" | "Eléctrico";
   project: string;
   assignee: string;
   km: number;
   kmDate: string;
-  status: "Aktif" | "Serviste" | "Pasif";
+  status: "Activo" | "En taller" | "Inactivo";
   note?: string;
 };
 export type Obligation = {
@@ -27,20 +28,20 @@ export type Obligation = {
   vehicleId: string;
   kind: ObligationKind;
   due: string;
-  /** Tahmini / tahakkuk eden tutar (TL). */
+  /** Monto estimado o liquidado (PYG). */
   amount?: number;
   provider?: string;
   reference?: string;
-  /** Bakım için hedef kilometre. */
+  /** Kilometraje objetivo para el mantenimiento. */
   kmDue?: number;
-  status: "Açık" | "Tamamlandı";
+  status: "Abierto" | "Completado";
   completedAt?: string;
   paid?: number;
   note?: string;
 };
 export type FuelLog = { id: string; vehicleId: string; date: string; liters: number; amount: number; km: number; station: string };
-export type ServiceRecord = { id: string; vehicleId: string; date: string; kind: "Arıza" | "Servis" | "Hasar"; km: number; cost: number; provider: string; description: string; status: "Açık" | "Kapandı" };
-export type VehicleDoc = { id: string; vehicleId: string; title: string; kind: "Ruhsat" | "Poliçe" | "Muayene raporu" | "Fatura" | "Zimmet tutanağı"; date: string; expiry?: string };
+export type ServiceRecord = { id: string; vehicleId: string; date: string; kind: "Avería" | "Service" | "Siniestro"; km: number; cost: number; provider: string; description: string; status: "Abierto" | "Cerrado" };
+export type VehicleDoc = { id: string; vehicleId: string; title: string; kind: "Cédula del vehículo" | "Póliza" | "Inspección" | "Factura" | "Acta de asignación"; date: string; expiry?: string };
 export type FleetEvent = { id: string; date: string; vehicleId: string; text: string };
 export type FleetState = {
   vehicles: Vehicle[];
@@ -51,98 +52,95 @@ export type FleetState = {
   history: FleetEvent[];
 };
 
-const v = (id: string, plate: string, brand: string, model: string, year: number, type: VehicleType, fuel: Vehicle["fuel"], project: string, assignee: string, km: number, status: Vehicle["status"] = "Aktif"): Vehicle =>
+const v = (id: string, plate: string, brand: string, model: string, year: number, type: VehicleType, fuel: Vehicle["fuel"], project: string, assignee: string, km: number, status: Vehicle["status"] = "Activo"): Vehicle =>
   ({ id, plate, brand, model, year, type, fuel, project, assignee, km, kmDate: "2026-11-12", status });
 const o = (id: string, vehicleId: string, kind: ObligationKind, due: string, amount?: number, extra: Partial<Obligation> = {}): Obligation =>
-  ({ id, vehicleId, kind, due, amount, status: "Açık", ...extra });
+  ({ id, vehicleId, kind, due, amount, status: "Abierto", ...extra });
 
 export const seedFleet: FleetState = {
   vehicles: [
-    v("ARC-01", "07 BGZ 101", "Toyota", "Corolla 1.5 Vision", 2023, "Binek", "Benzin", "genel", "Proje müdürü (örnek)", 48250),
-    v("ARC-02", "07 BGZ 214", "Ford", "Transit Custom 320L", 2021, "Hafif ticari", "Dizel", "nergis", "Şantiye şefi · GLP (örnek)", 126480),
-    v("ARC-03", "07 BGZ 377", "Fiat", "Doblo Cargo 1.6", 2020, "Hafif ticari", "Dizel", "cengilli", "Saha teknikeri · Guzel Nature (örnek)", 154920),
-    v("ARC-04", "07 BGZ 452", "Isuzu", "D-Max 4x4", 2022, "Kamyonet", "Dizel", "agva", "Şantiye şefi · City Prime (örnek)", 88310),
-    v("ARC-05", "07 BGZ 590", "Mitsubishi", "Canter Fuso 7C15", 2019, "Kamyon", "Dizel", "nergis", "Malzeme sorumlusu (örnek)", 211700, "Serviste"),
-    v("ARC-06", "07 BGZ 618", "Renault", "Clio 1.0 TCe", 2024, "Binek", "Benzin", "genel", "Satış danışmanı (örnek)", 21340),
+    v("VEH-01", "AAEX 101", "Toyota", "Hilux 2.8 SRV 4x4", 2023, "Camioneta", "Diésel", "general", "Dirección general (ejemplo)", 48250),
+    v("VEH-02", "AAFK 214", "Toyota", "Hiace furgón", 2021, "Utilitario", "Diésel", "luzzo", "Jefe de obra · LUZZO (ejemplo)", 126480),
+    v("VEH-03", "AACB 377", "Volkswagen", "Saveiro 1.6", 2020, "Utilitario", "Nafta", "luzzo", "Técnico de obra (ejemplo)", 154920),
+    v("VEH-04", "AADL 452", "Hyundai", "HD78 volquete", 2019, "Camión", "Diésel", "luzzo", "Logística de materiales (ejemplo)", 211700, "En taller"),
+    v("VEH-05", "AAGP 618", "Kia", "Picanto 1.2", 2024, "Automóvil", "Nafta", "general", "Ventas (ejemplo)", 21340),
   ],
   obligations: [
-    // Gecikmiş
-    o("YUK-001", "ARC-03", "Muayene", "2026-11-08", 2860, { provider: "Araç muayene istasyonu (örnek)" }),
-    o("YUK-002", "ARC-05", "Periyodik bakım", "2026-11-12", 18500, { provider: "Yetkili servis (örnek)", kmDue: 210000 }),
-    // 7 gün içinde
-    o("YUK-003", "ARC-02", "Kasko", "2026-11-20", 24800, { provider: "Sigorta şirketi (örnek)", reference: "KSK-ÖRNEK-2214" }),
-    o("YUK-004", "ARC-04", "Lastik değişimi", "2026-11-21", 32000, { provider: "Lastik bayii (örnek)", note: "Kış lastiği" }),
-    // 15 gün içinde
-    o("YUK-005", "ARC-01", "Trafik sigortası", "2026-11-28", 9650, { provider: "Sigorta şirketi (örnek)", reference: "TRF-ÖRNEK-0101" }),
-    o("YUK-006", "ARC-06", "Periyodik bakım", "2026-11-26", 7400, { kmDue: 22000 }),
-    // 30 gün içinde
-    o("YUK-007", "ARC-04", "Kasko", "2026-12-12", 21900, { provider: "Sigorta şirketi (örnek)", reference: "KSK-ÖRNEK-4452" }),
-    o("YUK-008", "ARC-02", "Muayene", "2026-12-09", 2860),
-    // İleri tarih
-    o("YUK-009", "ARC-01", "MTV", "2027-01-31", 5240, { note: "2027 1. taksit" }),
-    o("YUK-010", "ARC-02", "MTV", "2027-01-31", 4180, { note: "2027 1. taksit" }),
-    o("YUK-011", "ARC-03", "MTV", "2027-01-31", 3260, { note: "2027 1. taksit" }),
-    o("YUK-012", "ARC-04", "MTV", "2027-01-31", 6120, { note: "2027 1. taksit" }),
-    o("YUK-013", "ARC-05", "MTV", "2027-01-31", 7380, { note: "2027 1. taksit" }),
-    o("YUK-014", "ARC-06", "MTV", "2027-01-31", 3010, { note: "2027 1. taksit" }),
-    o("YUK-015", "ARC-03", "Trafik sigortası", "2027-02-14", 8900),
-    o("YUK-016", "ARC-05", "Muayene", "2027-03-02", 3540),
-    o("YUK-017", "ARC-06", "Kasko", "2027-04-18", 15400),
-    // Tamamlanan
-    o("YUK-018", "ARC-01", "MTV", "2026-07-31", 5240, { status: "Tamamlandı", completedAt: "2026-07-24", paid: 5240, note: "2026 2. taksit" }),
-    o("YUK-019", "ARC-05", "Trafik sigortası", "2026-10-30", 14200, { status: "Tamamlandı", completedAt: "2026-10-28", paid: 14200, reference: "TRF-ÖRNEK-0590" }),
+    // Vencidos
+    o("OBL-001", "VEH-03", "Inspección técnica", "2026-11-08", 180000, { provider: "Centro de inspección (ejemplo)" }),
+    o("OBL-002", "VEH-04", "Mantenimiento periódico", "2026-11-12", 3200000, { provider: "Concesionario (ejemplo)", kmDue: 210000 }),
+    // Próximos 7 días
+    o("OBL-003", "VEH-02", "Seguro", "2026-11-20", 6800000, { provider: "Aseguradora (ejemplo)", reference: "POL-EJEMPLO-2214" }),
+    o("OBL-004", "VEH-01", "Cambio de neumáticos", "2026-11-21", 5600000, { provider: "Gomería (ejemplo)", note: "Juego de 4 neumáticos AT" }),
+    // Próximos 15 días
+    o("OBL-005", "VEH-01", "Seguro", "2026-11-28", 7900000, { provider: "Aseguradora (ejemplo)", reference: "POL-EJEMPLO-0101" }),
+    o("OBL-006", "VEH-05", "Mantenimiento periódico", "2026-11-26", 950000, { kmDue: 22000 }),
+    // Próximos 30 días
+    o("OBL-007", "VEH-04", "Seguro", "2026-12-12", 9400000, { provider: "Aseguradora (ejemplo)", reference: "POL-EJEMPLO-4452" }),
+    o("OBL-008", "VEH-02", "Inspección técnica", "2026-12-09", 180000),
+    // Más adelante (fechas de ejemplo: verificar con la municipalidad)
+    o("OBL-009", "VEH-01", "Patente municipal", "2027-03-31", 1450000, { note: "Habilitación 2027 · fecha de ejemplo" }),
+    o("OBL-010", "VEH-02", "Patente municipal", "2027-03-31", 1180000, { note: "Habilitación 2027 · fecha de ejemplo" }),
+    o("OBL-011", "VEH-03", "Patente municipal", "2027-03-31", 690000, { note: "Habilitación 2027 · fecha de ejemplo" }),
+    o("OBL-012", "VEH-04", "Patente municipal", "2027-03-31", 1720000, { note: "Habilitación 2027 · fecha de ejemplo" }),
+    o("OBL-013", "VEH-05", "Patente municipal", "2027-03-31", 540000, { note: "Habilitación 2027 · fecha de ejemplo" }),
+    o("OBL-014", "VEH-03", "Seguro", "2027-02-14", 3100000),
+    o("OBL-015", "VEH-05", "Seguro", "2027-04-18", 2600000),
+    // Completados
+    o("OBL-016", "VEH-01", "Patente municipal", "2026-03-31", 1400000, { status: "Completado", completedAt: "2026-03-20", paid: 1400000, note: "Habilitación 2026" }),
+    o("OBL-017", "VEH-04", "Seguro", "2026-10-30", 9100000, { status: "Completado", completedAt: "2026-10-28", paid: 9100000, reference: "POL-EJEMPLO-0452" }),
   ],
   fuel: [
-    { id: "YKT-001", vehicleId: "ARC-02", date: "2026-11-03", liters: 62, amount: 3720, km: 125980, station: "Akaryakıt istasyonu (örnek)" },
-    { id: "YKT-002", vehicleId: "ARC-02", date: "2026-11-11", liters: 58, amount: 3480, km: 126470, station: "Akaryakıt istasyonu (örnek)" },
-    { id: "YKT-003", vehicleId: "ARC-04", date: "2026-11-06", liters: 71, amount: 4260, km: 88010, station: "Akaryakıt istasyonu (örnek)" },
-    { id: "YKT-004", vehicleId: "ARC-01", date: "2026-11-09", liters: 41, amount: 2050, km: 48210, station: "Akaryakıt istasyonu (örnek)" },
-    { id: "YKT-005", vehicleId: "ARC-05", date: "2026-11-02", liters: 95, amount: 5700, km: 211520, station: "Akaryakıt istasyonu (örnek)" },
+    { id: "CMB-001", vehicleId: "VEH-02", date: "2026-11-03", liters: 62, amount: 492000, km: 125980, station: "Estación de servicio (ejemplo)" },
+    { id: "CMB-002", vehicleId: "VEH-02", date: "2026-11-11", liters: 58, amount: 460000, km: 126470, station: "Estación de servicio (ejemplo)" },
+    { id: "CMB-003", vehicleId: "VEH-01", date: "2026-11-06", liters: 71, amount: 563000, km: 48010, station: "Estación de servicio (ejemplo)" },
+    { id: "CMB-004", vehicleId: "VEH-05", date: "2026-11-09", liters: 31, amount: 248000, km: 21210, station: "Estación de servicio (ejemplo)" },
+    { id: "CMB-005", vehicleId: "VEH-04", date: "2026-11-02", liters: 95, amount: 753000, km: 211520, station: "Estación de servicio (ejemplo)" },
   ],
   services: [
-    { id: "SRV-001", vehicleId: "ARC-05", date: "2026-11-13", kind: "Arıza", km: 211700, cost: 0, provider: "Yetkili servis (örnek)", description: "Fren sisteminde ses; parça bekleniyor", status: "Açık" },
-    { id: "SRV-002", vehicleId: "ARC-03", date: "2026-09-18", kind: "Servis", km: 150100, cost: 6850, provider: "Yetkili servis (örnek)", description: "Yağ, filtre ve balata değişimi", status: "Kapandı" },
-    { id: "SRV-003", vehicleId: "ARC-02", date: "2026-08-04", kind: "Hasar", km: 118900, cost: 12400, provider: "Kaporta servisi (örnek)", description: "Şantiye girişinde sağ kapı hasarı · kasko dosyası", status: "Kapandı" },
+    { id: "SRV-001", vehicleId: "VEH-04", date: "2026-11-13", kind: "Avería", km: 211700, cost: 0, provider: "Concesionario (ejemplo)", description: "Ruido en el sistema de frenos; repuesto en espera", status: "Abierto" },
+    { id: "SRV-002", vehicleId: "VEH-03", date: "2026-09-18", kind: "Service", km: 150100, cost: 1150000, provider: "Concesionario (ejemplo)", description: "Cambio de aceite, filtros y pastillas", status: "Cerrado" },
+    { id: "SRV-003", vehicleId: "VEH-02", date: "2026-08-04", kind: "Siniestro", km: 118900, cost: 2400000, provider: "Chapería (ejemplo)", description: "Golpe en puerta lateral en el acceso a obra · denuncia al seguro", status: "Cerrado" },
   ],
   docs: [
-    { id: "AEV-001", vehicleId: "ARC-01", title: "Araç ruhsatı (temsili kopya)", kind: "Ruhsat", date: "2023-03-14" },
-    { id: "AEV-002", vehicleId: "ARC-02", title: "Kasko poliçesi 2025–2026 (temsili)", kind: "Poliçe", date: "2025-11-20", expiry: "2026-11-20" },
-    { id: "AEV-003", vehicleId: "ARC-03", title: "Muayene raporu 2024 (temsili)", kind: "Muayene raporu", date: "2024-11-08", expiry: "2026-11-08" },
-    { id: "AEV-004", vehicleId: "ARC-05", title: "Trafik sigortası poliçesi 2026–2027 (temsili)", kind: "Poliçe", date: "2026-10-28", expiry: "2027-10-28" },
-    { id: "AEV-005", vehicleId: "ARC-04", title: "Zimmet tutanağı (temsili)", kind: "Zimmet tutanağı", date: "2026-02-01" },
+    { id: "DVE-001", vehicleId: "VEH-01", title: "Cédula del vehículo (copia de demostración)", kind: "Cédula del vehículo", date: "2023-03-14" },
+    { id: "DVE-002", vehicleId: "VEH-02", title: "Póliza de seguro 2025–2026 (demostración)", kind: "Póliza", date: "2025-11-20", expiry: "2026-11-20" },
+    { id: "DVE-003", vehicleId: "VEH-03", title: "Informe de inspección 2025 (demostración)", kind: "Inspección", date: "2025-11-08", expiry: "2026-11-08" },
+    { id: "DVE-004", vehicleId: "VEH-04", title: "Póliza de seguro 2026–2027 (demostración)", kind: "Póliza", date: "2026-10-28", expiry: "2027-10-28" },
+    { id: "DVE-005", vehicleId: "VEH-02", title: "Acta de asignación (demostración)", kind: "Acta de asignación", date: "2026-02-01" },
   ],
   history: [
-    { id: "AGC-001", date: "2026-11-13", vehicleId: "ARC-05", text: "Arıza kaydı açıldı: fren sistemi · araç serviste" },
-    { id: "AGC-002", date: "2026-11-12", vehicleId: "ARC-02", text: "Kilometre güncellendi: 126.480 km" },
-    { id: "AGC-003", date: "2026-10-28", vehicleId: "ARC-05", text: "Trafik sigortası yenilendi · 14.200 TL ödendi · yeni bitiş 2027-10-28" },
-    { id: "AGC-004", date: "2026-07-24", vehicleId: "ARC-01", text: "MTV 2026 2. taksit ödendi · 5.240 TL" },
+    { id: "HVE-001", date: "2026-11-13", vehicleId: "VEH-04", text: "Avería registrada: sistema de frenos · vehículo en taller" },
+    { id: "HVE-002", date: "2026-11-12", vehicleId: "VEH-02", text: "Kilometraje actualizado: 126.480 km" },
+    { id: "HVE-003", date: "2026-10-28", vehicleId: "VEH-04", text: "Seguro renovado · ₲ 9.100.000 pagados · nuevo vencimiento 2027-10-28" },
+    { id: "HVE-004", date: "2026-03-20", vehicleId: "VEH-01", text: "Patente municipal 2026 pagada · ₲ 1.400.000" },
   ],
 };
 
 const dayDiff = (iso: string, from = FLEET_SNAPSHOT) =>
   Math.round((Date.parse(iso + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000);
-export type Bucket = "Gecikmiş" | "7 gün" | "15 gün" | "30 gün" | "İleri tarih" | "Tamamlandı";
-export const BUCKETS: Bucket[] = ["Gecikmiş", "7 gün", "15 gün", "30 gün", "İleri tarih", "Tamamlandı"];
+export type Bucket = "Vencido" | "7 días" | "15 días" | "30 días" | "Más adelante" | "Completado";
+export const BUCKETS: Bucket[] = ["Vencido", "7 días", "15 días", "30 días", "Más adelante", "Completado"];
 export function bucketOf(ob: Obligation, today = FLEET_SNAPSHOT): Bucket {
-  if (ob.status === "Tamamlandı") return "Tamamlandı";
+  if (ob.status === "Completado") return "Completado";
   const d = dayDiff(ob.due, today);
-  if (d < 0) return "Gecikmiş";
-  if (d <= 7) return "7 gün";
-  if (d <= 15) return "15 gün";
-  if (d <= 30) return "30 gün";
-  return "İleri tarih";
+  if (d < 0) return "Vencido";
+  if (d <= 7) return "7 días";
+  if (d <= 15) return "15 días";
+  if (d <= 30) return "30 días";
+  return "Más adelante";
 }
 export const daysLeft = (ob: Obligation, today = FLEET_SNAPSHOT) => dayDiff(ob.due, today);
 
 export function fleetReminders(f: FleetState, today = FLEET_SNAPSHOT) {
-  const open = f.obligations.filter((x) => x.status === "Açık").map((x) => ({ ...x, bucket: bucketOf(x, today), days: daysLeft(x, today) }))
+  const open = f.obligations.filter((x) => x.status === "Abierto").map((x) => ({ ...x, bucket: bucketOf(x, today), days: daysLeft(x, today) }))
     .sort((a, b) => a.due.localeCompare(b.due));
   const count = (b: Bucket) => open.filter((x) => x.bucket === b).length;
   return {
     open,
-    overdue: open.filter((x) => x.bucket === "Gecikmiş"),
+    overdue: open.filter((x) => x.bucket === "Vencido"),
     within30: open.filter((x) => x.days >= 0 && x.days <= 30),
-    counts: { "Gecikmiş": count("Gecikmiş"), "7 gün": count("7 gün"), "15 gün": count("15 gün"), "30 gün": count("30 gün"), "İleri tarih": count("İleri tarih"), "Tamamlandı": f.obligations.filter((x) => x.status === "Tamamlandı").length } as Record<Bucket, number>,
+    counts: { "Vencido": count("Vencido"), "7 días": count("7 días"), "15 días": count("15 días"), "30 días": count("30 días"), "Más adelante": count("Más adelante"), "Completado": f.obligations.filter((x) => x.status === "Completado").length } as Record<Bucket, number>,
   };
 }
 
@@ -150,7 +148,7 @@ export function vehicleSummary(f: FleetState, id: string) {
   const fuel = f.fuel.filter((x) => x.vehicleId === id);
   const svc = f.services.filter((x) => x.vehicleId === id);
   const obs = f.obligations.filter((x) => x.vehicleId === id);
-  const next = obs.filter((x) => x.status === "Açık").sort((a, b) => a.due.localeCompare(b.due))[0];
+  const next = obs.filter((x) => x.status === "Abierto").sort((a, b) => a.due.localeCompare(b.due))[0];
   const sorted = [...fuel].sort((a, b) => a.km - b.km);
   const dist = sorted.length > 1 ? sorted.at(-1)!.km - sorted[0].km : 0;
   const litres = sorted.slice(1).reduce((a, x) => a + x.liters, 0);
@@ -160,7 +158,7 @@ export function vehicleSummary(f: FleetState, id: string) {
     consumption: dist > 0 ? Math.round((litres / dist) * 1000) / 10 : null, // L/100 km
     serviceCost: svc.reduce((a, x) => a + x.cost, 0),
     obligationPaid: obs.reduce((a, x) => a + (x.paid ?? 0), 0),
-    openServices: svc.filter((x) => x.status === "Açık").length,
+    openServices: svc.filter((x) => x.status === "Abierto").length,
     next,
   };
 }
@@ -177,149 +175,151 @@ export type FleetAction =
   | { type: "vehicle-doc"; record: Omit<VehicleDoc, "id"> };
 
 const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
-const nextId = (prefix: string, ids: string[], pad = prefix === "ARC" ? 2 : 3) => {
+const nextId = (prefix: string, ids: string[], pad = prefix === "VEH" ? 2 : 3) => {
   let n = ids.filter((x) => x.startsWith(prefix + "-")).length + 1;
   while (ids.includes(`${prefix}-${String(n).padStart(pad, "0")}`)) n++;
   return `${prefix}-${String(n).padStart(pad, "0")}`;
 };
-const normPlate = (p: string) => p.toLocaleUpperCase("tr").replace(/\s+/g, " ").trim();
-const tl = (n: number) => `${n.toLocaleString("tr-TR")} TL`;
+const normPlate = (p: string) => p.toLocaleUpperCase("es").replace(/\s+/g, " ").trim();
+/** Chapa Mercosur (AAAA 123) o formato anterior (ABC 123). */
+const PLATE = /^([A-Z]{4} \d{3}|[A-Z]{3} \d{3})$/;
+const gs = (n: number) => `₲ ${n.toLocaleString("es-PY")}`;
 
-/** Filo işlemini uygular. Geçersiz girdide Türkçe hata fırlatır. */
+/** Aplica una operación de vehículos. Ante datos no válidos lanza un error en español. */
 export function applyFleetAction(f: FleetState, a: FleetAction): { fleet: FleetState; message: string; entity: string } {
   const veh = (id: string) => {
     const x = f.vehicles.find((v) => v.id === id);
-    if (!x) throw Error("Araç bulunamadı.");
+    if (!x) throw Error("Vehículo no encontrado.");
     return x;
   };
   const log = (vehicleId: string, text: string, date = FLEET_SNAPSHOT): FleetEvent[] =>
-    [{ id: nextId("AGC", f.history.map((h) => h.id)), date, vehicleId, text }, ...f.history].slice(0, 300);
+    [{ id: nextId("HVE", f.history.map((h) => h.id)), date, vehicleId, text }, ...f.history].slice(0, 300);
   if (a.type === "vehicle-create") {
     const r = a.record;
     const plate = normPlate(r.plate);
-    if (!/^\d{2} [A-ZÇĞİÖŞÜ]{1,3} \d{2,4}$/.test(plate)) throw Error("Plaka biçimi geçersiz (ör. 34 ABC 123).");
-    if (f.vehicles.some((x) => normPlate(x.plate) === plate)) throw Error("Bu plaka zaten kayıtlı.");
-    if (!r.brand.trim() || !r.model.trim()) throw Error("Marka ve model gerekli.");
-    if (!Number.isInteger(r.year) || r.year < 1990 || r.year > 2027) throw Error("Üretim yılı geçersiz.");
-    if (!Number.isFinite(r.km) || r.km < 0) throw Error("Kilometre geçersiz.");
-    const id = nextId("ARC", f.vehicles.map((x) => x.id));
+    if (!PLATE.test(plate)) throw Error("Formato de chapa no válido (ej.: AAAA 123).");
+    if (f.vehicles.some((x) => normPlate(x.plate) === plate)) throw Error("Esta chapa ya está registrada.");
+    if (!r.brand.trim() || !r.model.trim()) throw Error("Marca y modelo son obligatorios.");
+    if (!Number.isInteger(r.year) || r.year < 1990 || r.year > 2027) throw Error("Año de fabricación no válido.");
+    if (!Number.isFinite(r.km) || r.km < 0) throw Error("Kilometraje no válido.");
+    const id = nextId("VEH", f.vehicles.map((x) => x.id));
     const rec: Vehicle = { ...r, id, plate, brand: r.brand.trim(), model: r.model.trim(), assignee: r.assignee.trim(), kmDate: r.kmDate ?? FLEET_SNAPSHOT };
-    return { fleet: { ...f, vehicles: [...f.vehicles, rec], history: log(id, `Araç eklendi: ${plate} · ${rec.brand} ${rec.model}`) }, message: `Araç eklendi: ${plate}`, entity: id };
+    return { fleet: { ...f, vehicles: [...f.vehicles, rec], history: log(id, `Vehículo agregado: ${plate} · ${rec.brand} ${rec.model}`) }, message: `Vehículo agregado: ${plate}`, entity: id };
   }
   if (a.type === "vehicle-update") {
     const x = veh(a.id);
     const patch = { ...a.patch };
     if (patch.plate !== undefined) {
       const plate = normPlate(patch.plate);
-      if (!/^\d{2} [A-ZÇĞİÖŞÜ]{1,3} \d{2,4}$/.test(plate)) throw Error("Plaka biçimi geçersiz (ör. 34 ABC 123).");
-      if (f.vehicles.some((y) => y.id !== x.id && normPlate(y.plate) === plate)) throw Error("Bu plaka zaten kayıtlı.");
+      if (!PLATE.test(plate)) throw Error("Formato de chapa no válido (ej.: AAAA 123).");
+      if (f.vehicles.some((y) => y.id !== x.id && normPlate(y.plate) === plate)) throw Error("Esta chapa ya está registrada.");
       patch.plate = plate;
     }
     const changes = Object.entries(patch).filter(([k, val]) => (x as Record<string, unknown>)[k] !== val).map(([k]) => k);
-    if (!changes.length) throw Error("Değişiklik yok.");
+    if (!changes.length) throw Error("No hay cambios.");
     const next = { ...x, ...patch };
     const text = patch.assignee !== undefined && patch.assignee !== x.assignee
-      ? `Zimmet değişti: ${x.assignee} → ${patch.assignee}`
-      : `Araç bilgileri güncellendi (${changes.join(", ")})`;
+      ? `Cambio de asignación: ${x.assignee} → ${patch.assignee}`
+      : `Datos del vehículo actualizados (${changes.join(", ")})`;
     return { fleet: { ...f, vehicles: f.vehicles.map((y) => (y.id === x.id ? next : y)), history: log(x.id, text) }, message: `${x.plate} · ${text}`, entity: x.id };
   }
   if (a.type === "vehicle-km") {
     const x = veh(a.id);
-    if (!Number.isFinite(a.km) || a.km < x.km) throw Error(`Yeni kilometre mevcut değerden (${x.km.toLocaleString("tr-TR")} km) küçük olamaz.`);
-    if (!iso(a.date)) throw Error("Tarih geçersiz.");
+    if (!Number.isFinite(a.km) || a.km < x.km) throw Error(`El nuevo kilometraje no puede ser menor que el actual (${x.km.toLocaleString("es-PY")} km).`);
+    if (!iso(a.date)) throw Error("Fecha no válida.");
     return {
-      fleet: { ...f, vehicles: f.vehicles.map((y) => (y.id === x.id ? { ...y, km: Math.round(a.km), kmDate: a.date } : y)), history: log(x.id, `Kilometre güncellendi: ${Math.round(a.km).toLocaleString("tr-TR")} km`, a.date) },
-      message: `${x.plate} kilometresi güncellendi`,
+      fleet: { ...f, vehicles: f.vehicles.map((y) => (y.id === x.id ? { ...y, km: Math.round(a.km), kmDate: a.date } : y)), history: log(x.id, `Kilometraje actualizado: ${Math.round(a.km).toLocaleString("es-PY")} km`, a.date) },
+      message: `${x.plate} · kilometraje actualizado`,
       entity: x.id,
     };
   }
   if (a.type === "vehicle-obligation-add") {
     const r = a.record;
     veh(r.vehicleId);
-    if (!iso(r.due)) throw Error("Son tarih geçersiz.");
-    if (r.amount !== undefined && (!Number.isFinite(r.amount) || r.amount < 0)) throw Error("Tutar geçersiz.");
-    const id = nextId("YUK", f.obligations.map((x) => x.id));
+    if (!iso(r.due)) throw Error("Fecha de vencimiento no válida.");
+    if (r.amount !== undefined && (!Number.isFinite(r.amount) || r.amount < 0)) throw Error("Monto no válido.");
+    const id = nextId("OBL", f.obligations.map((x) => x.id));
     const plate = veh(r.vehicleId).plate;
     return {
-      fleet: { ...f, obligations: [...f.obligations, { ...r, id, status: "Açık" }], history: log(r.vehicleId, `${r.kind} kaydı eklendi · son tarih ${r.due}`) },
-      message: `${plate} · ${r.kind} takibe alındı`,
+      fleet: { ...f, obligations: [...f.obligations, { ...r, id, status: "Abierto" }], history: log(r.vehicleId, `${r.kind} agregado · vence el ${r.due}`) },
+      message: `${plate} · ${r.kind} en seguimiento`,
       entity: id,
     };
   }
   if (a.type === "vehicle-obligation-complete") {
     const ob = f.obligations.find((x) => x.id === a.id);
-    if (!ob) throw Error("Kayıt bulunamadı.");
-    if (ob.status === "Tamamlandı") throw Error("Bu işlem zaten tamamlandı.");
-    if (!iso(a.date) || a.date > "2027-12-31") throw Error("İşlem tarihi geçersiz.");
-    if (!Number.isFinite(a.paid) || a.paid < 0) throw Error("Ödeme tutarı geçersiz.");
-    if (!iso(a.nextDue) || a.nextDue <= a.date) throw Error("Yeni son tarih, işlem tarihinden sonra olmalı.");
+    if (!ob) throw Error("Registro no encontrado.");
+    if (ob.status === "Completado") throw Error("Esta obligación ya fue completada.");
+    if (!iso(a.date) || a.date > "2027-12-31") throw Error("Fecha de la operación no válida.");
+    if (!Number.isFinite(a.paid) || a.paid < 0) throw Error("Monto pagado no válido.");
+    if (!iso(a.nextDue) || a.nextDue <= a.date) throw Error("El nuevo vencimiento debe ser posterior a la fecha de la operación.");
     const plate = veh(ob.vehicleId).plate;
-    const done: Obligation = { ...ob, status: "Tamamlandı", completedAt: a.date, paid: Math.round(a.paid * 100) / 100, note: a.note?.trim() || ob.note, reference: a.reference?.trim() || ob.reference };
-    const id = nextId("YUK", f.obligations.map((x) => x.id));
-    const renewed: Obligation = { id, vehicleId: ob.vehicleId, kind: ob.kind, due: a.nextDue, amount: ob.amount, provider: ob.provider, status: "Açık", kmDue: ob.kmDue };
+    const done: Obligation = { ...ob, status: "Completado", completedAt: a.date, paid: Math.round(a.paid * 100) / 100, note: a.note?.trim() || ob.note, reference: a.reference?.trim() || ob.reference };
+    const id = nextId("OBL", f.obligations.map((x) => x.id));
+    const renewed: Obligation = { id, vehicleId: ob.vehicleId, kind: ob.kind, due: a.nextDue, amount: ob.amount, provider: ob.provider, status: "Abierto", kmDue: ob.kmDue };
     return {
       fleet: {
         ...f,
         obligations: [...f.obligations.map((x) => (x.id === ob.id ? done : x)), renewed],
-        history: log(ob.vehicleId, `${ob.kind} tamamlandı · ${tl(done.paid ?? 0)} ödendi · yeni son tarih ${a.nextDue}`, a.date),
+        history: log(ob.vehicleId, `${ob.kind} completado · ${gs(done.paid ?? 0)} pagados · nuevo vencimiento ${a.nextDue}`, a.date),
       },
-      message: `${plate} · ${ob.kind} tamamlandı; sonraki tarih ${a.nextDue}`,
+      message: `${plate} · ${ob.kind} completado; próximo vencimiento ${a.nextDue}`,
       entity: ob.id,
     };
   }
   if (a.type === "vehicle-fuel") {
     const r = a.record;
     const x = veh(r.vehicleId);
-    if (!iso(r.date)) throw Error("Tarih geçersiz.");
-    if (!(r.liters > 0) || !(r.amount > 0)) throw Error("Litre ve tutar pozitif olmalı.");
-    if (!Number.isFinite(r.km) || r.km < 0) throw Error("Kilometre geçersiz.");
-    const id = nextId("YKT", f.fuel.map((y) => y.id));
+    if (!iso(r.date)) throw Error("Fecha no válida.");
+    if (!(r.liters > 0) || !(r.amount > 0)) throw Error("Litros y monto deben ser positivos.");
+    if (!Number.isFinite(r.km) || r.km < 0) throw Error("Kilometraje no válido.");
+    const id = nextId("CMB", f.fuel.map((y) => y.id));
     const km = Math.max(x.km, Math.round(r.km));
     return {
-      fleet: { ...f, fuel: [...f.fuel, { ...r, id }], vehicles: f.vehicles.map((y) => (y.id === x.id ? { ...y, km, kmDate: r.date > y.kmDate ? r.date : y.kmDate } : y)), history: log(x.id, `Yakıt: ${r.liters} L · ${tl(r.amount)}`, r.date) },
-      message: `${x.plate} yakıt kaydı eklendi`,
+      fleet: { ...f, fuel: [...f.fuel, { ...r, id }], vehicles: f.vehicles.map((y) => (y.id === x.id ? { ...y, km, kmDate: r.date > y.kmDate ? r.date : y.kmDate } : y)), history: log(x.id, `Combustible: ${r.liters} L · ${gs(r.amount)}`, r.date) },
+      message: `${x.plate} · carga de combustible registrada`,
       entity: id,
     };
   }
   if (a.type === "vehicle-service") {
     const r = a.record;
     const x = veh(r.vehicleId);
-    if (!iso(r.date)) throw Error("Tarih geçersiz.");
-    if (!r.description.trim()) throw Error("Açıklama gerekli.");
-    if (!Number.isFinite(r.cost) || r.cost < 0) throw Error("Tutar geçersiz.");
+    if (!iso(r.date)) throw Error("Fecha no válida.");
+    if (!r.description.trim()) throw Error("La descripción es obligatoria.");
+    if (!Number.isFinite(r.cost) || r.cost < 0) throw Error("Monto no válido.");
     const id = nextId("SRV", f.services.map((y) => y.id));
-    const status = r.status === "Açık" && r.kind !== "Servis" ? "Serviste" : x.status;
+    const status = r.status === "Abierto" && r.kind !== "Service" ? "En taller" : x.status;
     return {
-      fleet: { ...f, services: [...f.services, { ...r, id, description: r.description.trim() }], vehicles: f.vehicles.map((y) => (y.id === x.id ? { ...y, status } : y)), history: log(x.id, `${r.kind} kaydı: ${r.description.trim()}`, r.date) },
-      message: `${x.plate} · ${r.kind} kaydı eklendi`,
+      fleet: { ...f, services: [...f.services, { ...r, id, description: r.description.trim() }], vehicles: f.vehicles.map((y) => (y.id === x.id ? { ...y, status } : y)), history: log(x.id, `${r.kind}: ${r.description.trim()}`, r.date) },
+      message: `${x.plate} · ${r.kind} registrado`,
       entity: id,
     };
   }
   if (a.type === "vehicle-service-close") {
     const s = f.services.find((x) => x.id === a.id);
-    if (!s) throw Error("Kayıt bulunamadı.");
-    if (s.status === "Kapandı") throw Error("Kayıt zaten kapalı.");
-    if (!Number.isFinite(a.cost) || a.cost < 0) throw Error("Tutar geçersiz.");
+    if (!s) throw Error("Registro no encontrado.");
+    if (s.status === "Cerrado") throw Error("El registro ya está cerrado.");
+    if (!Number.isFinite(a.cost) || a.cost < 0) throw Error("Monto no válido.");
     const x = veh(s.vehicleId);
-    const stillOpen = f.services.some((y) => y.vehicleId === x.id && y.id !== s.id && y.status === "Açık");
+    const stillOpen = f.services.some((y) => y.vehicleId === x.id && y.id !== s.id && y.status === "Abierto");
     return {
       fleet: {
         ...f,
-        services: f.services.map((y) => (y.id === s.id ? { ...y, status: "Kapandı", cost: a.cost } : y)),
-        vehicles: f.vehicles.map((y) => (y.id === x.id && y.status === "Serviste" && !stillOpen ? { ...y, status: "Aktif" } : y)),
-        history: log(x.id, `${s.kind} kaydı kapandı · ${tl(a.cost)}`, a.date),
+        services: f.services.map((y) => (y.id === s.id ? { ...y, status: "Cerrado", cost: a.cost } : y)),
+        vehicles: f.vehicles.map((y) => (y.id === x.id && y.status === "En taller" && !stillOpen ? { ...y, status: "Activo" } : y)),
+        history: log(x.id, `${s.kind} cerrado · ${gs(a.cost)}`, a.date),
       },
-      message: `${x.plate} · servis kaydı kapandı`,
+      message: `${x.plate} · registro de taller cerrado`,
       entity: s.id,
     };
   }
   if (a.type === "vehicle-doc") {
     const r = a.record;
     veh(r.vehicleId);
-    if (!r.title.trim() || !iso(r.date)) throw Error("Belge adı ve tarihi gerekli.");
-    if (r.expiry && (!iso(r.expiry) || r.expiry < r.date)) throw Error("Geçerlilik tarihi belge tarihinden önce olamaz.");
-    const id = nextId("AEV", f.docs.map((y) => y.id));
-    return { fleet: { ...f, docs: [...f.docs, { ...r, id, title: r.title.trim() }], history: log(r.vehicleId, `Evrak eklendi: ${r.title.trim()}`, r.date) }, message: "Araç evrakı eklendi", entity: id };
+    if (!r.title.trim() || !iso(r.date)) throw Error("Nombre y fecha del documento son obligatorios.");
+    if (r.expiry && (!iso(r.expiry) || r.expiry < r.date)) throw Error("El vencimiento no puede ser anterior a la fecha del documento.");
+    const id = nextId("DVE", f.docs.map((y) => y.id));
+    return { fleet: { ...f, docs: [...f.docs, { ...r, id, title: r.title.trim() }], history: log(r.vehicleId, `Documento agregado: ${r.title.trim()}`, r.date) }, message: "Documento del vehículo agregado", entity: id };
   }
-  throw Error("Bilinmeyen araç işlemi.");
+  throw Error("Operación de vehículos desconocida.");
 }

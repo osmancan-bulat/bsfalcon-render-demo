@@ -1,8 +1,8 @@
 "use client";
-// Hassas belge kapısı (DEMO · tarayıcı içi): oturum → modül yetkisi → hassas belge yetkisi → yeniden doğrulama
-// → görüntüleme kaydı. Yazdırma/PDF ayrı "indirme" yetkisine bağlıdır ve kaydedilir.
-// Not: Statik sitede belge içeriği tarayıcıda üretilir; üretimde belgeler sunucuda yetki kontrolüyle ve
-// süreli, imzalı bağlantılarla sunulmalıdır (bkz. Güvenlik Merkezi › Üretim mimarisi).
+// Control de documentos sensibles (DEMO · en el navegador): sesión → permiso del módulo → permiso de documentos
+// sensibles → reautenticación → registro de la consulta. Imprimir/PDF depende del permiso de "descarga" y se registra.
+// Nota: en el sitio estático el documento se genera en el navegador; en producción los documentos se sirven desde el
+// servidor con control de permisos y enlaces firmados de corta duración (ver Centro de seguridad › Producción).
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LockKeyhole, ShieldX } from "lucide-react";
@@ -12,15 +12,15 @@ import { useSessionGuard } from "./guard";
 import type { ModuleId } from "@/lib/security";
 
 const KINDS: Record<string, { label: string; module: ModuleId }> = {
-  sozlesme: { label: "Satış sözleşmesi", module: "satis" },
-  plan: { label: "Ödeme planı", module: "satis" },
-  ekstre: { label: "Müşteri cari hesap ekstresi", module: "tahsilat" },
-  makbuz: { label: "Tahsilat makbuzu", module: "tahsilat" },
-  barter: { label: "Barter sözleşmesi", module: "hakedis" },
-  is: { label: "İş (taşeron) sözleşmesi", module: "hakedis" },
-  rapor: { label: "Finansal rapor", module: "rapor" },
-  yonetici: { label: "Yönetici raporu", module: "rapor" },
-  proje: { label: "Proje yönetici raporu", module: "rapor" },
+  contrato: { label: "Contrato de compraventa", module: "satis" },
+  plan: { label: "Plan de pagos", module: "satis" },
+  estado: { label: "Estado de cuenta del cliente", module: "tahsilat" },
+  recibo: { label: "Recibo de cobro", module: "tahsilat" },
+  canje: { label: "Contrato de canje", module: "hakedis" },
+  obra: { label: "Contrato de obra (contratista)", module: "hakedis" },
+  informe: { label: "Informe financiero", module: "rapor" },
+  direccion: { label: "Informe para la dirección", module: "rapor" },
+  proyecto: { label: "Informe del proyecto", module: "rapor" },
 };
 
 export default function DocumentGate() {
@@ -31,15 +31,15 @@ export default function DocumentGate() {
   const logged = useRef(false);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    setParams({ tur: q.get("tur") ?? "", id: q.get("id") ?? q.get("project") ?? q.get("rapor") ?? "" });
+    setParams({ tur: q.get("tipo") ?? "", id: q.get("id") ?? q.get("project") ?? q.get("informe") ?? "" });
   }, []);
   const kind = params ? KINDS[params.tur] : undefined;
-  const label = kind ? `${kind.label}${params?.id ? ` · ${params.id}` : ""}` : "Belge";
+  const label = kind ? `${kind.label}${params?.id ? ` · ${params.id}` : ""}` : "Documento";
   useEffect(() => {
     if (!signedIn || !params || logged.current) return;
     logged.current = true;
     if (!kind || !auth.can(kind.module, "view") || !auth.perms?.flags.sensitiveDocs) {
-      auth.logDoc(label, params.tur, "denied", !kind ? "Bilinmeyen belge türü" : "Yetki yok");
+      auth.logDoc(label, params.tur, "denied", !kind ? "Tipo de documento desconocido" : "Sin permiso");
       setState("denied");
       return;
     }
@@ -54,18 +54,18 @@ export default function DocumentGate() {
   }, [signedIn, params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!signedIn || !params || state === "checking")
-    return <div className="doc-loading"><LockKeyhole size={16} /> Erişim doğrulanıyor…</div>;
+    return <div className="doc-loading"><LockKeyhole size={16} /> Verificando el acceso…</div>;
   if (state !== "ok")
     return (
       <section className="sec-denied doc-denied" role="alert">
         <ShieldX size={34} />
-        <h1>{state === "denied" ? "Bu belgeyi açma yetkiniz yok" : "Doğrulama tamamlanmadı"}</h1>
+        <h1>{state === "denied" ? "No tiene permiso para abrir este documento" : "La verificación no se completó"}</h1>
         <p>
           {state === "denied"
-            ? "Hassas belge erişimi rol ve kullanıcı yetkisine bağlıdır. Deneme Güvenlik Merkezi › Belge erişim geçmişi'ne kaydedildi."
-            : "Hassas belge yeniden doğrulama olmadan açılmaz."}
+            ? "El acceso a documentos sensibles depende del rol y de los permisos del usuario. El intento quedó registrado en Centro de seguridad › Accesos a documentos."
+            : "Un documento sensible no se abre sin reautenticación."}
         </p>
-        <Link className="btn primary" href="/genel-bakis">Yönetim merkezine dön</Link>
+        <Link className="btn primary" href="/resumen">Volver al Centro de Gestión</Link>
       </section>
     );
   const canPrint = !!auth.perms?.flags.download;
@@ -75,10 +75,10 @@ export default function DocumentGate() {
         canPrint={canPrint}
         onPrint={() => {
           if (!canPrint) {
-            auth.logDoc(label, params.tur, "denied", "Yazdırma/indirme yetkisi yok");
+            auth.logDoc(label, params.tur, "denied", "Sin permiso de impresión o descarga");
             return false;
           }
-          auth.logDoc(label, params.tur, "download", "Yazdır / PDF");
+          auth.logDoc(label, params.tur, "download", "Imprimir / PDF");
           return true;
         }}
       />

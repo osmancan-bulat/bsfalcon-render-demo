@@ -1,4 +1,4 @@
 import Workspace from "@/components/workspace";
 export default function Page() {
-  return <Workspace section="giris" />;
+  return <Workspace section="ingreso" />;
 }

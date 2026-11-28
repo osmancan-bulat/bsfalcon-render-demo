@@ -44,8 +44,8 @@ export default function SiteProgress() {
   const work = all.filter(
     (w) =>
       (w.name + w.company)
-        .toLocaleLowerCase("tr")
-        .includes(q.toLocaleLowerCase("tr")) &&
+        .toLocaleLowerCase("es")
+        .includes(q.toLocaleLowerCase("es")) &&
       (filter === "all" ||
         (filter === "active"
           ? w.progress > 0 && w.progress < 100
@@ -55,12 +55,12 @@ export default function SiteProgress() {
   );
   const s = summary(state, project),
     w = all.find((w) => w.id === selected);
-  const critical = all.filter((w) => w.id === "w6" && w.progress < 100).length;
+  const critical = all.filter((w) => w.id === "w2" && w.progress < 100).length;
   return (
     <>
       <SectionTitle
-        title="Şantiye"
-        description="İmalat gerçekleşmeleri, malzeme durumu ve saha kararları tek programda."
+        title="Avance de obra"
+        description="Avance real por paquete de obra, materiales y decisiones de obra en un solo programa (datos de ejemplo)."
         actions={
           <button
             className="btn"
@@ -68,11 +68,11 @@ export default function SiteProgress() {
               csvDownload(
                 [
                   [
-                    "İş paketi",
-                    "Proje",
-                    "Taşeron",
-                    "Ağırlık",
-                    "İlerleme",
+                    "Paquete de obra",
+                    "Proyecto",
+                    "Contratista",
+                    "Peso",
+                    "Avance",
                     "Malzeme",
                   ],
                   ...work.map((w) => [
@@ -94,33 +94,33 @@ export default function SiteProgress() {
       />
       <div className="e-kpis">
         <Kpi
-          label="Portföy ilerlemesi"
+          label="Avance de la cartera"
           value={`%${s.progress}`}
-          sub="Proje bütçeleriyle ağırlıklandırılmış"
+          sub="Ponderado por presupuesto de cada proyecto"
           progress={s.progress}
           icon={<HardHat size={19} />}
         />
         <Kpi
-          label="Devam eden iş paketi"
+          label="Paquetes en curso"
           value={String(
             all.filter((w) => w.progress > 0 && w.progress < 100).length,
           )}
-          sub={`${all.length} iş paketinden`}
+          sub={`de ${all.length} paquetes`}
           icon={<UsersRound size={19} />}
         />
         <Kpi
-          label="Kritik gecikme"
+          label="Desvíos críticos"
           value={String(critical)}
           sub={
             critical
-              ? "Guzel Life Premium betonarme · 3 gün"
-              : "Kritik gecikme kaydı bulunmuyor"
+              ? "LUZZO · estructura · 3 días"
+              : "Sin desvíos críticos"
           }
           icon={<TriangleAlert size={19} />}
           tone={critical ? "red" : "green"}
         />
         <Kpi
-          label="Teslim alınan talep"
+          label="Compras recibidas"
           value={String(
             requestList(state).filter(
               (r) =>
@@ -128,30 +128,30 @@ export default function SiteProgress() {
                 state.delivered.includes(r.id),
             ).length,
           )}
-          sub="Satın alma kabulü tamamlandı"
+          sub="Recepción de material completa"
           icon={<PackageCheck size={19} />}
         />
       </div>
       <div className="e-grid site-grid">
         <Panel
-          title="İmalat takip programı"
-          subtitle="İlerleme güncellendiğinde proje özetleri otomatik hesaplanır."
+          title="Programa de seguimiento de obra"
+          subtitle="Al actualizar el avance, los resúmenes del proyecto se recalculan solos."
         >
           <div className="e-toolbar">
             <SearchBox
               value={q}
               onChange={setQ}
-              placeholder="İş paketi veya taşeron ara…"
+              placeholder="Buscar paquete o contratista…"
             />
             <select
-              aria-label="İmalat durumu"
+              aria-label="Estado de la obra"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="all">Tüm iş paketleri</option>
+              <option value="all">Todos los paquetes</option>
               <option value="active">Devam eden</option>
               <option value="complete">Tamamlanan</option>
-              <option value="planned">Başlamayan</option>
+              <option value="planned">Sin iniciar</option>
             </select>
           </div>
           {projects
@@ -162,10 +162,10 @@ export default function SiteProgress() {
                   <h3>{p.name}</h3>
                   {progressInfo(state, p.id).value === null ? (
                     <Badge tone="neutral">
-                      İlerleme hesaplanamaz · ağırlık %{progressInfo(state, p.id).weight}
+                      No se puede calcular el avance · peso {progressInfo(state, p.id).weight} %
                     </Badge>
                   ) : (
-                    <Badge>%{progressInfo(state, p.id).value} tamamlandı</Badge>
+                    <Badge>{progressInfo(state, p.id).value} % completado</Badge>
                   )}
                 </div>
                 {work
@@ -187,7 +187,7 @@ export default function SiteProgress() {
                           <strong>%{w.progress}</strong>
                         </div>
                         <p>
-                          {w.company} · Ağırlık %{w.weight}
+                          {w.company} · peso {w.weight} %
                         </p>
                         <Progress value={w.progress} />
                       </div>
@@ -197,83 +197,59 @@ export default function SiteProgress() {
               </div>
             ))}
           {!work.length && (
-            <Empty title="Filtreye uygun iş paketi bulunamadı" />
+            <Empty title="No hay paquetes que coincidan con el filtro" />
           )}
         </Panel>
         <div className="e-stack">
           <Panel
-            title="Saha öncelikleri"
-            subtitle="Programı etkileyen kritik başlıklar"
+            title="Prioridades de obra"
+            subtitle="Temas críticos que afectan el programa"
           >
             <div className="site-priorities">
-              {critical > 0 && (
-                <div>
-                  <Badge tone="red">3 gün program sapması</Badge>
-                  <h3>Guzel Life Premium demir sevkiyatı</h3>
-                  <p>
-                    {state.delivered.includes("SAT-018")
-                      ? "Demir teslim alındı. İmalat programı ve saha ilerlemesi güncellenmeli."
-                      : state.approved.includes("SAT-018")
-                        ? "Satın alma onaylandı. Malzeme teslim kabulü bekleniyor."
-                        : "32 ton demir talebi yönetici onayında. Sevkiyat için 18 Kasım hedefleniyor."}
-                  </p>
-                  <Link
-                    href="/satinalma"
-                    className="e-text-link"
-                    onClick={() => setProject("nergis")}
-                  >
-                    İlgili satın alma <ArrowUpRight size={14} />
-                  </Link>
-                </div>
-              )}
-              {(project === "all" || project === "cengilli") && (
-                <div>
-                  <Badge>Guzel Nature</Badge>
-                  <h3>Kat imalatı kontrolü</h3>
-                  <p>
-                    Betonarme imalat ilerlemesi %
-                    {all.find((w) => w.id === "w2")?.progress ?? 60}. Hakediş
-                    ölçüm dosyası{" "}
-                    {state.approved.includes("HAK-024")
-                      ? "onaylandı."
-                      : "yönetici değerlendirmesinde."}
-                  </p>
-                  <Link
-                    href="/operasyon"
-                    className="e-text-link"
-                    onClick={() => setProject("cengilli")}
-                  >
-                    Hakedişi incele <ArrowUpRight size={14} />
-                  </Link>
-                </div>
-              )}
-              {(project === "all" || project === "agva") && (
-                <div>
-                  <Badge>City Prime</Badge>
-                  <h3>Zemin etüdü ve iksa</h3>
-                  <p>
-                    Temel ve zemin işleri %
-                    {all.find((w) => w.id === "w9")?.progress ?? 80}. İksa raporu proje
-                    müellifiyle değerlendirilecek; betonarme teklifleri toplanıyor.
-                  </p>
-                  <Link
-                    href="/evrak"
-                    className="e-text-link"
-                    onClick={() => setProject("agva")}
-                  >
-                    Evrakı incele <ArrowUpRight size={14} />
-                  </Link>
-                </div>
-              )}
-              {critical === 0 && project !== "all" && project !== "cengilli" && project !== "agva" && (
-                <p className="muted">
-                  Bu kapsamda kayıtlı saha önceliği yok. İş paketleri ve hakedişler Taşeronlar ve
-                  Hakediş ekranlarından izlenir.
-                </p>
+              {(project === "all" || project === "luzzo") ? (
+                <>
+                  {critical > 0 && (
+                    <div>
+                      <Badge tone="red">3 días de desvío</Badge>
+                      <h3>LUZZO · acero para losas</h3>
+                      <p>
+                        {state.delivered.includes("OC-021")
+                          ? "Acero recibido. Actualice el programa y el avance de estructura."
+                          : state.approved.includes("OC-021")
+                            ? "Compra aprobada. Falta la recepción del material en obra."
+                            : "Pedido de 32 t de acero pendiente de aprobación. Entrega prevista el 18 de noviembre."}
+                      </p>
+                      <Link href="/compras" className="e-text-link" onClick={() => setProject("luzzo")}>
+                        Ver la compra <ArrowUpRight size={14} />
+                      </Link>
+                    </div>
+                  )}
+                  <div>
+                    <Badge>LUZZO</Badge>
+                    <h3>Control de estructura · piso 5</h3>
+                    <p>
+                      Avance de estructura {all.find((w) => w.id === "w2")?.progress ?? 46} %. Medición del certificado CER-014{" "}
+                      {state.approved.includes("CER-014") ? "aprobada." : "en revisión de la dirección técnica."}
+                    </p>
+                    <Link href="/certificaciones" className="e-text-link" onClick={() => setProject("luzzo")}>
+                      Revisar certificado <ArrowUpRight size={14} />
+                    </Link>
+                  </div>
+                  <div>
+                    <Badge>LUZZO</Badge>
+                    <h3>Terraza y amenities</h3>
+                    <p>Proyecto ejecutivo de piscina, quinchos, gimnasio y sauna en revisión; pedidos de cotización en curso.</p>
+                    <Link href="/expedientes" className="e-text-link" onClick={() => setProject("luzzo")}>
+                      Ver expedientes <ArrowUpRight size={14} />
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <p className="muted">No hay prioridades de obra registradas para este alcance. Paquetes y certificados se siguen en Gastos y proveedores.</p>
               )}
             </div>
           </Panel>
-          <Panel title="Malzeme ve teslim durumu">
+          <Panel title="Materiales y recepciones">
             <div className="material-tracker">
               {all
                 .filter((w) => w.progress < 100)
@@ -282,8 +258,8 @@ export default function SiteProgress() {
                     <span className="material-dot" />
                     <span>
                       <b>
-                        {w.id === "w6" && state.delivered.includes("SAT-018")
-                          ? "İnşaat demiri · teslim alındı"
+                        {w.id === "w2" && state.delivered.includes("OC-021")
+                          ? "Acero para losas · recibido"
                           : w.material}
                       </b>
                       <small>{pname(w.project)}</small>
@@ -297,7 +273,7 @@ export default function SiteProgress() {
       </div>
       <Drawer
         open={!!w}
-        title={w?.name ?? "İmalat kaydı"}
+        title={w?.name ?? "Registro de obra"}
         eyebrow={w ? `${pname(w.project)} · ${w.company}` : undefined}
         onClose={() => setSelected(null)}
       >
@@ -322,12 +298,12 @@ export default function SiteProgress() {
             }}
           >
             <div className="callout">
-              Bu iş paketinin proje ilerlemesine ağırlığı %{w.weight}.
-              Kaydettiğiniz yüzde dashboard, portföy ve proje merkezine yansır.
+              Este paquete pesa {w.weight} % en el avance del proyecto.
+              El porcentaje guardado se refleja en el panel, la cartera y el centro del proyecto.
             </div>
             <div className="form-grid">
               <label>
-                Gerçekleşme yüzdesi
+                Porcentaje ejecutado
                 <input
                   name="progress"
                   type="number"
@@ -338,7 +314,7 @@ export default function SiteProgress() {
                 />
               </label>
               <label>
-                Taşeron
+                Contratista
                 <input value={w.company} readOnly />
               </label>
               <label className="full">
@@ -355,15 +331,15 @@ export default function SiteProgress() {
                 <textarea
                   name="note"
                   defaultValue={w.note ?? ""}
-                  placeholder="Kontrol sonucu, aksiyon ve sorumlu…"
+                  placeholder="Resultado del control, acción y responsable…"
                   maxLength={1000}
                 />
               </label>
             </div>
             <button className="btn primary" type="submit">
-              İmalat kaydını güncelle
+              Actualizar registro de obra
             </button>
-            <h3 className="subheading">Güncelleme geçmişi</h3>
+            <h3 className="subheading">Historial de actualizaciones</h3>
             <AuditTrail items={state.audit.filter((a) => a.entity === w.id)} />
           </form>
         )}

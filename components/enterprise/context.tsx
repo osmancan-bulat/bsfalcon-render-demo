@@ -16,7 +16,7 @@ import {
   projects,
 } from "@/lib/enterprise";
 import { syncCatalog, resolveScope, scopeProblem } from "@/lib/catalog";
-import { setCurrencyView, type Currency } from "@/lib/currency";
+import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
 import { useAuthOptional } from "../security/auth";
 import { roleLabel } from "@/lib/security";
 type AppContext = {
@@ -37,43 +37,43 @@ export function Provider({ children }: { children: ReactNode }) {
     [project, setP] = useState("all"),
     [toast, notify] = useState("");
   const current = useRef(state);
-  // Para birimi görünümü: tutarlar yalnızca seçili para birimindeki sözleşme ve kayıtlardan hesaplanır
-  const [currency, setCur] = useState<Currency>("EUR");
+  // Vista de moneda: los montos se calculan solo con contratos y registros de la moneda elegida
+  const [currency, setCur] = useState<Currency>("USD");
   setCurrencyView(currency);
   useEffect(() => {
     try {
-      const c = localStorage.getItem("byguzel-para-birimi");
-      if (c === "USD" || c === "TRY" || c === "EUR") setCur(c);
+      const c = localStorage.getItem("capitel-moneda");
+      if (c === "USD" || c === "PYG") setCur(c);
     } catch {}
   }, []);
   const setCurrency = (c: Currency) => {
     setCurrencyView(c);
     setCur(c);
     try {
-      localStorage.setItem("byguzel-para-birimi", c);
+      localStorage.setItem("capitel-moneda", c);
     } catch {}
   };
   const auth = useAuthOptional();
-  // Katalog (projeler ve daireler) her çizimde bu durumla eşitlenir; alt bileşenler güncel listeyi görür.
+  // El catálogo (proyectos y unidades) se sincroniza con este estado en cada render.
   syncCatalog(state);
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("byguzel-enterprise-v1");
+      const raw = localStorage.getItem("capitel-enterprise-v1");
       const loaded = raw ? migrateSaved(raw) : null;
       if (raw && !loaded) {
         // Okunamayan kayıt silinmez: yedeklenir, uygulama örnek veriyle açılır.
         try {
-          localStorage.setItem("byguzel-enterprise-v1-yedek-okunamayan", raw);
+          localStorage.setItem("capitel-enterprise-v1-yedek-okunamayan", raw);
         } catch {}
         notify(
-          "Tarayıcıdaki kayıtlar okunamadı; yedeklendi ve örnek veriyle başlatıldı.",
+          "No se pudieron leer los registros del navegador; se respaldaron y se inició con los datos de ejemplo.",
         );
       }
       if (loaded && loaded.repaired > 0) {
         try {
-          localStorage.setItem("byguzel-enterprise-v1-yedek-onarim", raw!);
+          localStorage.setItem("capitel-enterprise-v1-yedek-onarim", raw!);
           localStorage.setItem(
-            "byguzel-onarim-raporu",
+            "capitel-onarim-raporu",
             JSON.stringify({
               at: new Date().toISOString(),
               repaired: loaded.repaired,
@@ -81,21 +81,21 @@ export function Provider({ children }: { children: ReactNode }) {
             }),
           );
           localStorage.setItem(
-            "byguzel-enterprise-v1",
+            "capitel-enterprise-v1",
             JSON.stringify(loaded.state),
           );
         } catch {}
         notify(
-          `${loaded.repaired} bozuk kayıt atlandı (${loaded.fields.join(", ")}); önceki veri yedeklendi — Yönetim & Ayarlar › Yedekler.`,
+          `Se omitieron ${loaded.repaired} registros dañados (${loaded.fields.join(", ")}); los datos anteriores se respaldaron — Configuración › Respaldos.`,
         );
       }
       if (loaded) {
         if (loaded.migrated) {
           // Önceki kayıt silinmez: yedeği saklanır, ardından kurgusal adlarla yeniden yazılır.
           try {
-            localStorage.setItem("byguzel-enterprise-v1-yedek-v1", raw!);
+            localStorage.setItem("capitel-enterprise-v1-yedek-v1", raw!);
             localStorage.setItem(
-              "byguzel-enterprise-v1",
+              "capitel-enterprise-v1",
               JSON.stringify(loaded.state),
             );
           } catch {}
@@ -103,15 +103,15 @@ export function Provider({ children }: { children: ReactNode }) {
         current.current = loaded.state;
         setState(loaded.state);
       }
-      const saved = localStorage.getItem("byguzel-project");
+      const saved = localStorage.getItem("capitel-project");
       syncCatalog(current.current);
       // Yenilemede mevcut olmayan veya arşivdeki proje seçimi korunmaz; kayıt da düzeltilir.
       const valid = resolveScope(saved);
       setP(valid);
       if (saved !== null && saved !== valid)
-        localStorage.setItem("byguzel-project", valid);
+        localStorage.setItem("capitel-project", valid);
     } catch {
-      notify("Kayıtlar okunamadı; örnek veriyle başlatıldı.");
+      notify("No se pudieron leer los registros; se inició con los datos de ejemplo.");
     }
     setReady(true);
   }, []);
@@ -134,33 +134,38 @@ export function Provider({ children }: { children: ReactNode }) {
     if (auth) {
       const denied = auth.checkAction(a.type);
       if (denied) {
-        auth.logDenied(`İşlem: ${a.type}`);
+        auth.logDenied(`Operación: ${a.type}`);
         notify(denied);
         return false;
       }
     }
+    // Las operaciones se validan con todos los registros, sin el filtro de moneda de la vista.
+    const prevView = currencyView();
     try {
+      setCurrencyView(null);
       let next = applyAction(current.current, a);
+      setCurrencyView(prevView);
       if (auth?.user && next.audit.length && next.audit[0] !== current.current.audit[0])
         next = { ...next, audit: [{ ...next.audit[0], user: `${auth.user.name} · ${roleLabel(auth.user.role)}` }, ...next.audit.slice(1)] };
       current.current = next;
       setState(next);
       try {
-        localStorage.setItem("byguzel-enterprise-v1", JSON.stringify(next));
+        localStorage.setItem("capitel-enterprise-v1", JSON.stringify(next));
       } catch {
         notify(
-          "İşlem bu oturumda kaydedildi; tarayıcı depolaması kullanılamıyor.",
+          "La operación se guardó en esta sesión; el almacenamiento del navegador no está disponible.",
         );
         return true;
       }
       notify(
         a.type === "reset"
-          ? "Demo başlangıç durumuna döndürüldü."
-          : (next.audit[0]?.message ?? "İşlem tamamlandı."),
+          ? "La demo volvió a su estado inicial."
+          : (next.audit[0]?.message ?? "Operación completada."),
       );
       return true;
     } catch (e) {
-      notify(e instanceof Error ? e.message : "İşlem tamamlanamadı.");
+      setCurrencyView(prevView);
+      notify(e instanceof Error ? e.message : "No se pudo completar la operación.");
       return false;
     }
   }
@@ -168,23 +173,23 @@ export function Provider({ children }: { children: ReactNode }) {
     const v = resolveScope(id);
     setP(v);
     try {
-      localStorage.setItem("byguzel-project", v);
+      localStorage.setItem("capitel-project", v);
     } catch {}
   };
   // Kapsam her çizimde katalogla doğrulanır: seçili proje silinir veya arşivlenirse alt bileşenler
-  // hiçbir zaman geçersiz kimliği görmez; durum ve kalıcı kayıt "Tüm projeler"e düzeltilir.
+  // hiçbir zaman geçersiz kimliği görmez; durum ve kalıcı kayıt "Todos los proyectos"e düzeltilir.
   const effective = resolveScope(project);
   useEffect(() => {
     if (!ready || effective === project) return;
     const why = scopeProblem(project);
     setP(effective);
     try {
-      localStorage.setItem("byguzel-project", effective);
+      localStorage.setItem("capitel-project", effective);
     } catch {}
     notify(
       why === "archived"
-        ? "Seçili proje arşive alındı; çalışma kapsamı “Tüm projeler” oldu."
-        : "Seçili proje artık mevcut değil; çalışma kapsamı “Tüm projeler” oldu.",
+        ? "El proyecto seleccionado fue archivado; el alcance pasó a “Todos los proyectos”."
+        : "El proyecto seleccionado ya no existe; el alcance pasó a “Todos los proyectos”.",
     );
   }, [ready, effective, project]);
   return (

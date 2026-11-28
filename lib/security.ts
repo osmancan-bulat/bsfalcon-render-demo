@@ -1,53 +1,55 @@
-// By Güzel · DEMO güvenlik katmanı (istemci tarafı).
+// Grupo Capitel Urbano · capa de seguridad de DEMOSTRACIÓN (del lado del navegador).
 //
-// ÖNEMLİ: Bu uygulama statik bir sitedir (Render Static Site). Sunucu olmadığı için buradaki kimlik
-// doğrulama, oturum ve yetki kontrolleri YALNIZCA TARAYICIDA çalışır. Tarayıcı geliştirici araçlarına
-// erişen biri bu kontrolleri atlayabilir. Bu yüzden bu katman gerçek güvenlik değildir; gerçek kullanımda
-// aynı kurallar sunucu tarafında (kimlik doğrulama, rol bazlı erişim, denetim kaydı) uygulanmalıdır.
-// Kaynak kodda hiçbir gerçek veya varsayılan şifre yoktur: ilk yönetici şifresi tarayıcıda kullanıcı
-// tarafından belirlenir ve yalnızca PBKDF2-SHA256 (tuzlu) özeti saklanır.
+// IMPORTANTE: esta aplicación es un sitio estático (Render Static Site). Sin servidor, la autenticación, las
+// sesiones y los permisos de esta capa funcionan SOLO EN EL NAVEGADOR y alguien con acceso a las herramientas de
+// desarrollo podría saltearlos. No es seguridad de producción: en la versión real las mismas reglas se aplican en
+// el servidor (Firebase Authentication, reglas de Firestore/Storage, funciones del servidor y registro de auditoría).
+// El código fuente no contiene contraseñas reales ni por defecto, ni cuentas del desarrollador: la contraseña del
+// primer administrador la define el cliente en el navegador y solo se guarda su resumen PBKDF2-SHA256 con sal.
 
-export type RoleId = "admin" | "owner" | "accounting" | "sales" | "site" | "viewer";
+export type RoleId = "admin" | "architect" | "finance" | "sales" | "buildings" | "viewer";
 export type Level = "none" | "view" | "edit";
 export type ModuleId =
   | "genel" | "projeler" | "kat" | "satis" | "tahsilat" | "finans" | "hakedis"
-  | "santiye" | "belge" | "takvim" | "rapor" | "arac" | "yonetim" | "guvenlik";
+  | "santiye" | "belge" | "takvim" | "rapor" | "arac" | "impuesto" | "edificio" | "yonetim" | "guvenlik";
 export type Flags = {
-  /** Hassas belgeleri (sözleşme, ekstre, makbuz, rapor, arşiv dosyası) görüntüleme. */
+  /** Ver documentos sensibles (contratos, estados de cuenta, recibos, informes, archivos). */
   sensitiveDocs: boolean;
-  /** Hassas belgeleri indirme / yazdırma / CSV dışa aktarma. */
+  /** Descargar / imprimir documentos sensibles o exportar CSV. */
   download: boolean;
-  /** Hakediş, satın alma ve ödeme onayı. */
+  /** Aprobar certificados, compras y pagos. */
   approve: boolean;
-  /** Kullanıcı ve yetki yönetimi. */
+  /** Gestionar usuarios y permisos. */
   manageUsers: boolean;
 };
 export type Permissions = { modules: Record<ModuleId, Level>; flags: Flags };
 
 export const ROLES: { id: RoleId; label: string; detail: string }[] = [
-  { id: "admin", label: "Sistem yöneticisi", detail: "Tüm modüller, kullanıcı ve yetki yönetimi, güvenlik merkezi" },
-  { id: "owner", label: "Şirket sahibi / üst yönetim", detail: "Tüm modülleri görür ve onaylar; kullanıcı yönetimi yoktur" },
-  { id: "accounting", label: "Muhasebe personeli", detail: "Tahsilat, finans, hakediş ve raporlar; satış ve şantiyeyi görür" },
-  { id: "sales", label: "Satış personeli", detail: "Müşteri, sözleşme ve satış işlemleri; şirket mali tablolarını göremez" },
-  { id: "site", label: "Şantiye sorumlusu", detail: "Şantiye, süreç, hakediş talebi ve araçlar; mali tabloları göremez" },
-  { id: "viewer", label: "Yalnızca görüntüleme", detail: "Operasyon ekranlarını görür; işlem yapamaz, hassas belge açamaz" },
+  { id: "admin", label: "Propietario / Administrador general", detail: "Todos los módulos, usuarios, permisos, seguridad y respaldos" },
+  { id: "architect", label: "Arquitecto / Dirección técnica", detail: "Proyectos, obra, certificados, presupuestos y documentos técnicos; ve ventas sin montos sensibles" },
+  { id: "finance", label: "Administración y Finanzas", detail: "Cobranzas, caja, gastos, impuestos, vencimientos e informes" },
+  { id: "sales", label: "Ventas", detail: "Unidades, reservas, clientes y contratos; no ve caja ni informes de la empresa" },
+  { id: "buildings", label: "Administración de edificios", detail: "Edificios administrados, expensas, mantenimiento y reservas de amenities" },
+  { id: "viewer", label: "Solo lectura", detail: "Ve pantallas operativas; no registra operaciones ni abre documentos sensibles" },
 ];
 
 export const MODULES: { id: ModuleId; label: string }[] = [
-  { id: "genel", label: "Genel bakış ve proje merkezleri" },
-  { id: "projeler", label: "Projeler ve bağımsız bölümler" },
-  { id: "kat", label: "Kat karşılığı paylaşımı" },
-  { id: "satis", label: "Müşteriler, satış ve sözleşmeler" },
-  { id: "tahsilat", label: "Tahsilat ve ödeme planları" },
-  { id: "finans", label: "Finans, kasa ve bütçe" },
-  { id: "hakedis", label: "Barter, taşeron, hakediş ve satın alma" },
-  { id: "santiye", label: "Şantiye ve proje süreci" },
-  { id: "belge", label: "Belge arşivi ve proje evrakı" },
-  { id: "takvim", label: "Takvim ve hatırlatmalar" },
-  { id: "rapor", label: "Raporlama" },
-  { id: "arac", label: "Araç ve filo yönetimi" },
-  { id: "yonetim", label: "Yönetim ve ayarlar" },
-  { id: "guvenlik", label: "Güvenlik merkezi" },
+  { id: "genel", label: "Panel general y centro de proyecto" },
+  { id: "projeler", label: "Proyectos, departamentos y cocheras" },
+  { id: "kat", label: "Canje por terreno (no se usa)" },
+  { id: "satis", label: "Reservas, ventas, clientes y contratos" },
+  { id: "tahsilat", label: "Cuotas, cobranzas y cuentas corrientes" },
+  { id: "finans", label: "Caja, bancos y presupuestos" },
+  { id: "hakedis", label: "Gastos, proveedores, certificados y compras" },
+  { id: "santiye", label: "Avance de obra" },
+  { id: "belge", label: "Documentos" },
+  { id: "takvim", label: "Calendario y vencimientos" },
+  { id: "rapor", label: "Informes financieros" },
+  { id: "arac", label: "Vehículos" },
+  { id: "impuesto", label: "Impuestos" },
+  { id: "edificio", label: "Administración de edificios" },
+  { id: "yonetim", label: "Configuración" },
+  { id: "guvenlik", label: "Centro de seguridad" },
 ];
 
 const all = (l: Level) => Object.fromEntries(MODULES.map((m) => [m.id, l])) as Record<ModuleId, Level>;
@@ -57,61 +59,69 @@ const perms = (modules: Partial<Record<ModuleId, Level>>, base: Level, flags: Fl
 });
 export const ROLE_DEFAULTS: Record<RoleId, Permissions> = {
   admin: perms({}, "edit", { sensitiveDocs: true, download: true, approve: true, manageUsers: true }),
-  owner: perms({ guvenlik: "view" }, "edit", { sensitiveDocs: true, download: true, approve: true, manageUsers: false }),
-  accounting: perms(
-    { projeler: "view", kat: "view", satis: "view", santiye: "view", arac: "view", yonetim: "none", guvenlik: "none" },
+  architect: perms(
+    { genel: "view", projeler: "edit", satis: "view", santiye: "edit", hakedis: "edit", finans: "view", belge: "edit", takvim: "edit", arac: "view", edificio: "view", rapor: "none" },
+    "none",
+    { sensitiveDocs: false, download: false, approve: false, manageUsers: false },
+  ),
+  finance: perms(
+    { projeler: "view", kat: "view", satis: "view", santiye: "view", edificio: "view", yonetim: "none", guvenlik: "none" },
     "edit",
     { sensitiveDocs: true, download: true, approve: false, manageUsers: false },
   ),
   sales: perms(
-    { genel: "view", projeler: "view", kat: "view", satis: "edit", takvim: "edit", belge: "view" },
+    { genel: "view", projeler: "view", satis: "edit", tahsilat: "view", takvim: "edit", belge: "view" },
     "none",
     { sensitiveDocs: true, download: false, approve: false, manageUsers: false },
   ),
-  site: perms(
-    { genel: "view", projeler: "view", santiye: "edit", hakedis: "edit", takvim: "edit", arac: "edit", belge: "view", kat: "view" },
+  buildings: perms(
+    { genel: "view", projeler: "view", edificio: "edit", takvim: "edit", belge: "view" },
     "none",
     { sensitiveDocs: false, download: false, approve: false, manageUsers: false },
   ),
   viewer: perms(
-    { genel: "view", projeler: "view", kat: "view", satis: "view", santiye: "view", takvim: "view", arac: "view" },
+    { genel: "view", projeler: "view", satis: "view", santiye: "view", takvim: "view", arac: "view", edificio: "view" },
     "none",
     { sensitiveDocs: false, download: false, approve: false, manageUsers: false },
   ),
 };
 
-/** Ekran adresi → modül. Listede olmayan adres "genel" sayılır. */
+/** Ruta de la pantalla → módulo. Una ruta que no figura se considera "genel". */
 export const SECTION_MODULE: Record<string, ModuleId> = {
-  "genel-bakis": "genel", "guzel-nature": "genel", "guzel-life-premium": "genel", "city-prime": "genel", proje: "genel",
-  projeler: "projeler", daireler: "projeler",
-  "kat-karsiligi": "kat",
-  musteriler: "satis", sozlesmeler: "satis", "satis-tahsilat": "satis",
-  odemeler: "tahsilat",
-  finans: "finans", butce: "finans",
-  barter: "hakedis", taseronlar: "hakedis", operasyon: "hakedis", satinalma: "hakedis",
-  santiye: "santiye", surec: "santiye",
-  arsiv: "belge", evrak: "belge",
-  hatirlatmalar: "takvim",
-  raporlar: "rapor",
-  araclar: "arac",
-  "satis-sonrasi": "satis",
-  yonetim: "yonetim",
-  guvenlik: "guvenlik",
+  resumen: "genel", luzzo: "genel", proyecto: "genel", notificaciones: "genel",
+  proyectos: "projeler", unidades: "projeler",
+  clientes: "satis", contratos: "satis", ventas: "satis", postventa: "satis",
+  cobros: "tahsilat", "cuentas-corrientes": "tahsilat",
+  caja: "finans", presupuestos: "finans",
+  certificaciones: "hakedis", compras: "hakedis", proveedores: "hakedis",
+  "avance-de-obra": "santiye",
+  documentos: "belge", expedientes: "belge",
+  vencimientos: "takvim",
+  informes: "rapor",
+  vehiculos: "arac",
+  impuestos: "impuesto",
+  edificios: "edificio",
+  configuracion: "yonetim",
+  seguridad: "guvenlik",
 };
 
-/** İşlem türü → gereken yetki. */
+/** Tipo de operación → permiso requerido. */
 export function actionRequirement(type: string): { module: ModuleId; level: "edit"; approve?: boolean; admin?: boolean } {
   if (["receipt", "deposit-receipt", "receipt-reverse", "deposit-reverse", "reschedule"].includes(type)) return { module: "tahsilat", level: "edit" };
   if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer"].includes(type)) return { module: "satis", level: "edit" };
+  if (["handover-step", "ticket-create", "ticket-update"].includes(type)) return { module: "satis", level: "edit" };
   if (["approve", "reject", "pay-order"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
   if (["request", "edit-request", "deliver", "barter", "barter-progress", "barter-offset", "work-create", "work"].includes(type)) return { module: "hakedis", level: "edit" };
   if (type === "expense") return { module: "finans", level: "edit" };
   if (["share-assign", "share-step", "obligation-toggle"].includes(type)) return { module: "kat", level: "edit" };
   if (type === "process-step") return { module: "santiye", level: "edit" };
   if (["project-create", "project-update", "project-status", "project-delete", "block-create", "unit-update"].includes(type)) return { module: "projeler", level: "edit" };
-  if (["reminder", "reminder-done"].includes(type)) return { module: "takvim", level: "edit" };
+  if (["reminder", "reminder-done", "due-meta"].includes(type)) return { module: "takvim", level: "edit" };
+  if (type === "tax-create" || type === "tax-done") return { module: "impuesto", level: "edit" };
   if (type === "document") return { module: "belge", level: "edit" };
   if (type.startsWith("vehicle") || type.startsWith("fleet")) return { module: "arac", level: "edit" };
+  if (type.startsWith("bld-")) return { module: "edificio", level: "edit" };
+  if (type === "fx-set") return { module: "yonetim", level: "edit" };
   if (type === "reset") return { module: "yonetim", level: "edit", admin: true };
   return { module: "genel", level: "edit" };
 }
@@ -123,13 +133,15 @@ export type User = {
   name: string;
   role: RoleId;
   active: boolean;
-  /** Rol varsayılanından farklılaştırılmış yetkiler (yalnızca değişen alanlar). */
+  /** Permisos distintos de los del rol (solo los campos modificados). */
   overrides?: Partial<Permissions["modules"]>;
   flagOverrides?: Partial<Flags>;
+  /** Proyectos a los que accede; vacío o ausente = todos los proyectos. */
+  projects?: string[];
   hash: string;
   salt: string;
   iterations: number;
-  /** TOTP (RFC 6238) gizli anahtarı (base32). Yalnızca demo: tarayıcıda saklanır. */
+  /** Clave TOTP (RFC 6238) en base32. Solo demo: se guarda en el navegador. */
   totp?: string;
   failed: number;
   lockedUntil?: number;
@@ -154,7 +166,7 @@ export const DEFAULT_SETTINGS: SecuritySettings = { idleMinutes: 15, absoluteHou
 export const emptyStore = (): SecurityStore => ({ version: 1, users: [], logins: [], docs: [], sessions: [], denied: [], settings: { ...DEFAULT_SETTINGS } });
 
 export function effectivePermissions(u: Pick<User, "role" | "overrides" | "flagOverrides">): Permissions {
-  const base = ROLE_DEFAULTS[u.role];
+  const base = ROLE_DEFAULTS[u.role] ?? ROLE_DEFAULTS.viewer;
   return { modules: { ...base.modules, ...(u.overrides ?? {}) }, flags: { ...base.flags, ...(u.flagOverrides ?? {}) } };
 }
 export const levelRank = (l: Level) => (l === "edit" ? 2 : l === "view" ? 1 : 0);
@@ -165,19 +177,25 @@ export function can(u: Pick<User, "role" | "overrides" | "flagOverrides"> | null
 export function canSection(u: Pick<User, "role" | "overrides" | "flagOverrides"> | null, section: string) {
   return can(u, SECTION_MODULE[section] ?? "genel", "view");
 }
-/** İşlemin yapılıp yapılamayacağı; olumsuzsa Türkçe gerekçe döner. */
+/** ¿El usuario accede a este proyecto? "all" requiere acceso a todos los proyectos. */
+export function canProject(u: Pick<User, "projects"> | null, project: string) {
+  if (!u) return false;
+  if (!u.projects || u.projects.length === 0) return true;
+  return project !== "all" && u.projects.includes(project);
+}
+/** ¿Se puede realizar la operación? Si no, devuelve el motivo en español. */
 export function checkAction(u: Pick<User, "role" | "overrides" | "flagOverrides"> | null, type: string): string | null {
-  if (!u) return "Oturum açık değil.";
+  if (!u) return "No hay una sesión iniciada.";
   const r = actionRequirement(type);
   const p = effectivePermissions(u);
-  if (r.admin && u.role !== "admin") return "Bu işlem yalnızca sistem yöneticisine açıktır.";
+  if (r.admin && u.role !== "admin") return "Esta operación está reservada al administrador general.";
   if (levelRank(p.modules[r.module]) < 2)
-    return `Yetkiniz yok: “${MODULES.find((m) => m.id === r.module)!.label}” modülünde işlem yapma yetkiniz bulunmuyor.`;
-  if (r.approve && !p.flags.approve) return "Yetkiniz yok: onay ve ödeme yetkisi gerekir.";
+    return `Sin permiso: no puede registrar operaciones en “${MODULES.find((m) => m.id === r.module)!.label}”.`;
+  if (r.approve && !p.flags.approve) return "Sin permiso: se requiere permiso de aprobación y pago.";
   return null;
 }
 
-/* ------------------------------ Şifre ve kimlik ------------------------------ */
+/* ------------------------------ Contraseñas e identidad ------------------------------ */
 
 export const PBKDF2_ITERATIONS = 210000;
 const enc = new TextEncoder();
@@ -197,7 +215,7 @@ export async function hashPassword(password: string, salt?: string, iterations =
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unb64(s), iterations }, key, 256);
   return { hash: b64(bits), salt: s, iterations };
 }
-/** Sabit zamanlı karşılaştırma. */
+/** Comparación de tiempo constante. */
 function same(a: string, b: string) {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -208,16 +226,16 @@ export async function verifyPassword(u: Pick<User, "hash" | "salt" | "iterations
   const { hash } = await hashPassword(password, u.salt, u.iterations);
   return same(hash, u.hash);
 }
-/** Şifre kuralı: en az 10 karakter, harf ve rakam, kullanıcı adını içermez. Hata metni veya null. */
+/** Regla de contraseña: 10+ caracteres, letras y números, sin el usuario. Devuelve el problema o null. */
 export function passwordProblem(password: string, username = ""): string | null {
-  if (password.length < 10) return "Şifre en az 10 karakter olmalı.";
-  if (!/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(password) || !/\d/.test(password)) return "Şifre harf ve rakam içermeli.";
-  if (username && password.toLocaleLowerCase("tr").includes(username.toLocaleLowerCase("tr"))) return "Şifre kullanıcı adını içeremez.";
-  if (/^(.)\1+$/.test(password) || /(0123|1234|2345|3456|4567|5678|6789|qwer|asdf|sifre|şifre|password)/i.test(password))
-    return "Şifre tahmin edilebilir bir dizi içeriyor.";
+  if (password.length < 10) return "La contraseña debe tener al menos 10 caracteres.";
+  if (!/[A-Za-zÁÉÍÓÚÑÜáéíóúñü]/.test(password) || !/\d/.test(password)) return "La contraseña debe combinar letras y números.";
+  if (username && password.toLocaleLowerCase("es").includes(username.toLocaleLowerCase("es"))) return "La contraseña no puede contener el nombre de usuario.";
+  if (/^(.)\1+$/.test(password) || /(0123|1234|2345|3456|4567|5678|6789|qwer|asdf|contrase|password|capitel)/i.test(password))
+    return "La contraseña contiene una secuencia fácil de adivinar.";
   return null;
 }
-/** Tek seferlik gösterilecek güçlü rastgele şifre (örnek rol kullanıcıları için). */
+/** Contraseña aleatoria fuerte que se muestra una sola vez (usuarios de ejemplo por rol). */
 export function generatePassword() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   const bytes = randomBytes(14);
@@ -248,7 +266,7 @@ export function base32Decode(s: string) {
   const out: number[] = [];
   for (const c of clean) {
     const i = B32.indexOf(c);
-    if (i < 0) throw Error("Geçersiz base32");
+    if (i < 0) throw Error("Base32 no válido");
     value = (value << 5) | i;
     bits += 5;
     if (bits >= 8) {
@@ -273,7 +291,7 @@ export async function totpCode(secret: string, at = Date.now(), step = 30, digit
   const bin = ((mac[o] & 127) << 24) | (mac[o + 1] << 16) | (mac[o + 2] << 8) | mac[o + 3];
   return String(bin % 10 ** digits).padStart(digits, "0");
 }
-/** ±1 adım (30 sn) saat farkı toleransıyla doğrular. */
+/** Verifica con tolerancia de ±1 paso (30 s) de diferencia de reloj. */
 export async function verifyTotp(secret: string, code: string, at = Date.now()) {
   const c = code.replace(/\s/g, "");
   if (!/^\d{6}$/.test(c)) return false;
@@ -281,38 +299,38 @@ export async function verifyTotp(secret: string, code: string, at = Date.now()) 
   return false;
 }
 export const otpauthUri = (secret: string, account: string) =>
-  `otpauth://totp/${encodeURIComponent("By Güzel DEMO:" + account)}?secret=${secret}&issuer=${encodeURIComponent("By Guzel DEMO")}&digits=6&period=30`;
+  `otpauth://totp/${encodeURIComponent("Capitel Urbano DEMO:" + account)}?secret=${secret}&issuer=${encodeURIComponent("Capitel Urbano DEMO")}&digits=6&period=30`;
 
-/* ------------------------------ Giriş akışı (saf) ------------------------------ */
+/* ------------------------------ Flujo de inicio de sesión (puro) ------------------------------ */
 
 export type LoginResult =
   | { ok: true; user: User; needsTotp: boolean }
   | { ok: false; message: string; locked?: boolean };
-const GENERIC = "Kullanıcı adı / e-posta veya şifre hatalı.";
+const GENERIC = "Usuario / correo o contraseña incorrectos.";
 /**
- * Kullanıcı adı veya e-posta + şifre ile girişi değerlendirir ve depoyu günceller (başarısız deneme sayacı,
- * kilitleme, giriş kaydı). Hata mesajı kullanıcının var olup olmadığını açığa çıkarmaz.
+ * Evalúa el ingreso con usuario o correo + contraseña y actualiza el almacén (intentos fallidos, bloqueo,
+ * registro de ingresos). El mensaje de error no revela si el usuario existe.
  */
 export async function attemptLogin(store: SecurityStore, identifier: string, password: string, now = Date.now()): Promise<{ store: SecurityStore; result: LoginResult }> {
-  const id = identifier.trim().toLocaleLowerCase("tr");
+  const id = identifier.trim().toLocaleLowerCase("es");
   const s: SecurityStore = { ...store, users: store.users.map((u) => ({ ...u })), logins: [...store.logins] };
   const log = (ok: boolean, reason: string, userId?: string) =>
-    (s.logins = [{ id: randomId("GRS"), at: now, username: identifier.trim().slice(0, 80), userId, ok, reason }, ...s.logins].slice(0, 300));
-  const u = s.users.find((x) => x.username.toLocaleLowerCase("tr") === id || x.email.toLocaleLowerCase("tr") === id);
+    (s.logins = [{ id: randomId("ING"), at: now, username: identifier.trim().slice(0, 80), userId, ok, reason }, ...s.logins].slice(0, 300));
+  const u = s.users.find((x) => x.username.toLocaleLowerCase("es") === id || x.email.toLocaleLowerCase("es") === id);
   if (!u) {
-    // Var olmayan kullanıcı için de aynı süre: sahte doğrulama
-    await hashPassword(password || "x", "AAAAAAAAAAAAAAAAAAAAAA==", u ? PBKDF2_ITERATIONS : PBKDF2_ITERATIONS);
-    log(false, "Bilinmeyen kullanıcı");
+    // Mismo tiempo de respuesta para usuarios inexistentes: verificación ficticia
+    await hashPassword(password || "x", "AAAAAAAAAAAAAAAAAAAAAA==", PBKDF2_ITERATIONS);
+    log(false, "Usuario desconocido");
     return { store: s, result: { ok: false, message: GENERIC } };
   }
   if (!u.active) {
-    log(false, "Pasif hesap", u.id);
-    return { store: s, result: { ok: false, message: "Hesap pasif. Sistem yöneticisiyle görüşün." } };
+    log(false, "Cuenta desactivada", u.id);
+    return { store: s, result: { ok: false, message: "La cuenta está desactivada. Consulte al administrador general." } };
   }
   if (u.lockedUntil && u.lockedUntil > now) {
-    log(false, "Kilitli hesap", u.id);
+    log(false, "Cuenta bloqueada", u.id);
     const min = Math.ceil((u.lockedUntil - now) / 60000);
-    return { store: s, result: { ok: false, locked: true, message: `Çok sayıda hatalı deneme nedeniyle hesap geçici olarak kilitlendi. ${min} dakika sonra tekrar deneyin.` } };
+    return { store: s, result: { ok: false, locked: true, message: `La cuenta se bloqueó temporalmente por intentos fallidos. Intente nuevamente en ${min} minutos.` } };
   }
   if (!(await verifyPassword(u, password))) {
     u.failed = (u.failed ?? 0) + 1;
@@ -320,25 +338,25 @@ export async function attemptLogin(store: SecurityStore, identifier: string, pas
     if (left <= 0) {
       u.lockedUntil = now + s.settings.lockMinutes * 60000;
       u.failed = 0;
-      log(false, "Hatalı şifre · hesap kilitlendi", u.id);
-      return { store: s, result: { ok: false, locked: true, message: `Çok sayıda hatalı deneme. Hesap ${s.settings.lockMinutes} dakika kilitlendi.` } };
+      log(false, "Contraseña incorrecta · cuenta bloqueada", u.id);
+      return { store: s, result: { ok: false, locked: true, message: `Demasiados intentos fallidos. La cuenta se bloqueó por ${s.settings.lockMinutes} minutos.` } };
     }
-    log(false, "Hatalı şifre", u.id);
-    return { store: s, result: { ok: false, message: left <= 2 ? `${GENERIC} Kalan deneme hakkı: ${left}.` : GENERIC } };
+    log(false, "Contraseña incorrecta", u.id);
+    return { store: s, result: { ok: false, message: left <= 2 ? `${GENERIC} Intentos restantes: ${left}.` : GENERIC } };
   }
   u.failed = 0;
   u.lockedUntil = undefined;
   const needsTotp = !!u.totp;
   if (!needsTotp) {
     u.lastLogin = now;
-    log(true, "Başarılı giriş", u.id);
+    log(true, "Ingreso correcto", u.id);
   }
   return { store: s, result: { ok: true, user: u, needsTotp } };
 }
 
 export function sessionExpired(sess: Pick<SessionRecord, "startedAt" | "lastActive">, settings: SecuritySettings, now = Date.now()): string | null {
-  if (now - sess.lastActive > settings.idleMinutes * 60000) return "Uzun süre işlem yapılmadığı için oturum kapandı.";
-  if (now - sess.startedAt > settings.absoluteHours * 3600000) return "Oturum süresi doldu.";
+  if (now - sess.lastActive > settings.idleMinutes * 60000) return "La sesión se cerró por inactividad.";
+  if (now - sess.startedAt > settings.absoluteHours * 3600000) return "La sesión venció.";
   return null;
 }
 export const reauthValid = (reauthAt: number | undefined, settings: SecuritySettings, now = Date.now()) =>

@@ -14,7 +14,7 @@ export { Badge, Panel, Progress };
 export function Logo() {
   return (
     <div className="official-logo">
-      <img src="/images/byguzel/logo-white.png" alt="By Güzel resmî logosu" />
+      <img src="/images/capitel/logo-light.png" alt="Grupo Capitel Urbano S.A." />
     </div>
   );
 }
@@ -50,12 +50,12 @@ export function Drawer({
     >
       <div className="drawer-head">
         <div>
-          <span className="eyebrow">{eyebrow ?? "BY GÜZEL · YÖNETİM MERKEZİ"}</span>
+          <span className="eyebrow">{eyebrow ?? "GRUPO CAPITEL URBANO · CENTRO DE GESTIÓN INTEGRAL"}</span>
           <h2>{title}</h2>
         </div>
         <button
           className="icon-button"
-          aria-label="Paneli kapat"
+          aria-label="Cerrar panel"
           onClick={onClose}
         >
           <X size={20} />
@@ -111,7 +111,7 @@ export function Empty({ title, detail }: { title: string; detail?: string }) {
 export function SearchBox({
   value,
   onChange,
-  placeholder = "Kayıtlarda ara…",
+  placeholder = "Buscar en registros…",
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -129,7 +129,7 @@ export function SearchBox({
       {value && (
         <button
           className="icon-button"
-          aria-label="Aramayı temizle"
+          aria-label="Limpiar búsqueda"
           onClick={() => onChange("")}
         >
           <X size={13} />
@@ -142,7 +142,7 @@ export function SectionTitle({
   title,
   description,
   actions,
-  kicker = "By Güzel · OPERASYON MERKEZİ",
+  kicker = "CAPITEL URBANO · CENTRO DE GESTIÓN",
 }: {
   title: string;
   description: string;
@@ -164,11 +164,11 @@ export function Status({ status }: { status: string }) {
   return (
     <Badge
       tone={
-        /Gecik|İade|Kontrol bekliyor/.test(status)
+        /Vencid|Devuelto|Pendiente de revisión|Anulad|Revisar|Rechazad/.test(status)
           ? "red"
-          : /bekliyor|İncelemede|Kısmi/.test(status)
+          : /Pendiente|En revisión|Parcial|Por emitir|Próxima/.test(status)
             ? "amber"
-            : /Ödendi|Onaylandı|Tamam|Tahsil|Hazır|Mahsup|Aktif/.test(status)
+            : /Pagad|Aprobad|Finalizad|Cobrad|Listo|Activo|Emitida|Vigente/.test(status)
               ? "green"
               : "neutral"
       }
@@ -208,12 +208,12 @@ export function AuditTrail({
             <i />
             <span>
               <b>{a.message}</b>
-              <small>By Güzel Yönetici · {a.time}</small>
+              <small>Capitel Urbano · Administración · {a.time}</small>
             </span>
           </div>
         ))
       ) : (
-        <p className="muted">Bu kayıtta henüz işlem yapılmadı.</p>
+        <p className="muted">Este registro aún no tiene operaciones.</p>
       )}
     </div>
   );

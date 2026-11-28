@@ -7,58 +7,49 @@ import {
   Wallet,
   HardHat,
   Files,
-  ReceiptText,
-  ShoppingCart,
   UsersRound,
   Bell,
   Search,
   ChevronRight,
-  ArrowUpRight,
   LogOut,
   Menu,
   CalendarDays,
   History,
   RotateCcw,
   ShieldCheck,
-  X,
-  Command,
-  Handshake,
-  Archive,
-  BellRing,
-  FileSignature,
   BarChart3,
   Settings2,
+  Truck,
+  LockKeyhole,
+  KeyRound,
+  Landmark,
+  ReceiptText,
+  Building,
+  Home,
+  MoreHorizontal,
+  Percent,
+  Receipt,
 } from "lucide-react";
 import Login from "./login";
 import { AuthProvider, useAuth } from "./security/auth";
 import { AccessDenied, useSessionGuard } from "./security/guard";
 import SecurityCenter from "./security/security-center";
 import FleetView from "./fleet/fleet-view";
-import { Truck, LockKeyhole, KeyRound } from "lucide-react";
-import AftersalesView from "./byguzel/aftersales-view";
-import { roleLabel } from "@/lib/security";
+import AftersalesView from "./capitel/aftersales-view";
+import CapitelHome from "./capitel/home";
+import MobileHome from "./capitel/mobile-home";
+import DueCenter from "./capitel/due-center";
+import TaxesView from "./capitel/taxes-view";
+import BuildingsView from "./capitel/buildings-view";
+import AccountsView from "./capitel/accounts-view";
+import NotificationCenter from "./capitel/notification-center";
+import CurrencySwitch from "./capitel/currency-switch";
+import { roleLabel, canProject } from "@/lib/security";
 import { setExportGate } from "@/lib/export";
-import { fleetReminders, seedFleet } from "@/lib/fleet";
+import { dueItems, dueSummary } from "@/lib/vencimientos";
 import { Provider, useApp } from "./enterprise/context";
-import {
-  Logo,
-  Drawer,
-  SearchBox,
-  AuditTrail,
-  Badge,
-  Empty,
-} from "./enterprise/shared";
-import {
-  projects,
-  summary,
-  customerList,
-  requestList,
-  requestStatus,
-  pname,
-  paymentRows,
-} from "@/lib/enterprise";
-import ByGuzelHome from "./byguzel/home";
-import CurrencySwitch from "./byguzel/currency-switch";
+import { Logo, Drawer, SearchBox, AuditTrail } from "./enterprise/shared";
+import { requestList, requestStatus, pname, paymentRows } from "@/lib/enterprise";
 import BudgetView from "./falcon/BudgetView";
 import ProjectFocus from "./falcon/ProjectFocus";
 import { hubHref, isScopeValid, scopeProblem } from "@/lib/catalog";
@@ -73,121 +64,50 @@ import Documents from "./views/Documents";
 import Finance from "./enterprise/finance";
 import CommandCenter from "./enterprise/command-center";
 import ArchiveView from "./enterprise/archive";
-import RemindersView from "./enterprise/reminders";
 import UnitsView from "./enterprise/units-view";
 import { CustomersPage, PaymentsPage, ContractsPage } from "./views/Pages";
 import { useRouter } from "next/navigation";
-import {
-  SearchResults,
-  Notifications,
-  FileHost,
-  type FileRef,
-} from "./enterprise/finder";
-// Ana menü: dokuz bölüm. Mevcut modüller bu bölümlerin sekmeleridir; tüm eski adresler çalışır.
+import { SearchResults, FileHost, type FileRef } from "./enterprise/finder";
+import { Empty } from "./enterprise/shared";
+
+// Dos espacios de trabajo con una sola cuenta: Desarrolladora / Constructora y Administración de edificios.
 type Group = {
   id: string;
   title: string;
   icon: typeof LayoutDashboard;
   tabs: [string, string][];
 };
-const GROUPS: Group[] = [
-  { id: "home", title: "Genel Bakış", icon: LayoutDashboard, tabs: [] },
-  {
-    id: "projeler-daireler",
-    title: "Projeler & Daireler",
-    icon: Building2,
-    tabs: [
-      ["daireler", "Blok, kat ve daire planı"],
-      ["projeler", "Proje portföyü"],
-    ],
-  },
-  {
-    id: "musteriler-satislar",
-    title: "Müşteriler & Sözleşmeler",
-    icon: UsersRound,
-    tabs: [
-      ["musteriler", "Müşteriler"],
-      ["sozlesmeler", "Sözleşmeler"],
-    ],
-  },
-  {
-    id: "tahsilat-odemeler",
-    title: "Tahsilat & Cari",
-    icon: Wallet,
-    tabs: [
-      ["odemeler", "Taksitler ve tahsilat"],
-      ["finans", "Kasa ve banka"],
-    ],
-  },
-  {
-    id: "satis-sonrasi",
-    title: "Teslim, Tapu & Hizmet",
-    icon: KeyRound,
-    tabs: [["satis-sonrasi", "Teslim, tapu ve müşteri talepleri"]],
-  },
-  {
-    id: "insaat",
-    title: "İnşaat & Giderler",
-    icon: HardHat,
-    tabs: [
-      ["santiye", "Şantiye ilerlemesi"],
-      ["butce", "Bütçe ve giderler"],
-      ["operasyon", "Hakediş"],
-      ["satinalma", "Satın alma"],
-      ["taseronlar", "Taşeronlar"],
-    ],
-  },
-  {
-    id: "belgeler",
-    title: "Belgeler",
-    icon: Files,
-    tabs: [
-      ["arsiv", "Belge arşivi"],
-      ["evrak", "Proje evrakı"],
-    ],
-  },
-  {
-    id: "takvim",
-    title: "Takvim & Hatırlatmalar",
-    icon: CalendarDays,
-    tabs: [["hatirlatmalar", "Takvim ve hatırlatmalar"]],
-  },
-  {
-    id: "raporlama",
-    title: "Raporlama",
-    icon: BarChart3,
-    tabs: [["raporlar", "Raporlar"]],
-  },
-  {
-    id: "araclar",
-    title: "Araç ve Filo",
-    icon: Truck,
-    tabs: [["araclar", "Araçlar, hatırlatmalar ve giderler"]],
-  },
-  {
-    id: "guvenlik",
-    title: "Güvenlik Merkezi",
-    icon: LockKeyhole,
-    tabs: [["guvenlik", "Güvenlik ve denetim"]],
-  },
-  {
-    id: "yonetim",
-    title: "Yönetim & Ayarlar",
-    icon: Settings2,
-    tabs: [["yonetim", "Şirket ve sistem"]],
-  },
+const DEV_GROUPS: Group[] = [
+  { id: "home", title: "Panel general", icon: LayoutDashboard, tabs: [] },
+  { id: "proyectos", title: "Proyectos y unidades", icon: Building2, tabs: [["unidades", "Departamentos y cocheras"], ["proyectos", "Proyectos"]] },
+  { id: "comercial", title: "Ventas y clientes", icon: UsersRound, tabs: [["ventas", "Reservas y ventas"], ["clientes", "Clientes"], ["contratos", "Contratos"]] },
+  { id: "cobranzas", title: "Cuotas y cobranzas", icon: Wallet, tabs: [["cobros", "Cuotas y cobranzas"], ["cuentas-corrientes", "Cuentas corrientes"]] },
+  { id: "finanzas", title: "Caja y presupuestos", icon: Landmark, tabs: [["caja", "Caja y bancos"], ["presupuestos", "Presupuestos"]] },
+  { id: "gastos", title: "Gastos y proveedores", icon: ReceiptText, tabs: [["certificaciones", "Certificados de obra"], ["compras", "Compras"], ["proveedores", "Proveedores"]] },
+  { id: "obra", title: "Avance de obra", icon: HardHat, tabs: [["avance-de-obra", "Avance de obra"]] },
+  { id: "postventa", title: "Entregas y postventa", icon: KeyRound, tabs: [["postventa", "Entregas y postventa"]] },
+  { id: "impuestos", title: "Impuestos", icon: Percent, tabs: [["impuestos", "Impuestos"]] },
+  { id: "vehiculos", title: "Vehículos", icon: Truck, tabs: [["vehiculos", "Vehículos"]] },
+  { id: "documentos", title: "Documentos", icon: Files, tabs: [["documentos", "Archivo de documentos"], ["expedientes", "Expedientes de proyecto"]] },
+  { id: "vencimientos", title: "Calendario y vencimientos", icon: CalendarDays, tabs: [["vencimientos", "Centro de Vencimientos"]] },
+  { id: "informes", title: "Informes financieros", icon: BarChart3, tabs: [["informes", "Informes"]] },
 ];
-// Menüde sekmesi olmayan eski adresler: içerikleri diğer ekranlarla aynı olduğu için yalnızca adres olarak korunur.
-const LEGACY: Record<string, string> = { "satis-tahsilat": "musteriler-satislar" };
-const groupOf = (section: string) =>
-  GROUPS.find(
-    (g) => g.tabs.some(([id]) => id === section) || LEGACY[section] === g.id,
-  );
+const BLD_GROUPS: Group[] = [
+  { id: "edificios", title: "Administración de edificios", icon: Building, tabs: [["edificios", "Administración de edificios"]] },
+  { id: "vencimientos", title: "Calendario y vencimientos", icon: CalendarDays, tabs: [["vencimientos", "Centro de Vencimientos"]] },
+];
+const SHARED_GROUPS: Group[] = [
+  { id: "seguridad", title: "Centro de seguridad", icon: LockKeyhole, tabs: [["seguridad", "Seguridad y auditoría"]] },
+  { id: "configuracion", title: "Configuración", icon: Settings2, tabs: [["configuracion", "Empresa y sistema"]] },
+];
+const ALL_GROUPS = [...DEV_GROUPS, ...BLD_GROUPS, ...SHARED_GROUPS];
+const groupOf = (section: string, list: Group[]) => list.find((g) => g.tabs.some(([id]) => id === section));
+
 export default function Workspace({ section }: { section: string }) {
   return (
     <AuthProvider>
       <Provider>
-        {section === "giris" ? <Login /> : <Shell section={section} />}
+        {section === "ingreso" ? <Login /> : <Shell section={section} />}
       </Provider>
     </AuthProvider>
   );
@@ -197,56 +117,43 @@ function Shell({ section }: { section: string }) {
   const auth = useAuth();
   const signedIn = useSessionGuard();
   const visibleTabs = (g: Group) => g.tabs.filter(([id]) => auth.canSection(id));
-  // CSV ve rapor dışa aktarımı: indirme yetkisi + yeniden doğrulama + belge erişim kaydı
+  // Exportación CSV e informes: permiso de descarga + reautenticación + registro de acceso
   useEffect(() => {
     setExportGate(async (name) => {
       if (!auth.perms?.flags.download) {
-        auth.logDoc(name, "CSV dışa aktarma", "denied", "İndirme yetkisi yok");
-        notify("Dışa aktarma (indirme) yetkiniz yok; deneme kaydedildi.");
+        auth.logDoc(name, "Exportación CSV", "denied", "Sin permiso de descarga");
+        notify("No tiene permiso de exportación (descarga); el intento quedó registrado.");
         return false;
       }
-      const ok = await auth.requireReauth(name, "CSV dışa aktarma");
-      if (ok) auth.logDoc(name, "CSV dışa aktarma", "download");
+      const ok = await auth.requireReauth(name, "Exportación CSV");
+      if (ok) auth.logDoc(name, "Exportación CSV", "download");
       return ok;
     });
     return () => setExportGate(null);
   }, [auth.perms, auth.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const navGroups = GROUPS.filter((g) => (g.id === "home" ? auth.canSection("genel-bakis") : visibleTabs(g).length > 0));
+
+  const buildingSpace = section === "edificios" || (section === "vencimientos" && typeof window !== "undefined" && sessionStorage.getItem("capitel-espacio") === "edificios");
+  const groups = [...(buildingSpace ? BLD_GROUPS : DEV_GROUPS), ...SHARED_GROUPS];
+  const navGroups = groups.filter((g) => (g.id === "home" ? auth.canSection("resumen") : visibleTabs(g).length > 0));
   const [mobile, setMobile] = useState(false),
     [overlay, setOverlay] = useState(""),
     [search, setSearch] = useState(""),
     [file, setFile] = useState<FileRef | null>(null);
-  // Yeni projelerin merkezi /proje/?id=… adresindedir (statik yayında tek sayfa, kimlik sorgudan okunur).
+  useEffect(() => {
+    try {
+      if (section === "edificios") sessionStorage.setItem("capitel-espacio", "edificios");
+      else if (section !== "vencimientos" && section !== "seguridad" && section !== "configuracion") sessionStorage.setItem("capitel-espacio", "obra");
+    } catch {}
+  }, [section]);
+  // Los proyectos nuevos se abren en /proyecto/?id=… (página única en el sitio estático; el id se lee de la consulta).
   const [hubId, setHubId] = useState<string | null>(null);
   useEffect(() => {
-    if (section === "proje")
-      setHubId(new URLSearchParams(location.search).get("id") ?? "");
+    if (section === "proyecto") setHubId(new URLSearchParams(location.search).get("id") ?? "");
   }, [section]);
-  // Adresin işaret ettiği proje (proje merkezleri): yerleşik adresler veya /proje/?id=…
-  const urlProject =
-    section === "guzel-nature"
-      ? "cengilli"
-      : section === "guzel-life-premium"
-        ? "nergis"
-        : section === "city-prime"
-          ? "agva"
-          : section === "proje"
-          ? hubId
-          : null;
-  // Adresteki proje geçersizse (silinmiş, arşivde, hiç olmamış) kapsam olarak kullanılmaz.
+  const urlProject = section === "luzzo" ? "luzzo" : section === "proyecto" ? hubId : null;
   const urlValid = urlProject !== null && isScopeValid(urlProject);
-  // Şirket genel bakışı her zaman tüm projeleri, proje merkezleri yalnızca kendi projesini kapsar.
-  const scope = urlValid
-    ? urlProject!
-    : section === "genel-bakis"
-      ? "all"
-      : project;
-  const pending = requestList(state).filter(
-    (r) => requestStatus(state, r) === "Onay bekliyor",
-  );
-  const scopedPending = pending.filter(
-    (r) => scope === "all" || r.project === scope,
-  );
+  const scope = urlValid ? urlProject! : section === "resumen" ? "all" : project;
+  const pending = requestList(state).filter((r) => requestStatus(state, r) === "Pendiente de aprobación");
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -258,99 +165,134 @@ function Shell({ section }: { section: string }) {
     return () => document.removeEventListener("keydown", key);
   }, []);
   const projectHub = urlValid;
-  const homeSection =
-    projectHub || section === "genel-bakis" || section === "proje";
+  const homeSection = projectHub || section === "resumen" || section === "proyecto";
   const router = useRouter();
-  // Şirket genel bakışına veya geçerli bir proje merkezine girildiğinde kapsam bir kez eşitlenir.
-  // (Sonraki proje seçimleriyle yarışmaması için `project` bağımlılık değildir.)
   useEffect(() => {
-    if (section === "genel-bakis" || urlValid) setProject(scope);
+    if (section === "resumen" || urlValid) setProject(scope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, scope, urlValid]);
-  // Eski bağlantı veya kayıt geçersiz bir projeyi işaret ediyorsa boş ekranda kalınmaz:
-  // arşivdeki proje → Proje portföyü (yeniden aktifleştirilebilir), olmayan proje → şirket genel bakışı.
-  const urlKnown = section !== "proje" || hubId !== null;
+  // Usuario limitado a ciertos proyectos: el alcance "todos" se reemplaza por su primer proyecto permitido.
+  useEffect(() => {
+    if (!auth.user?.projects?.length) return;
+    if (!canProject(auth.user, project)) setProject(auth.user.projects[0]);
+  }, [auth.user, project]); // eslint-disable-line react-hooks/exhaustive-deps
+  const urlKnown = section !== "proyecto" || hubId !== null;
   useEffect(() => {
     if (!ready || urlProject === null || !urlKnown || urlValid) return;
     const why = scopeProblem(urlProject);
     notify(
       why === "archived"
-        ? "Bu proje arşivde; Proje portföyünden yeniden aktifleştirebilirsiniz."
-        : "Bağlantıdaki proje bulunamadı; şirket genel bakışına yönlendirildiniz.",
+        ? "Este proyecto está archivado; puede reactivarlo desde Proyectos."
+        : "No se encontró el proyecto del enlace; se abrió el panel general.",
     );
     setProject("all");
-    router.replace(why === "archived" ? "/projeler" : "/genel-bakis");
+    router.replace(why === "archived" ? "/proyectos" : "/resumen");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, urlProject, urlKnown, urlValid]);
-  // Kapsam değişiminde anında geçiş için şirket ve proje merkezleri önceden yüklenir.
   useEffect(() => {
-    for (const href of ["/genel-bakis", "/guzel-nature", "/guzel-life-premium", "/city-prime", "/proje"])
-      router.prefetch(href);
+    for (const href of ["/resumen", "/luzzo", "/vencimientos", "/cobros", "/edificios"]) router.prefetch(href);
   }, [router]);
   const homeHref = hubHref(project);
-  const group = homeSection ? GROUPS[0] : groupOf(section);
+  const group = homeSection ? DEV_GROUPS[0] : groupOf(section, ALL_GROUPS);
   const lateCount = new Set(
     paymentRows(state)
-      .filter(
-        (r) =>
-          r.status === "Gecikti" && (scope === "all" || r.project === scope),
-      )
+      .filter((r) => r.status === "Vencida" && (scope === "all" || r.project === scope))
       .map((r) => r.customerId),
   ).size;
-  const draftCount = state.drafts.filter(
-    (d) => scope === "all" || d.project === scope,
-  ).length;
+  const draftCount = state.drafts.filter((d) => scope === "all" || d.project === scope).length;
   const choose = (id: string) => {
     setProject(id);
     setMobile(false);
-    if (homeSection)
-      router.push(hubHref(id));
+    if (homeSection) router.push(hubHref(id));
   };
-  const hakedisPending = scopedPending.filter(
-    (r) => r.type === "Hakediş",
-  ).length;
-  const purchasePending = scopedPending.filter(
-    (r) => r.type === "Satın alma",
-  ).length;
-  // Rozetler sayının neyi ifade ettiğini erişilebilir etiket ve ipucuyla açıklar.
+  const certPending = pending.filter((r) => (scope === "all" || r.project === scope) && r.type === "Certificado de obra").length;
+  const purchasePending = pending.filter((r) => (scope === "all" || r.project === scope) && r.type === "Compra").length;
+  const dues = dueSummary(dueItems(state));
+  const alertCount = dues.alerts.length;
   const pill = (n: number, label: string, cls = "") => (
     <small className={cls} title={label} aria-label={label}>
       {n}
     </small>
   );
   const badge = (id: string) =>
-    id === "odemeler" && lateCount
-      ? pill(lateCount, `${lateCount} müşteride geciken ödeme`, "danger-pill")
-      : id === "sozlesmeler" && draftCount
-        ? pill(draftCount, `${draftCount} sözleşme taslak veya imza bekliyor`)
-        : id === "operasyon" && hakedisPending
-          ? pill(hakedisPending, `${hakedisPending} hakediş onay bekliyor`)
-          : id === "satinalma" && purchasePending
-            ? pill(purchasePending, `${purchasePending} satın alma talebi onay bekliyor`)
-            : null;
+    id === "cobros" && lateCount
+      ? pill(lateCount, `${lateCount} clientes con cuotas vencidas`, "danger-pill")
+      : id === "contratos" && draftCount
+        ? pill(draftCount, `${draftCount} contratos en borrador o pendientes de firma`)
+        : id === "certificaciones" && certPending
+          ? pill(certPending, `${certPending} certificados pendientes de aprobación`)
+          : id === "compras" && purchasePending
+            ? pill(purchasePending, `${purchasePending} compras pendientes de aprobación`)
+            : id === "vencimientos" && dues.overdue.length
+              ? pill(dues.overdue.length, `${dues.overdue.length} vencimientos atrasados`, "danger-pill")
+              : null;
   const groupBadge = (g: Group) =>
-    g.id === "tahsilat-odemeler"
-      ? badge("odemeler")
-      : g.id === "musteriler-satislar"
-        ? badge("sozlesmeler")
-        : g.id === "insaat" && hakedisPending + purchasePending
-          ? pill(
-              hakedisPending + purchasePending,
-              `${hakedisPending} hakediş ve ${purchasePending} satın alma onay bekliyor`,
-            )
-          : null;
+    g.id === "cobranzas" ? badge("cobros")
+      : g.id === "comercial" ? badge("contratos")
+        : g.id === "vencimientos" ? badge("vencimientos")
+          : g.id === "gastos" && certPending + purchasePending
+            ? pill(certPending + purchasePending, `${certPending} certificados y ${purchasePending} compras pendientes de aprobación`)
+            : null;
+  const content =
+    !ready || !signedIn ? (
+      <div className="e-loading">{auth.ready && !auth.user ? "Verificando la sesión…" : "Preparando el espacio de trabajo…"}</div>
+    ) : !auth.canSection(section) ? (
+      <AccessDenied what={section} />
+    ) : urlProject && urlValid && !canProject(auth.user, urlProject) ? (
+      <AccessDenied what={section} module={`proyecto ${pname(urlProject)}`} />
+    ) : (
+      <>
+        {section === "resumen" && (
+          <>
+            <div className="only-mobile"><MobileHome /></div>
+            <div className="only-desktop"><CapitelHome /></div>
+          </>
+        )}
+        {section === "notificaciones" && <NotificationCenter page />}
+        {section === "presupuestos" && <BudgetView />}
+        {section === "informes" && <ReportsView />}
+        {section === "vehiculos" && <FleetView />}
+        {section === "postventa" && <AftersalesView />}
+        {section === "seguridad" && <SecurityCenter />}
+        {section === "vencimientos" && <DueCenter />}
+        {section === "impuestos" && <TaxesView />}
+        {section === "edificios" && <BuildingsView />}
+        {section === "cuentas-corrientes" && <AccountsView />}
+        {section === "configuracion" && <AdminView onReset={() => setOverlay("reset")} />}
+        {section === "proyectos" && <Projects />}
+        {section === "ventas" && <Sales />}
+        {section === "caja" && <Finance />}
+        {section === "avance-de-obra" && <SiteProgress />}
+        {["certificaciones", "compras", "proveedores"].includes(section) && <Operations mode={section} />}
+        {section === "unidades" && <UnitsView />}
+        {section === "clientes" && <CustomersPage />}
+        {section === "cobros" && <PaymentsPage />}
+        {section === "contratos" && <ContractsPage />}
+        {section === "documentos" && <ArchiveView />}
+        {section === "expedientes" && <Documents />}
+        {projectHub && <ProjectFocus projectId={scope} />}
+        {projectHub && <CommandCenter projectId={scope} />}
+        {section === "proyecto" && hubId !== null && !projectHub && (
+          <Empty title="Proyecto no encontrado" detail="El proyecto pudo haber sido eliminado o el enlace es incorrecto. Elíjalo en Proyectos y unidades › Proyectos." />
+        )}
+      </>
+    );
   return (
-    <div className="enterprise-app">
+    <div className={`enterprise-app cu-app ${buildingSpace ? "space-bld" : "space-dev"}`}>
       <aside className={`e-sidebar ${mobile ? "open" : ""}`}>
-        <Link
-          href="/genel-bakis"
-          className="e-brand"
-          aria-label="By Güzel yönetim merkezi ana sayfa"
-        >
+        <Link href="/resumen" className="e-brand" aria-label="Grupo Capitel Urbano · inicio">
           <Logo />
         </Link>
-        <ScopePicker scope={scope} onChoose={choose} />
-        <nav aria-label="Ana menü">
+        <div className="cu-spaces" role="group" aria-label="Espacio de trabajo">
+          <Link href="/resumen" className={!buildingSpace ? "on" : ""} aria-current={!buildingSpace ? "page" : undefined} onClick={() => setMobile(false)}>
+            <HardHat size={14} /> Desarrolladora
+          </Link>
+          <Link href="/edificios" className={buildingSpace ? "on" : ""} aria-current={buildingSpace ? "page" : undefined} onClick={() => setMobile(false)}>
+            <Building size={14} /> Edificios
+          </Link>
+        </div>
+        {!buildingSpace && <ScopePicker scope={scope} onChoose={choose} />}
+        <nav aria-label="Menú principal">
           {navGroups.map((g) => (
             <Link
               key={g.id}
@@ -367,171 +309,105 @@ function Shell({ section }: { section: string }) {
         </nav>
         <div className="e-sidebar-bottom">
           <button className="e-history" onClick={() => setOverlay("audit")}>
-            <History size={16} /> İşlem geçmişi{" "}
-            <small>{state.audit.length}</small>
+            <History size={16} /> Historial de operaciones <small>{state.audit.length}</small>
           </button>
           <div className="e-profile demo">
             <div>
-              <b>{auth.user?.name ?? "Oturum yok"}</b>
-              <small>{auth.user ? roleLabel(auth.user.role) : ""} · DEMO oturumu</small>
+              <b>{auth.user?.name ?? "Sin sesión"}</b>
+              <small>{auth.user ? roleLabel(auth.user.role) : ""} · sesión DEMO</small>
             </div>
-            <button type="button" className="icon-button" aria-label="Oturumu kapat" title="Oturumu kapat" onClick={() => auth.logout("Oturum kapatıldı.")}>
+            <button type="button" className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => auth.logout("Sesión cerrada.")}>
               <LogOut size={16} />
             </button>
           </div>
           <div className="e-powered">
-            By Güzel<span> · </span>
-            <small>YÖNETİM MERKEZİ</small>
+            GRUPO CAPITEL URBANO<span> · </span>
+            <small>CENTRO DE GESTIÓN INTEGRAL</small>
           </div>
         </div>
       </aside>
-      {mobile && (
-        <button
-          className="mobile-shade"
-          aria-label="Menüyü kapat"
-          onClick={() => setMobile(false)}
-        />
-      )}
+      {mobile && <button className="mobile-shade" aria-label="Cerrar menú" onClick={() => setMobile(false)} />}
       <div className="e-main">
         <header className="e-topbar">
           <div className="e-breadcrumb">
-            <button
-              className="icon-button mobile-menu"
-              aria-label="Menüyü aç"
-              onClick={() => setMobile(!mobile)}
-            >
+            <button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobile(!mobile)}>
               <Menu size={20} />
             </button>
-            <span className="crumb-company">By Güzel</span>
+            <span className="crumb-company">Capitel Urbano</span>
             <ChevronRight size={13} className="crumb-company" />
-            <span>{scope === "all" ? "Tüm projeler" : pname(scope)}</span>
-            <ChevronRight size={13} />
-            <b>{group?.title ?? "Genel Bakış"}</b>
+            <span className="crumb-scope">{buildingSpace ? "Edificios" : scope === "all" ? "Todos los proyectos" : pname(scope)}</span>
+            <ChevronRight size={13} className="crumb-scope" />
+            <b>{group?.title ?? (section === "notificaciones" ? "Notificaciones" : "Panel general")}</b>
           </div>
           <div className="e-header-actions">
             <CurrencySwitch />
-            <button
-              aria-label="Çalışma alanında ara"
-              className="global-search"
-              onClick={() => setOverlay("search")}
-            >
+            <button aria-label="Buscar en el espacio de trabajo" className="global-search" onClick={() => setOverlay("search")}>
               <Search size={15} />
-              <span>Proje, müşteri veya işlem ara</span>
+              <span>Buscar proyecto, cliente u operación</span>
               <kbd>⌘ K</kbd>
             </button>
-            <button
-              className="e-demo-label"
-              title="Demo kapsamı: veriler bu tarayıcıda, kayıtlar temsilî"
-              onClick={() => setOverlay("demo")}
-            >
+            <button className="e-demo-label" title="Demostración: los datos viven en este navegador y son de ejemplo" onClick={() => setOverlay("demo")}>
               <i />
-              Demo · temsili veri · 15 Kas 2026
+              <span>Demo · datos de ejemplo · 15 nov 2026</span>
             </button>
-            <button
-              className="icon-button"
-              aria-label="Bildirim merkezini aç"
-              onClick={() => setOverlay("alerts")}
-            >
+            <button className="icon-button" aria-label={`Abrir notificaciones (${alertCount})`} onClick={() => setOverlay("alerts")}>
               <Bell size={19} />
-              {(lateCount > 0 ||
-                draftCount > 0 ||
-                (auth.can("arac") && fleetReminders(state.fleet ?? seedFleet).within30.length + fleetReminders(state.fleet ?? seedFleet).overdue.length > 0) ||
-                pending.some(
-                  (r) => scope === "all" || r.project === scope,
-                )) && <i className="notification-dot" />}
+              {alertCount > 0 && <i className="notification-dot" />}
             </button>
           </div>
         </header>
         <main className="e-content">
           {group && visibleTabs(group).length > 1 && (
-            <nav
-              className="section-tabs"
-              aria-label={`${group.title} bölümleri`}
-            >
+            <nav className="section-tabs" aria-label={`Secciones de ${group.title}`}>
               {visibleTabs(group).map(([id, title]) => (
-                <Link
-                  key={id}
-                  href={`/${id}`}
-                  className={id === section ? "active" : ""}
-                  aria-current={id === section ? "page" : undefined}
-                >
+                <Link key={id} href={`/${id}`} className={id === section ? "active" : ""} aria-current={id === section ? "page" : undefined}>
                   {title}
                   {badge(id)}
                 </Link>
               ))}
             </nav>
           )}
-          {!ready || !signedIn ? (
-            <div className="e-loading">{auth.ready && !auth.user ? "Oturum doğrulanıyor…" : "Çalışma alanı hazırlanıyor…"}</div>
-          ) : !auth.canSection(section) ? (
-            <AccessDenied what={section} />
-          ) : (
-            <>
-              {section === "genel-bakis" && <ByGuzelHome />}
-              {section === "butce" && <BudgetView />}
-              {section === "raporlar" && <ReportsView />}
-              {section === "araclar" && <FleetView />}
-              {section === "satis-sonrasi" && <AftersalesView />}
-              {section === "guvenlik" && <SecurityCenter />}
-              {section === "yonetim" && (
-                <AdminView onReset={() => setOverlay("reset")} />
-              )}
-              {section === "projeler" && <Projects />}
-              {section === "satis-tahsilat" && <Sales />}
-              {section === "finans" && <Finance />}
-              {section === "santiye" && <SiteProgress />}
-              {["operasyon", "satinalma", "taseronlar"].includes(section) && (
-                <Operations mode={section} />
-              )}{" "}
-              {section === "daireler" && <UnitsView />}
-              {section === "musteriler" && <CustomersPage />}
-              {section === "odemeler" && <PaymentsPage />}
-              {section === "sozlesmeler" && <ContractsPage />}
-              {section === "arsiv" && <ArchiveView />}
-              {section === "hatirlatmalar" && <RemindersView />}
-              {section === "evrak" && <Documents />}
-              {projectHub && <ProjectFocus projectId={scope} />}
-              {projectHub && <CommandCenter projectId={scope} />}
-              {section === "proje" && hubId !== null && !projectHub && (
-                <Empty
-                  title="Proje bulunamadı"
-                  detail="Proje silinmiş veya bağlantı hatalı olabilir. Projeler & Daireler › Proje portföyü üzerinden seçin."
-                />
-              )}
-            </>
-          )}
+          {content}
           <footer className="e-footer">
             <span>
-              Bu platform, By Güzel Construction & Real Estate için temsilî verilerle hazırlanmış bir yazılım demosudur; üretim ERP sistemi değildir.
+              Demostración preparada para Grupo Capitel Urbano S.A. con datos de ejemplo; no es un sistema en producción.
             </span>
             <button onClick={() => setOverlay("reset")}>
-              <RotateCcw size={13} /> Demoyu sıfırla
+              <RotateCcw size={13} /> Restablecer la demo
             </button>
           </footer>
         </main>
       </div>
+      <nav className="cu-bottom-nav" aria-label="Navegación móvil">
+        <Link href="/resumen" className={section === "resumen" ? "on" : ""}><Home size={20} /><span>Inicio</span></Link>
+        <Link href="/vencimientos" className={section === "vencimientos" ? "on" : ""}>
+          <CalendarDays size={20} /><span>Vencimientos</span>
+          {dues.overdue.length > 0 && <i>{dues.overdue.length}</i>}
+        </Link>
+        <Link href="/cobros" className={section === "cobros" ? "on" : ""}><Receipt size={20} /><span>Cobros</span></Link>
+        <Link href={buildingSpace ? "/edificios" : "/luzzo"} className={section === "luzzo" || section === "edificios" ? "on" : ""}>
+          {buildingSpace ? <Building size={20} /> : <Building2 size={20} />}<span>{buildingSpace ? "Edificio" : "LUZZO"}</span>
+        </Link>
+        <button type="button" onClick={() => setMobile(true)}><MoreHorizontal size={20} /><span>Más</span></button>
+      </nav>
       <Drawer
         open={!!overlay}
         onClose={() => setOverlay("")}
         title={
           overlay === "search"
-            ? "Çalışma alanında ara"
+            ? "Buscar"
             : overlay === "audit"
-              ? "İşlem geçmişi"
+              ? "Historial de operaciones"
               : overlay === "reset"
-                ? "Demoyu sıfırla"
+                ? "Restablecer la demo"
                 : overlay === "demo"
-                  ? "Bu bir ürün demosudur"
-                  : "Bildirim merkezi"
+                  ? "Esta es una demostración"
+                  : "Notificaciones"
         }
       >
         {overlay === "search" && (
           <>
-            <SearchBox
-              value={search}
-              onChange={setSearch}
-              placeholder="Müşteri, daire, sözleşme no, firma…"
-            />
+            <SearchBox value={search} onChange={setSearch} placeholder="Cliente, departamento, n.º de contrato, empresa…" />
             <SearchResults
               query={search}
               onPick={(f) => {
@@ -544,88 +420,63 @@ function Shell({ section }: { section: string }) {
         )}
         {overlay === "audit" && (
           <>
-            <p className="drawer-intro">
-              Bu tarayıcıdaki değişikliklerin kaydı. Son 100 işlem saklanır.
-            </p>
+            <p className="drawer-intro">Registro de los cambios hechos en este navegador. Se guardan las últimas 100 operaciones.</p>
             <AuditTrail items={state.audit} />
           </>
         )}
-        {overlay === "alerts" && (
-          <Notifications
-            scope={scope}
-            onPick={(f) => {
-              setOverlay("");
-              if (f) setFile(f);
-            }}
-          />
-        )}
+        {overlay === "alerts" && <NotificationCenter onPick={() => setOverlay("")} />}
         {overlay === "demo" && (
           <section className="acct-section demo-scope">
             <p className="drawer-intro">
-              Bu yönetim merkezi, By Güzel Construction &amp; Real Estate için hazırlanmış bir ürün
-              demosudur. Ekrandaki kişi, sözleşme ve tutarlar temsilidir; gerçek müşteri verisi içermez.
+              Este Centro de Gestión es una demostración preparada para Grupo Capitel Urbano S.A. Personas, contratos y montos son
+              datos de ejemplo; no contiene información real de clientes.
             </p>
             <ul className="confirm-list">
               <li>
-                <b>Resmî kaynaktan doğrulanan bilgiler (byguzel.com, guzelinvest.com):</b> şirketin
-                2001'de emlak ofisi olarak kurulup 2003'ten beri inşaat yaptığı; "Projelerimiz"
-                listesindeki projeler, yayımlanan başlangıç fiyatları, metrekare aralıkları ve yılları;
-                Guzel Life Premium'un 5 blok ve 90 daire olduğu, daire tipleri (2+1, 3+1, 4+1 bahçe
-                dubleks, 5+1 dubleks penthouse); Guzel Nature'ın tek blok ve 6 katlı olduğu; proje
-                görselleri ve logo. "20 yıl, 30+ proje, 2.500+ satış" şirketin kendi beyanıdır.
+                <b>Verificado en fuentes oficiales (grupocapitelurbano.com.py y brochure de LUZZO):</b> LUZZO en Calle José Bozzano,
+                Barrio Boquerón; 13 niveles; 60 departamentos (20 de 1 dormitorio de 47 m² y 40 de 2 dormitorios de 81 m²);
+                60 cocheras; amenities de planta baja y terraza; logo, fotos y planos.
               </li>
               <li>
-                <b>Temsilî olanlar:</b> blok başına daire dağılımı ve daire numaraları, Guzel Nature'daki
-                40 daire (sitede adet yayımlanmamıştır), City Prime'daki 12 daire, satış/rezerve
-                adetleri, sözleşme bedelleri, ödeme planları, tahsilatlar, kasa, bütçe, hakediş,
-                teslim ve tapu tarihleri, müşteri talepleri ve tüm kişi adları.
+                <b>Datos de ejemplo:</b> distribución por piso y numeración, precios de lista (referencias de avisos), plan 20/60/20
+                (tomado de un aviso, no es condición oficial), ventas, clientes, cobros, caja, gastos, impuestos, vehículos, avance
+                de obra, administración del edificio y todos los nombres de personas.
               </li>
               <li>
-                <b>Para birimleri ayrı tutulur.</b> EUR, USD ve TL sözleşmeleri birbirine eklenmez;
-                ekranda seçili para biriminin kayıtları görünür. TL karşılığı yalnızca Yönetim &amp;
-                Ayarlar'da sizin tanımladığınız kurla, bilgi amaçlı gösterilir.
+                <b>Fecha de entrega sin confirmar:</b> las fuentes indican 11/2027 y 10/2028; la demo no fija una fecha.
               </li>
               <li>
-                <b>Senaryo tarihi sabittir: 15 Kasım 2026.</b> Vade, gecikme ve hatırlatmalar bu
-                tarihe göre hesaplanır.
+                <b>Las monedas no se mezclan.</b> Contratos en USD y en guaraníes se muestran por separado; la equivalencia usa solo el
+                tipo de cambio de referencia definido en Configuración.
               </li>
               <li>
-                <b>Veriler yalnızca bu tarayıcıda saklanır.</b> Sunucu veritabanı yoktur; başka cihaz
-                veya kullanıcı aynı kayıtları görmez.
+                <b>Fecha del escenario: 15 de noviembre de 2026.</b> Vencimientos, atrasos y recordatorios se calculan con esa fecha.
               </li>
               <li>
-                <b>Giriş ekranı gerçek güvenlik değildir.</b> Roller ve 2 adımlı doğrulama tarayıcı
-                içinde gösterim amaçlıdır; gerçek kullanımda sunucu tarafı kimlik doğrulama gerekir.
+                <b>Los datos se guardan solo en este navegador.</b> No hay base de datos en servidor.
               </li>
               <li>
-                <b>Dış gönderim yoktur.</b> SMS, e-posta, WhatsApp, banka, tapu veya muhasebe
-                entegrasyonu bulunmaz.
+                <b>El ingreso no es seguridad real.</b> Roles, contraseñas y verificación en dos pasos funcionan en el navegador a modo de
+                demostración; la versión real usa autenticación y reglas en el servidor bajo control de la empresa.
+              </li>
+              <li>
+                <b>Sin envíos externos.</b> No hay SMS, correos, WhatsApp ni notificaciones push reales; las notificaciones son ejemplos dentro de la aplicación.
               </li>
             </ul>
-            <p className="muted">
-              Gerçek kullanım için sunucu veritabanı, kullanıcı/rol yönetimi,
-              denetim izi ve yedekleme ayrıca kurulmalıdır.
-            </p>
             <div className="form-actions">
-              <button className="btn" onClick={() => setOverlay("reset")}>
-                Demoyu sıfırla
-              </button>
-              <button className="btn primary" onClick={() => setOverlay("")}>
-                Anladım
-              </button>
+              <button className="btn" onClick={() => setOverlay("reset")}>Restablecer la demo</button>
+              <button className="btn primary" onClick={() => setOverlay("")}>Entendido</button>
             </div>
           </section>
         )}
         {overlay === "reset" && (
           <>
             <p className="drawer-intro">
-              Kaydettiğiniz tahsilatlar, ödeme işlemleri, notlar ve düzenlemeler
-              kaldırılarak başlangıç verisine dönülür.
+              Se eliminan los cobros, operaciones, notas y cambios registrados y se vuelve a los datos iniciales de la demo. Los
+              usuarios y la configuración de seguridad no se borran.
             </p>
             <div className="form-actions">
-              <button className="btn" onClick={() => setOverlay("")}>
-                Vazgeç
-              </button>
+              <button className="btn" onClick={() => setOverlay("")}>Cancelar</button>
               <button
                 className="btn primary"
                 onClick={() => {
@@ -633,7 +484,7 @@ function Shell({ section }: { section: string }) {
                   setOverlay("");
                 }}
               >
-                Başlangıca dön
+                Volver al inicio
               </button>
             </div>
           </>

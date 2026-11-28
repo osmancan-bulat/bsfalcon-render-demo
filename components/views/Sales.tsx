@@ -46,11 +46,11 @@ import {
   pname,
   SNAPSHOT,
 } from "@/lib/enterprise";
-import { money, compact, date } from "@/lib/data";
+import { money, moneyIn, compact, date } from "@/lib/data";
 import { csvDownload } from "@/lib/export";
 export default function Sales() {
   const { state, project, act } = useApp();
-  const [tab, setTab] = useState("Müşteriler"),
+  const [tab, setTab] = useState("Clientes"),
     [q, setQ] = useState(""),
     [filter, setFilter] = useState("all"),
     [page, setPage] = useState(0),
@@ -64,22 +64,22 @@ export default function Sales() {
     const p = new URLSearchParams(location.search);
     setQ(p.get("q") ?? "");
     const tabs: Record<string, string> = {
-      envanter: "Konut envanteri",
-      taksit: "Taksit & peşinat",
-      sozlesmeler: "Sözleşmeler",
+      envanter: "Inventario",
+      taksit: "Cuotas y anticipos",
+      sozlesmeler: "Contratos",
     };
     const sekme = p.get("sekme");
     if (sekme && tabs[sekme]) setTab(tabs[sekme]);
     if (p.get("filtre") === "gecikmis") {
       setFilter("late");
-      setPayStatus("Gecikti");
+      setPayStatus("Vencida");
     }
-    const durum = p.get("durum");
+    const durum = p.get("estado");
     if (durum && (PAYMENT_STATUSES as readonly string[]).includes(durum))
       setPayStatus(durum as PaymentStatus);
     const u = p.get("unit");
     if (u && unitById(u)) {
-      setTab("Konut envanteri");
+      setTab("Inventario");
       setUnit(u);
     }
   }, []);
@@ -97,13 +97,13 @@ export default function Sales() {
     .filter(
       (c) =>
         (c.name + " " + c.unit)
-          .toLocaleLowerCase("tr")
-          .includes(q.toLocaleLowerCase("tr")) &&
+          .toLocaleLowerCase("es")
+          .includes(q.toLocaleLowerCase("es")) &&
         (filter === "all" || (filter === "late" ? late(c.id) : !late(c.id))),
     )
     .sort((a, b) =>
       sort === "name"
-        ? a.name.localeCompare(b.name, "tr")
+        ? a.name.localeCompare(b.name, "es")
         : sort === "price"
           ? b.price - a.price
           : 0,
@@ -118,8 +118,8 @@ export default function Sales() {
           " " +
           all.find((c) => c.id === i.customerId)!.unit
         )
-          .toLocaleLowerCase("tr")
-          .includes(q.toLocaleLowerCase("tr")) &&
+          .toLocaleLowerCase("es")
+          .includes(q.toLocaleLowerCase("es")) &&
         (filter === "all" ||
           (filter === "paid"
             ? outstanding(state, i) === 0
@@ -128,7 +128,7 @@ export default function Sales() {
               : i.due >= SNAPSHOT && outstanding(state, i) > 0)),
     )
     .sort((a, b) => a.due.localeCompare(b.due));
-  const items = tab === "Müşteriler" ? cs : rows;
+  const items = tab === "Clientes" ? cs : rows;
   const maxPage = Math.max(0, Math.ceil(items.length / 8) - 1);
   const shownPage = Math.min(page, maxPage);
   const unitProject = projects.find((p) => p.id === unit?.split("-")[0]);
@@ -138,10 +138,10 @@ export default function Sales() {
     csvDownload(
       [
         [
-          "Müşteri",
-          "Proje",
+          "Cliente",
+          "Proyecto",
           "Konut",
-          "Sözleşme",
+          "Contrato",
           "Tahsil edilen",
           "Kalan alacak",
         ],
@@ -172,62 +172,62 @@ export default function Sales() {
   return (
     <>
       <SectionTitle
-        title="Satış & envanter"
-        description="Konut envanterinden son taksite kadar, her müşteri tek bir hesapta."
+        title="Reservas y ventas"
+        description="Del inventario a la última cuota: cada cliente en una sola cuenta."
         actions={
           <>
             <button className="btn" onClick={exportList}>
-              <Download size={16} /> Dışa aktar
+              <Download size={16} /> Exportar
             </button>
             <button
               className="btn primary"
               onClick={() => {
-                setTab("Konut envanteri");
+                setTab("Inventario");
                 setContract(false);
                 setUnit(null);
               }}
             >
-              <Plus size={17} /> Yeni satış
+              <Plus size={17} /> Nueva venta
             </button>
           </>
         }
       />
       <div className="e-kpis">
         <Kpi
-          label="Nakit satışlı konut"
+          label="Unidades vendidas"
           value={String(s.sold)}
-          sub={`${s.total} konut · ${s.barterCount} barter konut ayrıca izlenir`}
-          tag={`%${Math.round((s.sold / s.total) * 100)} satıldı`}
+          sub={`de ${s.total} departamentos`}
+          tag={`${Math.round((s.sold / s.total) * 100)} % vendido`}
           progress={(s.sold / s.total) * 100}
           icon={<Building2 size={19} />}
         />
         <Kpi
-          label="Tahsil edilen"
+          label="Cobrado"
           value={compact(s.collected)}
-          sub="Peşinat ve tüm taksitler"
+          sub="Anticipos y cuotas"
           progress={(s.collected / s.revenue) * 100}
           icon={<Wallet size={19} />}
         />
         <Kpi
-          label="Kasım kalan tahsilat"
+          label="Por cobrar en noviembre"
           value={compact(s.month)}
-          sub={`${compact(s.received)} bu ay tahsil edildi`}
+          sub={`${compact(s.received)} cobrado este mes`}
           icon={<Clock size={19} />}
         />
         <Kpi
-          label="Gecikmiş alacak"
+          label="Cuotas vencidas"
           value={money(s.overdueTotal)}
           sub={`${
             new Set(
               paymentRows(state)
                 .filter(
                   (r) =>
-                    r.status === "Gecikti" &&
+                    r.status === "Vencida" &&
                     (project === "all" || r.project === project),
                 )
                 .map((r) => r.customerId),
             ).size
-          } müşteri · taksit ve peşinat`}
+          } clientes · cuotas y anticipos`}
           icon={<TriangleAlert size={19} />}
           tone="red"
         />
@@ -235,10 +235,10 @@ export default function Sales() {
       <Panel>
         <div className="e-tabs">
           {[
-            "Müşteriler",
-            "Sözleşmeler",
-            "Taksit & peşinat",
-            "Konut envanteri",
+            "Clientes",
+            "Contratos",
+            "Cuotas y anticipos",
+            "Inventario",
           ].map((t) => (
             <button
               key={t}
@@ -250,11 +250,11 @@ export default function Sales() {
               }}
             >
               {t}
-              {t === "Müşteriler" && <small>{all.length}</small>}
+              {t === "Clientes" && <small>{all.length}</small>}
             </button>
           ))}
         </div>
-        {tab === "Sözleşmeler" && (
+        {tab === "Contratos" && (
           <ContractsTab
             project={project}
             onOpen={setCustomer}
@@ -262,10 +262,10 @@ export default function Sales() {
             key={q}
           />
         )}
-        {tab === "Taksit & peşinat" && (
+        {tab === "Cuotas y anticipos" && (
           <PaymentsTab key={payStatus ?? "all"} initialStatus={payStatus} />
         )}
-        {tab === "Müşteriler" && (
+        {tab === "Clientes" && (
           <>
             <div className="e-toolbar">
               <SearchBox
@@ -274,62 +274,62 @@ export default function Sales() {
                   setQ(v);
                   setPage(0);
                 }}
-                placeholder="Müşteri adı veya daire numarası…"
+                placeholder="Nombre del cliente o n.º de departamento…"
               />
               <select
-                aria-label="Ödeme durumu filtresi"
+                aria-label="Filtro por estado de pago"
                 value={filter}
                 onChange={(e) => {
                   setFilter(e.target.value);
                   setPage(0);
                 }}
               >
-                <option value="all">Tüm ödeme durumları</option>
-                <option value="late">Gecikmiş ödeme</option>
+                <option value="all">Todos los estados</option>
+                <option value="late">Con atraso</option>
                 <option value="regular">
-                  {tab === "Müşteriler" ? "Düzenli ödeme" : "Yaklaşan taksit"}
+                  {tab === "Clientes" ? "Al día" : "Próximas cuotas"}
                 </option>
-                {tab !== "Müşteriler" && (
+                {tab !== "Clientes" && (
                   <option value="paid">Tahsil edildi</option>
                 )}
               </select>
-              {tab === "Müşteriler" && (
+              {tab === "Clientes" && (
                 <select
-                  aria-label="Sıralama"
+                  aria-label="Orden"
                   value={sort}
                   onChange={(e) => setSort(e.target.value)}
                 >
-                  <option value="default">Konut sırası</option>
-                  <option value="name">İsim A–Z</option>
-                  <option value="price">Sözleşme tutarı ↓</option>
+                  <option value="default">Por unidad</option>
+                  <option value="name">Nombre A–Z</option>
+                  <option value="price">Monto del contrato ↓</option>
                 </select>
               )}
             </div>
             <div className="e-table-wrap">
               <table>
                 <thead>
-                  {tab === "Müşteriler" ? (
+                  {tab === "Clientes" ? (
                     <tr>
-                      <th>Müşteri / konut</th>
-                      <th>Proje</th>
-                      <th>Sözleşme tutarı</th>
-                      <th>Tahsilat</th>
-                      <th>Ödeme durumu</th>
+                      <th>Cliente / unidad</th>
+                      <th>Proyecto</th>
+                      <th>Monto del contrato</th>
+                      <th>Cobrado</th>
+                      <th>Estado de pago</th>
                       <th />
                     </tr>
                   ) : (
                     <tr>
-                      <th>Müşteri / konut</th>
+                      <th>Cliente / unidad</th>
                       <th>Vade tarihi</th>
-                      <th>Taksit tutarı</th>
-                      <th className="numeric">Kalan tutar</th>
-                      <th>Durum</th>
+                      <th>Monto de la cuota</th>
+                      <th className="numeric">Saldo</th>
+                      <th>Estado</th>
                       <th />
                     </tr>
                   )}
                 </thead>
                 <tbody>
-                  {tab === "Müşteriler"
+                  {tab === "Clientes"
                     ? cs.slice(shownPage * 8, shownPage * 8 + 8).map((c) => {
                         const paid =
                           c.deposit +
@@ -360,7 +360,7 @@ export default function Sales() {
                                 <span>
                                   <b>{c.name}</b>
                                   <small>
-                                    {c.unit} · {c.owner ?? "Satış ekibi"}
+                                    {c.unit} · {c.owner ?? "Equipo de ventas"}
                                   </small>
                                 </span>
                               </button>
@@ -377,15 +377,15 @@ export default function Sales() {
                               <Status
                                 status={
                                   late(c.id)
-                                    ? "Gecikmiş ödeme"
-                                    : "Düzenli ödeme"
+                                    ? "Con atraso"
+                                    : "Al día"
                                 }
                               />
                             </td>
                             <td>
                               <button
                                 className="icon-button"
-                                aria-label={`${c.name} hesabını aç`}
+                                aria-label={`Abrir la cuenta de ${c.name}`}
                                 onClick={() => setCustomer(c.id)}
                               >
                                 <ArrowUpRight size={17} />
@@ -419,10 +419,10 @@ export default function Sales() {
                                   remain === 0
                                     ? "Tahsil edildi"
                                     : remain < i.amount
-                                      ? "Kısmi ödeme"
+                                      ? "Pago parcial"
                                       : i.due < SNAPSHOT
-                                        ? "Gecikmiş"
-                                        : "Planlandı"
+                                        ? "Vencida"
+                                        : "Programada"
                                 }
                               />
                             </td>
@@ -431,7 +431,7 @@ export default function Sales() {
                                 className="btn compact"
                                 onClick={() => setCustomer(c.id)}
                               >
-                                {remain ? "Tahsilat işlemi" : "Hesabı aç"}
+                                {remain ? "Registrar cobro" : "Abrir cuenta"}
                               </button>
                             </td>
                           </tr>
@@ -441,19 +441,19 @@ export default function Sales() {
               </table>
               {items.length === 0 && (
                 <Empty
-                  title="Eşleşen kayıt bulunamadı"
-                  detail="Arama veya ödeme durumu filtresini değiştirin."
+                  title="No hay registros que coincidan"
+                  detail="Cambie la búsqueda o el filtro de estado de pago."
                 />
               )}
             </div>
             <div className="e-pagination">
               <span>
-                {items.length} kayıttan {items.length ? shownPage * 8 + 1 : 0}–
-                {Math.min(shownPage * 8 + 8, items.length)} gösteriliyor
+                Mostrando {items.length ? shownPage * 8 + 1 : 0}–
+                {Math.min(shownPage * 8 + 8, items.length)} de {items.length}
               </span>
               <div>
                 <button
-                  aria-label="Önceki sayfa"
+                  aria-label="Página anterior"
                   disabled={shownPage === 0}
                   onClick={() => setPage(shownPage - 1)}
                 >
@@ -473,14 +473,14 @@ export default function Sales() {
             </div>
           </>
         )}
-        {tab === "Konut envanteri" && (
+        {tab === "Inventario" && (
           <div className="e-inventory">
             <div className="inventory-explainer">
-              <span>Satış veya rezervasyon için bir konut seçin.</span>
+              <span>Elija una unidad para vender o reservar.</span>
               <div>
-                <Badge>Satıldı</Badge>
-                <Badge tone="amber">Rezerve / Barter</Badge>
-                <Badge tone="neutral">Satışa uygun</Badge>
+                <Badge>Vendida</Badge>
+                <Badge tone="amber">Reservada / en firma</Badge>
+                <Badge tone="neutral">Disponible</Badge>
               </div>
             </div>
             {projects
@@ -490,7 +490,7 @@ export default function Sales() {
                   <div className="flex-between">
                     <h3>{p.name}</h3>
                     <small>
-                      {p.mix || `${p.total} konut`}
+                      {p.mix || `${p.total} unidades`}
                     </small>
                   </div>
                   <div className="e-unit-grid">
@@ -512,11 +512,11 @@ export default function Sales() {
                                   ? "reserved"
                                   : "available"
                           }
-                          aria-label={`${p.name} ${i + 1} numaralı konut ${c ? "satıldı" : barter ? "barter" : reserved ? "rezerve" : "uygun"}`}
+                          aria-label={`${p.name} · unidad ${unitById(id)?.label ?? i + 1} · ${c ? "vendida" : barter ? "canje" : reserved ? "reservada" : "disponible"}`}
                           onClick={() => {
                             if (barter) {
-                              location.href = "/barter/";
-                            } else if (draft) setTab("Sözleşmeler");
+                              location.href = "/contratos/?tipo=canje";
+                            } else if (draft) setTab("Contratos");
                             else if (c) setCustomer(c.id);
                             else {
                               setUnit(id);
@@ -530,14 +530,14 @@ export default function Sales() {
                           <b>{unitById(id)?.label}</b>
                           <span>
                             {c
-                              ? "Satıldı"
+                              ? "Vendida"
                               : barter
-                                ? "Barter"
+                                ? "Canje"
                                 : draft
-                                  ? "Taslak"
+                                  ? "Borrador"
                                   : reserved
-                                    ? "Rezerve"
-                                    : "Uygun"}
+                                    ? "Reservada"
+                                    : "Disponible"}
                           </span>
                         </button>
                       );
@@ -560,30 +560,30 @@ export default function Sales() {
         onClose={() => setUnit(null)}
         title={
           contract
-            ? "Yeni satış sözleşmesi"
+            ? "Nuevo contrato de compraventa"
             : `${pname(unitProject?.id ?? "")} · Konut ${unit?.split("-")[1]}`
         }
-        eyebrow="KONUT ENVANTERİ"
+        eyebrow="INVENTARIO"
       >
         {unitProject && unit && (
           <>
             {!contract ? (
               <>
                 <UnitFacts id={unit} />
-                <Status status={isReserved ? "Rezerve" : "Satışa uygun"} />
+                <Status status={isReserved ? "Reservada" : "Disponible"} />
                 <label className="form-label">
-                  Satış türü
+                  Tipo de venta
                   <select
                     value={saleType}
                     onChange={(e) => setSaleType(e.target.value)}
                   >
-                    <option value="cash">Nakit Satış</option>
-                    <option value="barter">Barter / İş Karşılığı</option>
+                    <option value="cash">Venta</option>
+                    <option value="barter">Canje por obra</option>
                   </select>
                 </label>
                 {saleType === "barter" ? (
                   <Link className="btn primary" href={`/barter?unit=${unit}`}>
-                    Barter anlaşması oluştur
+                    Crear acuerdo de canje
                   </Link>
                 ) : (
                   <div className="form-actions">
@@ -599,13 +599,13 @@ export default function Sales() {
                           setUnit(null);
                       }}
                     >
-                      {isReserved ? "Rezervasyonu kaldır" : "Rezerve et"}
+                      {isReserved ? "Liberar reserva" : "Reservar"}
                     </button>
                     <button
                       className="btn primary"
                       onClick={() => setContract(true)}
                     >
-                      Satış oluştur <ArrowUpRight size={16} />
+                      Crear venta <ArrowUpRight size={16} />
                     </button>
                   </div>
                 )}
@@ -615,7 +615,7 @@ export default function Sales() {
                 unitId={unit}
                 onDone={(name) => {
                   setUnit(null);
-                  setTab("Sözleşmeler");
+                  setTab("Contratos");
                   setQ(name);
                   setFilter("all");
                   setPage(0);
@@ -639,29 +639,29 @@ function UnitFacts({ id }: { id: string }) {
         <dd>{u.type}</dd>
       </div>
       <div>
-        <dt>Brüt / net</dt>
+        <dt>Superficie</dt>
         <dd className="num">
-          {u.gross} / {u.net} m²
+          {u.gross} m²
         </dd>
       </div>
       <div>
-        <dt>Kat</dt>
+        <dt>Piso</dt>
         <dd>{u.floorLabel}</dd>
       </div>
       <div>
-        <dt>Cephe</dt>
+        <dt>Orientación (ejemplo)</dt>
         <dd>
           {u.facade}
-          {u.corner ? " · köşe" : ""}
+          {u.corner ? " · esquina" : ""}{u.parking ? ` · cochera ${u.parking}` : ""}
         </dd>
       </div>
       <div>
-        <dt>Liste fiyatı (temsili)</dt>
-        <dd className="num">{money(u.listPrice)}</dd>
+        <dt>Precio de lista (referencial)</dt>
+        <dd className="num">{moneyIn(u.listPrice, "USD")}</dd>
       </div>
       <div>
-        <dt>m² fiyatı</dt>
-        <dd className="num">{money(Math.round(u.listPrice / u.gross))}</dd>
+        <dt>Precio por m²</dt>
+        <dd className="num">{moneyIn(Math.round(u.listPrice / u.gross), "USD")}</dd>
       </div>
     </dl>
   );

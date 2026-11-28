@@ -1,43 +1,91 @@
-// By Güzel Construction & Real Estate · resmî kaynaklardan derlenen portföy (28 Kasım 2026).
-// Kaynaklar: byguzel.com (Projelerimiz, Hakkımızda, proje sayfaları) ve guzelinvest.com/en/projeler.
-// Yalnızca yayımlanan bilgiler kullanılır. "Projelerimiz" altında listelenen projeler ile yalnızca satış ilanı
-// olarak görünen mülkler ayrılır; geliştirici rolü sayfada ayrıca belirtilmemişse bu açıkça yazılır.
+// Grupo Capitel Urbano S.A. — información pública verificada (consulta: 28 nov 2026).
+// Fuentes: grupocapitelurbano.com.py (sitio oficial), brochure oficial de LUZZO (PDF) y ficha de Amaira.
+// Solo se registran datos publicados; lo demás se marca como dato de demostración. Ver RESEARCH.md.
 export type PortfolioItem = {
   id: string;
   name: string;
   kind: string;
   location: string;
-  /** Sitede yayımlanan bilgi. */
+  /** Datos publicados. */
   facts: string;
-  /** Yayımlanan başlangıç fiyatı (EUR). */
-  price?: number;
-  status: "Hazır" | "Yapım yılı 2025" | "Bilgi yok";
+  status: "En obra · venta en pozo" | "En planificación";
   image?: string;
   source: string;
-  /** Demoda operasyonel kayıtlarıyla yönetilen proje kimliği (varsa). */
+  /** Id del proyecto gestionado en la demo (si existe). */
   demoProject?: string;
 };
 
 export const PORTFOLIO: PortfolioItem[] = [
-  { id: "glp", name: "Guzel Life Premium", kind: "Konut kompleksi", location: "Oba · Alanya", facts: "5 blok · 90 daire · 2+1, 3+1, 4+1 bahçe dubleks, 5+1 dubleks penthouse · 125–230 m² · 2024", price: 215000, status: "Hazır", image: "/images/byguzel/glp-0-4.jpg", source: "byguzel.com · guzelinvest.com", demoProject: "nergis" },
-  { id: "gn", name: "Guzel Nature", kind: "Konut · tek blok", location: "Alanya", facts: "Tek blok, 6 kat · ilk kat sosyal alanlar · 1+1'den · 50–180 m² · 2025", price: 105000, status: "Yapım yılı 2025", image: "/images/byguzel/gn-4-6.jpg", source: "byguzel.com", demoProject: "cengilli" },
-  { id: "cp", name: "City Prime", kind: "Konut", location: "Alanya", facts: "2+1 · 65–122 m² · havuz, sauna, çocuk parkı · 2025", price: 185000, status: "Hazır", image: "/images/byguzel/cp-0-9.jpg", source: "byguzel.com", demoProject: "agva" },
-  { id: "bg2000", name: "By Güzel 2000", kind: "Konut", location: "Alanya", facts: "1+1'den · 50–220 m² · açık/kapalı havuz, buhar odası · 2024", price: 115000, status: "Hazır", image: "/images/byguzel/bg2000-1-7.jpg", source: "byguzel.com" },
-  { id: "medicalanya", name: "Medicalanya", kind: "Konut", location: "Alanya", facts: "1+1 · 64–104 m² · 2023", price: 280000, status: "Hazır", image: "/images/byguzel/ma-1-5.jpg", source: "byguzel.com" },
-  { id: "mahall", name: "Mahall Oba", kind: "Büyük metrekareli birimler (yatak odası belirtilmemiş)", location: "Oba · Alanya", facts: "440–595 m² · 2024", price: 550000, status: "Hazır", image: "/images/byguzel/mo-1-6.jpg", source: "byguzel.com" },
-  { id: "meva", name: "Meva City Alanya", kind: "Konut kompleksi", location: "Alanya", facts: "10 blok, 8 katlı · 2.000 m² açık havuz, aquapark, kapalı havuz, hamam, sinema, bowling", status: "Bilgi yok", source: "byguzel.com · Projelerimiz açıklaması (fiyat ve ilan sayfası yok)" },
+  {
+    id: "luzzo",
+    name: "LUZZO",
+    kind: "Edificio residencial · proyecto insignia",
+    location: "Calle José Bozzano · Barrio Boquerón · Ciudad del Este",
+    facts: "13 niveles · 60 departamentos (20 de 1 dormitorio y 40 de 2 dormitorios) · 47–81 m² · 60 cocheras · amenities en planta baja y terraza",
+    status: "En obra · venta en pozo",
+    image: "/images/capitel/fachada-hum-1.webp",
+    source: "grupocapitelurbano.com.py · brochure oficial LUZZO",
+    demoProject: "luzzo",
+  },
+  {
+    id: "plan-2027",
+    name: "Nuevo edificio 2027",
+    kind: "Nombre y características a definir",
+    location: "A definir",
+    facts: "Proyecto mencionado por la dirección de la empresa. Sin datos publicados.",
+    status: "En planificación",
+    source: "Conversación con la empresa (no publicado)",
+  },
+  {
+    id: "plan-2028",
+    name: "Nuevo edificio 2028",
+    kind: "Nombre y características a definir",
+    location: "A definir",
+    facts: "Proyecto mencionado por la dirección de la empresa. Sin datos publicados.",
+    status: "En planificación",
+    source: "Conversación con la empresa (no publicado)",
+  },
 ];
 
-/** byguzel.com'da yalnızca "Satılık" ilanı olarak görünen mülkler: geliştirici bilgisi yok, demoda yönetilmez. */
-export const LISTINGS = ["Avsallar Jasmine Boutique Life", "Oba Portakal Sities", "Mahmutlar Heaven Hills", "Olimpcity Kargıcak"];
+/** Avisos de terceros no se gestionan en la demo. */
+export const LISTINGS: string[] = [];
 
-/** Kurumsal bilgiler (byguzel.com/hakkimizda). Rakamlar şirketin kendi beyanıdır. */
 export const COMPANY = {
-  name: "By Güzel",
-  legal: "By Güzel Construction & Real Estate",
-  since: 2001,
-  construction: 2003,
-  claims: "20 yılı aşkın deneyim · 30'dan fazla büyük proje · 2.500'den fazla mülk satışı (şirket beyanı)",
-  office: "Alanya / Antalya",
-  services: ["Yatırım danışmanlığı", "Satış ve satın alma süreci", "Oturum izni ve vatandaşlık başvurularında rehberlik", "Kiralama", "Yeniden satış", "Yenileme"],
+  name: "Grupo Capitel Urbano",
+  legal: "Grupo Capitel Urbano S.A.",
+  kind: "Desarrolladora inmobiliaria",
+  city: "Ciudad del Este · Paraguay",
+  slogan: "Invertí con visión, construí tu futuro.",
+  pillars: ["Criterio", "Respaldo", "Visión", "Transparencia", "Profesionalismo"],
+  process: ["Investigación y análisis", "Diseño y planificación", "Gestión y ejecución", "Comercialización estratégica", "Entrega y postventa"],
+  web: "grupocapitelurbano.com.py",
+  instagram: "@capitelurbano",
 };
+
+/** Datos publicados de LUZZO con su fuente. */
+export const LUZZO_FACTS: [string, string, string][] = [
+  ["Ubicación", "Calle José Bozzano, Barrio Boquerón, Ciudad del Este", "Brochure oficial"],
+  ["Niveles", "13", "Sitio oficial · brochure"],
+  ["Departamentos", "60 · 20 de 1 dormitorio y 40 de 2 dormitorios", "Brochure oficial"],
+  ["Cocheras", "60", "Sitio oficial"],
+  ["Tipologías", "47 m² · 1 dormitorio · 1 baño — 81 m² · 2 dormitorios · 2 baños", "Sitio oficial"],
+  ["Estado comercial", "Venta en pozo", "Ficha Amaira"],
+  ["Entrega", "A confirmar: una fuente indica 11/2027 y otra 10/2028", "Ficha Amaira · avisos"],
+];
+export const LUZZO_AMENITIES: { area: string; items: string[] }[] = [
+  { area: "Planta baja", items: ["Coworking y sala de reuniones", "Lobby con espacios de estar", "Minimarket self check-out", "Cocheras"] },
+  { area: "Terraza", items: ["Gimnasio con vista panorámica", "Sauna", "Laundry", "Salón de usos múltiples (SUM)", "Dos quinchos con parrilla", "Piscina"] },
+];
+export const LUZZO_GALLERY: { src: string; label: string }[] = [
+  { src: "/images/capitel/fachada-hum-1.webp", label: "Fachada al atardecer" },
+  { src: "/images/capitel/fachada-ok.webp", label: "Fachada" },
+  { src: "/images/capitel/aerea-1.webp", label: "Vista aérea de las amenities" },
+  { src: "/images/capitel/piscina-1.webp", label: "Piscina" },
+  { src: "/images/capitel/gym-1.webp", label: "Gimnasio" },
+  { src: "/images/capitel/quincho-1.webp", label: "Quincho con parrilla" },
+  { src: "/images/capitel/sum-1.webp", label: "SUM" },
+  { src: "/images/capitel/sauna-1.webp", label: "Sauna" },
+  { src: "/images/capitel/lobby-1.webp", label: "Lobby con minimarket" },
+  { src: "/images/capitel/coworking-1.webp", label: "Coworking" },
+  { src: "/images/capitel/terraza-1.webp", label: "Terraza" },
+];

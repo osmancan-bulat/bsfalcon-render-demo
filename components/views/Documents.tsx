@@ -44,8 +44,8 @@ export default function Documents() {
     ds = all.filter(
       (d) =>
         (d.name + d.owner)
-          .toLocaleLowerCase("tr")
-          .includes(q.toLocaleLowerCase("tr")) &&
+          .toLocaleLowerCase("es")
+          .includes(q.toLocaleLowerCase("es")) &&
         (filter === "all" || d.status === filter),
     ),
     d = all.find((d) => d.id === selected);
@@ -54,73 +54,73 @@ export default function Documents() {
       id: d.id,
       date: d.date,
       name: d.name,
-      kind: "Evrak kontrolü",
+      kind: "Control de expediente",
       project: d.project,
     })),
     ...requestList(state)
       .filter(
         (r) =>
           (project === "all" || r.project === project) &&
-          requestStatus(state, r) === "Onaylandı",
+          requestStatus(state, r) === "Aprobado",
       )
       .map((r) => ({
         id: r.id,
         date: r.due,
         name: `${r.company} · ${money(r.amount)}`,
-        kind: "Onaylı ödeme",
+        kind: "Pago aprobado",
         project: r.project,
       })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   return (
     <>
       <SectionTitle
-        title="Proje evrakı"
-        description="Ruhsat, tutanak ve kontrol listesi gibi proje evrakı ile ajanda. Sözleşme belgeleri Belge arşivi’ndedir."
+        title="Expedientes de proyecto"
+        description="Permisos, actas y listas de control del proyecto, con su agenda. Los contratos están en el Archivo de documentos."
         actions={
           <button className="btn primary" onClick={() => setNote(true)}>
-            <Plus size={16} /> Yönetici notu
+            <Plus size={16} /> Nota de dirección
           </button>
         }
       />
       <div className="e-kpis three">
         <Kpi
-          label="Proje evrakı"
+          label="Expedientes"
           value={String(all.length)}
-          sub="Ruhsat, sözleşme, teslim ve tutanak"
+          sub="Permisos, contratos, entregas y actas"
           icon={<Files size={20} />}
         />
         <Kpi
           label="Kontrol bekleyen"
-          value={String(all.filter((d) => d.status !== "Hazır").length)}
-          sub="Sorumlu ve kontrol tarihi atanmış"
+          value={String(all.filter((d) => d.status !== "Listo").length)}
+          sub="Con responsable y fecha de control"
           icon={<Clock size={20} />}
           tone="amber"
         />
         <Kpi
           label="Tamamlanan kontrol"
-          value={String(all.filter((d) => d.status === "Hazır").length)}
-          sub="Kontrol durumu hazır olan dosyalar"
+          value={String(all.filter((d) => d.status === "Listo").length)}
+          sub="Expedientes controlados"
           icon={<CheckCheck size={20} />}
         />
       </div>
       <div className="e-grid documents-grid">
         <Panel
-          title="Evrak kontrol merkezi"
-          subtitle="Örnek dosya kayıtları · gerçek ruhsat veya sözleşme içermez"
+          title="Control de expedientes"
+          subtitle="Registros de ejemplo · no contienen permisos ni contratos reales"
         >
           <div className="e-toolbar">
             <SearchBox
               value={q}
               onChange={setQ}
-              placeholder="Evrak veya sorumlu ara…"
+              placeholder="Buscar expediente o responsable…"
             />
             <select
-              aria-label="Evrak durumu"
+              aria-label="Estado del expediente"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="all">Tüm durumlar</option>
-              {["Kontrol bekliyor", "İncelemede", "Taslak", "Hazır"].map(
+              {["Pendiente de revisión", "En revisión", "Borrador", "Listo"].map(
                 (t) => (
                   <option key={t}>{t}</option>
                 ),
@@ -147,12 +147,12 @@ export default function Documents() {
                 <ArrowUpRight size={17} />
               </button>
             ))}
-            {!ds.length && <Empty title="Eşleşen evrak bulunamadı" />}
+            {!ds.length && <Empty title="No hay expedientes que coincidan" />}
           </div>
         </Panel>
         <Panel
-          title="Yaklaşan tarihler"
-          subtitle="Evrak kontrolü ve onaylı ödeme planı"
+          title="Próximas fechas"
+          subtitle="Control de expedientes y pagos aprobados"
         >
           <div className="e-agenda">
             {agenda.map((a) => (
@@ -160,8 +160,8 @@ export default function Documents() {
                 <div className="date-tile">
                   <b>{a.date.slice(-2)}</b>
                   {new Date(a.date + "T12:00")
-                    .toLocaleDateString("tr-TR", { month: "short" })
-                    .toLocaleUpperCase("tr")}
+                    .toLocaleDateString("es-PY", { month: "short" })
+                    .toLocaleUpperCase("es")}
                 </div>
                 <span>
                   <b>{a.name}</b>
@@ -175,8 +175,8 @@ export default function Documents() {
         </Panel>
       </div>
       <Panel
-        title="Yönetici çalışma notları"
-        subtitle="Proje bazlı notlar ve takip gündemi"
+        title="Notas de trabajo de la dirección"
+        subtitle="Notas por proyecto y agenda de seguimiento"
         action={
           <button className="e-text-link" onClick={() => setNote(true)}>
             <Plus size={15} /> Not ekle
@@ -185,12 +185,12 @@ export default function Documents() {
       >
         <div className="e-notes">
           <div className="e-note">
-            <Badge tone="neutral">Örnek gündem</Badge>
+            <Badge tone="neutral">Agenda de ejemplo</Badge>
             <p>
-              Haftalık toplantıda Guzel Nature tahsilat planı, Guzel Life Premium
-              sevkiyat tarihi ve hakediş onayları birlikte değerlendirilecek.
+              En la reunión semanal se revisan la cobranza de LUZZO, la entrega del acero
+              para losas y la aprobación de certificados.
             </p>
-            <small>15 Kasım 2026 · Proje yönetimi</small>
+            <small>15 de noviembre de 2026 · Dirección de proyecto</small>
           </div>
           {state.notes
             .filter(
@@ -205,40 +205,40 @@ export default function Documents() {
                   <Badge tone="neutral">{pname(n.project)}</Badge>
                   <button
                     className="icon-button"
-                    aria-label="Yönetici notunu kaldır"
+                    aria-label="Eliminar nota"
                     onClick={() => act({ type: "delete-note", id: n.id })}
                   >
                     <Trash2 size={14} />
                   </button>
                 </div>
                 <p>{n.text}</p>
-                <small>By Güzel Yönetici · Bu oturumda eklendi</small>
+                <small>Capitel Urbano · Dirección · agregada en esta sesión</small>
               </div>
             ))}
         </div>
       </Panel>
       <Drawer
         open={!!d}
-        title={d?.name ?? "Evrak"}
+        title={d?.name ?? "Expediente"}
         eyebrow={d ? `${d.id} · ${pname(d.project)}` : undefined}
         onClose={() => setSelected(null)}
       >
         {d && (
           <>
             <div className="document-sheet">
-              <span>By Güzel / EVRAK KONTROL FÖYÜ</span>
+              <span>GRUPO CAPITEL URBANO · HOJA DE CONTROL DE EXPEDIENTE</span>
               <h3>{d.name}</h3>
-              <p>Proje: {pname(d.project)}</p>
+              <p>Proyecto: {pname(d.project)}</p>
               <div>
-                <b>Kontrol kapsamı</b>
+                <b>Alcance del control</b>
                 <ul>
-                  <li>Belge numarası ve ilgili proje eşleştirmesi</li>
-                  <li>İmza / onay alanlarının tamlığı</li>
-                  <li>Eklerin ve tarih bilgisinin doğrulanması</li>
+                  <li>Número de documento y proyecto relacionado</li>
+                  <li>Firmas y aprobaciones completas</li>
+                  <li>Verificación de anexos y fechas</li>
                 </ul>
               </div>
               <small>
-                Temsili kontrol föyüdür; resmî veya imzalı belge değildir.
+                Hoja de control de ejemplo; no es un documento oficial ni firmado.
               </small>
             </div>
             <form
@@ -261,7 +261,7 @@ export default function Documents() {
                 <label>
                   Kontrol durumu
                   <select name="status" defaultValue={d.status}>
-                    {["Taslak", "Kontrol bekliyor", "İncelemede", "Hazır"].map(
+                    {["Borrador", "Pendiente de revisión", "En revisión", "Listo"].map(
                       (t) => (
                         <option key={t}>{t}</option>
                       ),
@@ -295,29 +295,29 @@ export default function Documents() {
                     csvDownload(
                       [
                         ["Belge", d.name],
-                        ["Proje", pname(d.project)],
+                        ["Proyecto", pname(d.project)],
                         ["Sorumlu", d.owner],
-                        ["Tarih", d.date],
-                        ["Durum", d.status],
-                        ["Not", "Temsili kontrol föyüdür."],
+                        ["Fecha", d.date],
+                        ["Estado", d.status],
+                        ["Nota", "Hoja de control de ejemplo."],
                       ],
                       `${d.id}.csv`,
                     )
                   }
                 >
-                  <Download size={15} /> Kontrol föyü
+                  <Download size={15} /> Hoja de control
                 </button>
                 <button className="btn primary">Kontrolü kaydet</button>
               </div>
             </form>
-            <h3 className="subheading">Kontrol geçmişi</h3>
+            <h3 className="subheading">Historial de control</h3>
             <AuditTrail items={state.audit.filter((a) => a.entity === d.id)} />
           </>
         )}
       </Drawer>
       <Drawer
         open={note}
-        title="Yeni yönetici notu"
+        title="Nueva nota de dirección"
         onClose={() => setNote(false)}
       >
         <form
@@ -336,7 +336,7 @@ export default function Documents() {
         >
           <div className="form-grid">
             <label className="full">
-              Proje kapsamı
+              Proyecto
               <select name="project" defaultValue={project}>
                 <option value="all">Tüm projeler</option>
                 {projects.map((p) => (
@@ -347,12 +347,12 @@ export default function Documents() {
               </select>
             </label>
             <label className="full">
-              Not ve takip aksiyonu
+              Nota y próxima acción
               <textarea
                 name="text"
                 required
                 maxLength={1000}
-                placeholder="Konu, sorumlu ve sonraki adım…"
+                placeholder="Tema, responsable y próximo paso…"
               />
             </label>
           </div>

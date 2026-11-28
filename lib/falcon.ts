@@ -5,8 +5,8 @@
 // gerçek sözleşme, poliçe veya hukuki güvence bilgisi değildir.
 
 export const CONTRACTOR = "yuklenici";
-export type StepStatus = "Tamamlandı" | "Devam ediyor" | "Bekliyor";
-export const STEP_STATUSES: StepStatus[] = ["Bekliyor", "Devam ediyor", "Tamamlandı"];
+export type StepStatus = "Finalizado" | "En curso" | "Pendiente";
+export const STEP_STATUSES: StepStatus[] = ["Pendiente", "En curso", "Finalizado"];
 
 export type ShareOwner = {
   id: string;
@@ -18,7 +18,7 @@ export type ShareOwner = {
 };
 export type Step = { key: string; title: string; status: StepStatus; date?: string; note?: string };
 export type Obligation = { id: string; title: string; due: string; done: boolean; party: string };
-export type AgreementDoc = { id: string; title: string; status: "Tamam" | "İncelemede" | "Eksik"; date?: string };
+export type AgreementDoc = { id: string; title: string; status: "Listo" | "En revisión" | "Eksik"; date?: string };
 export type LandAgreement = {
   project: string;
   parcel: string;
@@ -40,53 +40,50 @@ export type LandShareState = {
 export type ProcessState = Record<string, { steps: Step[]; guarantee: GuaranteeRecord }>;
 export type GuaranteeRecord = {
   title: string;
-  status: "Belge arşivde" | "Belge bekleniyor" | "Kapsam dışı";
+  status: "Documento archivado" | "Documento pendiente" | "Fuera de alcance";
   note: string;
   checked?: string;
 };
 
-/** Resmî sitedeki proje süreci adımları (byguzel.com/proje-sureci). */
+/** Etapas de trabajo publicadas por Grupo Capitel Urbano (grupocapitelurbano.com.py · "Cómo trabajamos"). */
 export const PROCESS_STEPS: { key: string; title: string; detail: string }[] = [
-  { key: "kesif", title: "Tanışma ve Keşif", detail: "Arsa veya yapı yerinde incelenir; imar, parsel ve mevcut durum bilgileri toplanır." },
-  { key: "on-degerlendirme", title: "Ön Değerlendirme", detail: "Yapılabilirlik, kapsam ve yaklaşık takvim netleşir." },
-  { key: "mimari", title: "Mimari ve Teknik Çözüm", detail: "Vaziyet planı, kat kurgusu ve detaylar hazırlanır; uygulanabilirlik doğrulanır." },
-  { key: "sozlesme", title: "Sözleşme ve Güvence", detail: "Kapsam, takvim ve teslim koşulları yazılı hâle gelir; kat karşılığında güvence belirlenir." },
-  { key: "ruhsat", title: "Ruhsat ve Hazırlık", detail: "Resmî süreçler yürütülür; saha, malzeme ve ekip planlaması tamamlanır." },
-  { key: "uygulama", title: "Uygulama", detail: "Şantiye, uygulama projelerine uygun biçimde iş güvenliği ve kalite kontrolüyle ilerler." },
-  { key: "teslim", title: "Kontrol ve Teslim", detail: "Son kontroller yapılır, eksikler giderilir ve bağımsız bölümler teslim edilir." },
-  { key: "teslim-sonrasi", title: "Teslim Sonrası", detail: "Teslimden sonraki bildirimler takip edilir." },
+  { key: "investigacion", title: "Investigación y análisis", detail: "Identificamos las oportunidades más rentables del mercado." },
+  { key: "diseno", title: "Diseño y planificación", detail: "Proyectos con foco en la funcionalidad y la estética." },
+  { key: "ejecucion", title: "Gestión y ejecución", detail: "Obra con altos estándares de calidad." },
+  { key: "comercializacion", title: "Comercialización estratégica", detail: "Conexión con inversores y compradores." },
+  { key: "entrega", title: "Entrega y postventa", detail: "Satisfacción y respaldo continuo." },
 ];
 
-/** Kat karşılığı anlaşmasına özel aşamalar. */
+/** Etapas del acuerdo de canje por terreno (módulo no usado en esta demo). */
 const AGREEMENT_STEPS = [
-  ["on-gorusme", "Ön görüşme ve keşif"],
-  ["degerlendirme", "Arsa ve proje değerlendirmesi"],
-  ["anlasma", "Kat karşılığı inşaat sözleşmesi (noter)"],
-  ["paylasim", "Paylaşım listesi onayı"],
-  ["ruhsat", "Mimari proje ve ruhsat"],
-  ["insaat", "İnşaat başlangıcı"],
-  ["teslim", "Kontrol ve teslim"],
-  ["tapu", "Kat irtifakı / tapu devri"],
+  ["reunion", "Reunión inicial"],
+  ["evaluacion", "Evaluación del terreno y del proyecto"],
+  ["acuerdo", "Contrato de canje (escribanía)"],
+  ["reparto", "Aprobación del reparto de unidades"],
+  ["permisos", "Proyecto y permisos municipales"],
+  ["obra", "Inicio de obra"],
+  ["entrega", "Control y entrega"],
+  ["escritura", "Escrituración"],
 ] as const;
 const steps = (done: number, active: number, dates: string[]): Step[] =>
   AGREEMENT_STEPS.map(([key, title], i) => ({
     key,
     title,
-    status: i < done ? "Tamamlandı" : i < done + active ? "Devam ediyor" : "Bekliyor",
+    status: i < done ? "Finalizado" : i < done + active ? "En curso" : "Pendiente",
     date: dates[i],
   }));
 const processSteps = (done: number, dates: string[]): Step[] =>
   PROCESS_STEPS.map((p, i) => ({
     key: p.key,
     title: p.title,
-    status: i < done ? "Tamamlandı" : i === done ? "Devam ediyor" : "Bekliyor",
+    status: i < done ? "Finalizado" : i === done ? "En curso" : "Pendiente",
     date: dates[i],
   }));
 
-// By Güzel: kat karşılığı ve Falcon proje süreci modülleri kullanılmaz (menüde gizli).
+// Capitel Urbano: los módulos de canje por terreno y de proceso de obra no se usan en esta demo.
 void processSteps;
 export const seedLandShare: LandShareState = { agreements: [], owners: {}, history: [] };
 export const seedProcess: ProcessState = {};
 
-/** Şantiye gideri kategorileri. */
-export const EXPENSE_CATEGORIES = ["Malzeme", "İşçilik", "Ekipman kirası", "Nakliye", "Şantiye genel gideri"] as const;
+/** Categorías de gastos de obra. */
+export const EXPENSE_CATEGORIES = ["Materiales", "Mano de obra", "Alquiler de equipos", "Flete", "Gastos generales de obra"] as const;

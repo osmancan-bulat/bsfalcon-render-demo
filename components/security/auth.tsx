@@ -1,7 +1,7 @@
 "use client";
-// DEMO kimlik doğrulama sağlayıcısı (yalnızca tarayıcı). Kullanıcılar, giriş/belge erişim kayıtları ve
-// oturum bu tarayıcının localStorage alanında tutulur. Sunucu tarafı doğrulama YOKTUR: üretimde aynı
-// kurallar sunucuda uygulanmalıdır (bkz. Güvenlik Merkezi › Üretim mimarisi).
+// Proveedor de autenticación de DEMOSTRACIÓN (solo navegador). Usuarios, registros de ingreso y de acceso a
+// documentos y la sesión se guardan en el localStorage de este navegador. NO hay verificación en el servidor: en
+// producción las mismas reglas se aplican en el servidor (ver Centro de seguridad › Arquitectura de producción).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   emptyStore, attemptLogin, hashPassword, verifyPassword, verifyTotp, passwordProblem, sessionExpired, reauthValid,
@@ -9,9 +9,9 @@ import {
   type SecurityStore, type User, type RoleId, type ModuleId, type Level, type DocEvent, type Permissions, type Flags, type SecuritySettings,
 } from "@/lib/security";
 
-const STORE = "byguzel-guvenlik-v1";
-const SESSION = "byguzel-oturum-v1";
-const NOTICE = "byguzel-oturum-mesaj";
+const STORE = "capitel-seguridad-v1";
+const SESSION = "capitel-sesion-v1";
+const NOTICE = "capitel-sesion-aviso";
 type Session = { sid: string; userId: string; startedAt: number; lastActive: number; reauthAt?: number };
 
 type Ctx = {
@@ -21,7 +21,7 @@ type Ctx = {
   session: Session | null;
   perms: Permissions | null;
   notice: string;
-  /** Tanıtım modu: kurulum yapılmamışsa şifresiz örnek rol girişi (DEMO; güvenlik sağlamaz). */
+  /** Modo de presentación: sin instalación, ingreso por rol de ejemplo sin contraseña (DEMO; no da seguridad). */
   tourAllowed: boolean;
   startTour: (role: RoleId) => Promise<string | null>;
   setupAdmin: (r: { name: string; username: string; email: string; password: string }, samples?: { name: string; username: string; role: RoleId; password: string }[]) => Promise<string | null>;
@@ -33,14 +33,14 @@ type Ctx = {
   can: (m: ModuleId, l?: Level) => boolean;
   canSection: (s: string) => boolean;
   checkAction: (type: string) => string | null;
-  /** Hassas belge veya işlem öncesi yeniden doğrulama: geçerli pencere varsa hemen true döner. */
+  /** Reautenticación antes de un documento u operación sensible: si la ventana sigue vigente devuelve true. */
   requireReauth: (label: string, kind: string) => Promise<boolean>;
   reauthFresh: () => boolean;
   logDoc: (doc: string, kind: string, action: DocEvent["action"], detail?: string) => void;
   logDenied: (what: string) => void;
-  // Yönetim (yalnızca manageUsers)
-  createUser: (r: { name: string; username: string; email: string; role: RoleId; password: string }) => Promise<string | null>;
-  updateUser: (id: string, patch: Partial<Pick<User, "name" | "email" | "role" | "active" | "overrides" | "flagOverrides">>) => string | null;
+  // Administración (solo manageUsers)
+  createUser: (r: { name: string; username: string; email: string; role: RoleId; password: string; projects?: string[] }) => Promise<string | null>;
+  updateUser: (id: string, patch: Partial<Pick<User, "name" | "email" | "role" | "active" | "overrides" | "flagOverrides" | "projects">>) => string | null;
   resetPassword: (id: string, password: string) => Promise<string | null>;
   changeOwnPassword: (current: string, next: string) => Promise<string | null>;
   enableTotp: (secret: string, code: string) => Promise<string | null>;
@@ -72,7 +72,7 @@ const sanitizeStore = (s: SecurityStore | null): SecurityStore => {
   return { ...base, ...s, settings: { ...base.settings, ...(s.settings ?? {}) } };
 };
 
-/** Tanıtım modunda oluşturulan örnek kullanıcı (gerçek hesap değildir). */
+/** Usuario de ejemplo creado en el modo de presentación (no es una cuenta real). */
 const isTourUser = (u: { email: string }) => u.email.endsWith("@tanitim.test");
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [saveSession, saveStore]);
 
-  // İlk yükleme ve diğer sekmelerle eşitleme
+  // Carga inicial y sincronización con otras pestañas
   useEffect(() => {
     const s = sanitizeStore(readJSON<SecurityStore>(STORE));
     storeRef.current = s;
@@ -153,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Hareketsizlik ve mutlak süre denetimi; kullanıcı etkinliği oturumu tazeler
+  // Control de inactividad y duración máxima; la actividad del usuario renueva la sesión
   useEffect(() => {
     if (!session) return;
     let lastWrite = 0;
@@ -174,7 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const why = sessionExpired(cur, storeRef.current.settings);
       const u = storeRef.current.users.find((x) => x.id === cur.userId);
       if (why) endWith(why, "Süre doldu");
-      else if (!u || !u.active) endWith("Hesap pasifleştirildi; oturum kapatıldı.", "Hesap pasif");
+      else if (!u || !u.active) endWith("La cuenta fue desactivada; sesión cerrada.", "Cuenta desactivada");
     };
     const ev = ["pointerdown", "keydown", "scroll", "touchstart"];
     ev.forEach((e) => window.addEventListener(e, touch, { passive: true }));
@@ -188,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const startSession = (u: User, s: SecurityStore) => {
     const now = Date.now();
-    // Giriş, hassas belge için yeniden doğrulama sayılmaz: oturumdaki ilk hassas belgede yeniden doğrulama istenir.
+    // El ingreso no cuenta como reautenticación: el primer documento sensible de la sesión la solicita.
     const sess: Session = { sid: randomId("OTR"), userId: u.id, startedAt: now, lastActive: now };
     saveStore({
       ...s,
@@ -215,24 +215,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     pendingTotp: !!pending,
     tourAllowed: store.users.every(isTourUser),
     async startTour(role) {
-      if (!storeRef.current.users.every(isTourUser)) return "Kurulum yapılmış; tanıtım modu kapalı. Kullanıcı adı ve şifre ile giriş yapın.";
+      if (!storeRef.current.users.every(isTourUser)) return "El sistema ya fue configurado; el modo de presentación está cerrado. Ingrese con usuario y contraseña.";
       const s0 = storeRef.current;
       let u = s0.users.find((x) => x.role === role);
       let s = s0;
       if (!u) {
-        // Şifre rastgele üretilir ve hiçbir yerde gösterilmez: bu kullanıcı yalnızca tanıtım düğmesiyle açılır.
+        // La contraseña es aleatoria y no se muestra: este usuario solo se abre con el botón de presentación.
         const h = await hashPassword(generatePassword());
-        u = { id: randomId("USR"), username: `tanitim.${role}`, email: `${role}@tanitim.test`, name: `Tanıtım · ${roleLabel(role)}`, role, active: true, failed: 0, createdAt: Date.now(), ...h };
+        u = { id: randomId("USR"), username: `presentacion.${role}`, email: `${role}@presentacion.test`, name: `Presentación · ${roleLabel(role)}`, role, active: true, failed: 0, createdAt: Date.now(), ...h };
         s = { ...s0, users: [...s0.users, u] };
       }
       startSession(u, s);
       return null;
     },
     async setupAdmin(r, samples = []) {
-      if (!storeRef.current.users.every(isTourUser)) return "Kurulum zaten yapılmış.";
+      if (!storeRef.current.users.every(isTourUser)) return "La configuración inicial ya fue realizada.";
       const name = r.name.trim(), username = r.username.trim(), email = r.email.trim();
-      if (!name || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return "Ad ve geçerli bir kullanıcı adı girin (3–32 karakter; harf, rakam, . _ -).";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Geçerli bir e-posta adresi girin.";
+      if (!name || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return "Ingrese nombre y un usuario válido (3–32 caracteres; letras, números, . _ -).";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Ingrese un correo electrónico válido.";
       const p = passwordProblem(r.password, username);
       if (p) return p;
       const h = await hashPassword(r.password);
@@ -261,12 +261,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     },
     async verifySecondFactor(code) {
-      if (!pending) return "Doğrulama süresi doldu; yeniden giriş yapın.";
+      if (!pending) return "La verificación venció; vuelva a ingresar.";
       const s = storeRef.current;
       const u = s.users.find((x) => x.id === pending.userId);
-      if (!u?.totp) return "Doğrulama yapılamadı.";
+      if (!u?.totp) return "No se pudo verificar.";
       const ok = await verifyTotp(u.totp, code);
-      const log = { id: randomId("GRS"), at: Date.now(), username: u.username, userId: u.id, ok, reason: ok ? "Başarılı giriş (2 adımlı)" : "Hatalı doğrulama kodu" };
+      const log = { id: randomId("ING"), at: Date.now(), username: u.username, userId: u.id, ok, reason: ok ? "Ingreso correcto (2 pasos)" : "Código de verificación incorrecto" };
       if (!ok) {
         const failed = (u.failed ?? 0) + 1;
         const locked = failed >= s.settings.lockAfter;
@@ -277,19 +277,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         if (locked) {
           setPending(null);
-          return `Çok sayıda hatalı kod. Hesap ${s.settings.lockMinutes} dakika kilitlendi.`;
+          return `Demasiados códigos incorrectos. La cuenta se bloqueó por ${s.settings.lockMinutes} minutos.`;
         }
-        return "Doğrulama kodu hatalı veya süresi geçmiş.";
+        return "El código es incorrecto o venció.";
       }
       setPending(null);
       startSession(u, { ...s, logins: [log, ...s.logins].slice(0, 300), users: s.users.map((x) => (x.id === u.id ? { ...x, failed: 0 } : x)) });
       return null;
     },
     cancelSecondFactor: () => setPending(null),
-    logout: (reason) => endWith(reason ?? "Oturum kapatıldı.", "Kullanıcı çıkışı"),
+    logout: (reason) => endWith(reason ?? "Sesión cerrada.", "Salida del usuario"),
     can: (m, l = "view") => canFn(user, m, l),
     canSection: (sec) => canSectionFn(user, sec),
-    // Tanıtım modunda (kurulum yapılmamış tarayıcı) demo sıfırlama her tanıtım rolüne açıktır; diğer kurallar aynen geçerlidir.
+    // En el modo de presentación (navegador sin configurar) cualquier rol de presentación puede reiniciar la demo; el resto de las reglas se mantiene.
     checkAction: (t) => (t === "reset" && user && isTourUser(user) ? null : checkActionFn(user, t)),
     reauthFresh: () => reauthValid(sessionRef.current?.reauthAt, storeRef.current.settings),
     requireReauth(label, kind) {
@@ -299,43 +299,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logDoc(doc, kind, action, detail) {
       if (!user) return;
       const s = storeRef.current;
-      saveStore({ ...s, docs: [{ id: randomId("BEL"), at: Date.now(), userId: user.id, user: user.name, doc, kind, action, detail }, ...s.docs].slice(0, 400) });
+      saveStore({ ...s, docs: [{ id: randomId("DOC"), at: Date.now(), userId: user.id, user: user.name, doc, kind, action, detail }, ...s.docs].slice(0, 400) });
     },
     logDenied(what) {
       const s = storeRef.current;
-      saveStore({ ...s, denied: [{ id: randomId("YTK"), at: Date.now(), userId: user?.id ?? "-", user: user?.name ?? "Oturumsuz", what }, ...s.denied].slice(0, 300) });
+      saveStore({ ...s, denied: [{ id: randomId("DEN"), at: Date.now(), userId: user?.id ?? "-", user: user?.name ?? "Sin sesión", what }, ...s.denied].slice(0, 300) });
     },
     async createUser(r) {
-      if (!perms?.flags.manageUsers) return "Kullanıcı yönetimi yetkiniz yok.";
+      if (!perms?.flags.manageUsers) return "No tiene permiso para gestionar usuarios.";
       const s = storeRef.current;
       const username = r.username.trim();
-      if (!r.name.trim() || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return "Ad ve geçerli bir kullanıcı adı girin.";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim())) return "Geçerli bir e-posta adresi girin.";
-      const lower = (x: string) => x.toLocaleLowerCase("tr");
-      if (s.users.some((u) => lower(u.username) === lower(username) || lower(u.email) === lower(r.email.trim()))) return "Bu kullanıcı adı veya e-posta zaten kayıtlı.";
+      if (!r.name.trim() || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return "Ingrese nombre y un usuario válido.";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim())) return "Ingrese un correo electrónico válido.";
+      const lower = (x: string) => x.toLocaleLowerCase("es");
+      if (s.users.some((u) => lower(u.username) === lower(username) || lower(u.email) === lower(r.email.trim()))) return "Ese usuario o correo ya está registrado.";
       const p = passwordProblem(r.password, username);
       if (p) return p;
       const h = await hashPassword(r.password);
-      const u: User = { id: randomId("USR"), username, email: r.email.trim(), name: r.name.trim(), role: r.role, active: true, failed: 0, createdAt: Date.now(), mustChange: true, ...h };
+      const u: User = { id: randomId("USR"), username, email: r.email.trim(), name: r.name.trim(), role: r.role, active: true, failed: 0, createdAt: Date.now(), mustChange: true, projects: r.projects?.length ? r.projects : undefined, ...h };
       saveStore({ ...storeRef.current, users: [...storeRef.current.users, u] });
       return null;
     },
     updateUser(id, patch) {
-      if (!perms?.flags.manageUsers) return "Kullanıcı yönetimi yetkiniz yok.";
+      if (!perms?.flags.manageUsers) return "No tiene permiso para gestionar usuarios.";
       const s = storeRef.current;
       const target = s.users.find((u) => u.id === id);
-      if (!target) return "Kullanıcı bulunamadı.";
+      if (!target) return "Usuario no encontrado.";
       const next = { ...target, ...patch };
       const admins = s.users.map((u) => (u.id === id ? next : u)).filter((u) => u.role === "admin" && u.active);
-      if (!admins.length) return "En az bir aktif sistem yöneticisi kalmalı.";
+      if (!admins.length) return "Debe quedar al menos un administrador general activo.";
       saveStore({ ...s, users: s.users.map((u) => (u.id === id ? next : u)) });
       return null;
     },
     async resetPassword(id, password) {
-      if (!perms?.flags.manageUsers) return "Kullanıcı yönetimi yetkiniz yok.";
+      if (!perms?.flags.manageUsers) return "No tiene permiso para gestionar usuarios.";
       const s = storeRef.current;
       const t = s.users.find((u) => u.id === id);
-      if (!t) return "Kullanıcı bulunamadı.";
+      if (!t) return "Usuario no encontrado.";
       const p = passwordProblem(password, t.username);
       if (p) return p;
       const h = await hashPassword(password);
@@ -343,8 +343,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     },
     async changeOwnPassword(current, next) {
-      if (!user) return "Oturum yok.";
-      if (!(await verifyPassword(user, current))) return "Mevcut şifre hatalı.";
+      if (!user) return "No hay sesión.";
+      if (!(await verifyPassword(user, current))) return "La contraseña actual es incorrecta.";
       const p = passwordProblem(next, user.username);
       if (p) return p;
       const h = await hashPassword(next);
@@ -352,31 +352,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     },
     async enableTotp(secret, code) {
-      if (!user) return "Oturum yok.";
-      if (!(await verifyTotp(secret, code))) return "Kod doğrulanamadı. Uygulamadaki güncel 6 haneli kodu girin.";
+      if (!user) return "No hay sesión.";
+      if (!(await verifyTotp(secret, code))) return "No se pudo verificar el código. Ingrese el código actual de 6 dígitos de la aplicación.";
       saveStore({ ...storeRef.current, users: storeRef.current.users.map((u) => (u.id === user.id ? { ...u, totp: secret } : u)) });
       return null;
     },
     disableTotp(id) {
-      if (!user || (id !== user.id && !perms?.flags.manageUsers)) return "Yetkiniz yok.";
+      if (!user || (id !== user.id && !perms?.flags.manageUsers)) return "Sin permiso.";
       saveStore({ ...storeRef.current, users: storeRef.current.users.map((u) => (u.id === id ? { ...u, totp: undefined } : u)) });
       return null;
     },
     unlockUser(id) {
-      if (!perms?.flags.manageUsers) return "Kullanıcı yönetimi yetkiniz yok.";
+      if (!perms?.flags.manageUsers) return "No tiene permiso para gestionar usuarios.";
       saveStore({ ...storeRef.current, users: storeRef.current.users.map((u) => (u.id === id ? { ...u, failed: 0, lockedUntil: undefined } : u)) });
       return null;
     },
     endSession(sid) {
-      if (sid === sessionRef.current?.sid) return endWith("Oturum kapatıldı.", "Kullanıcı çıkışı");
+      if (sid === sessionRef.current?.sid) return endWith("Sesión cerrada.", "Salida del usuario");
       const s = storeRef.current;
-      saveStore({ ...s, sessions: s.sessions.map((x) => (x.sid === sid ? { ...x, endedAt: Date.now(), endReason: "Yönetici sonlandırdı" } : x)) });
+      saveStore({ ...s, sessions: s.sessions.map((x) => (x.sid === sid ? { ...x, endedAt: Date.now(), endReason: "Cerrada por el administrador" } : x)) });
     },
     updateSettings(patch) {
-      if (!perms?.flags.manageUsers) return "Yetkiniz yok.";
+      if (!perms?.flags.manageUsers) return "Sin permiso.";
       const n = { ...storeRef.current.settings, ...patch };
       if (n.idleMinutes < 2 || n.idleMinutes > 120 || n.lockAfter < 3 || n.lockAfter > 10 || n.lockMinutes < 1 || n.reauthMinutes < 1 || n.reauthMinutes > 60)
-        return "Değerler izin verilen aralığın dışında.";
+        return "Los valores están fuera del rango permitido.";
       saveStore({ ...storeRef.current, settings: n });
       return null;
     },
@@ -395,7 +395,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           label={reauth.label}
           onDone={(ok, method) => {
             const s = storeRef.current;
-            const ev: DocEvent = { id: randomId("BEL"), at: Date.now(), userId: user.id, user: user.name, doc: reauth.label, kind: reauth.kind, action: ok ? "reauth" : "reauth-failed", detail: method };
+            const ev: DocEvent = { id: randomId("DOC"), at: Date.now(), userId: user.id, user: user.name, doc: reauth.label, kind: reauth.kind, action: ok ? "reauth" : "reauth-failed", detail: method };
             saveStore({ ...s, docs: [ev, ...s.docs].slice(0, 400) });
             if (ok && sessionRef.current) saveSession({ ...sessionRef.current, reauthAt: Date.now(), lastActive: Date.now() });
             reauth.resolve(ok);
@@ -414,22 +414,22 @@ function ReauthDialog({ user, label, onDone }: { user: User; label: string; onDo
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [tries, setTries] = useState(0);
-  // Tanıtım modu kullanıcısının şifresi yoktur: adım gösterilir, onay "şifresiz tanıtım onayı" olarak kaydedilir.
+  // El usuario de presentación no tiene contraseña: se muestra el paso y la confirmación queda registrada como "confirmación sin contraseña".
   if (isTourUser(user))
     return (
       <div className="sec-modal" role="dialog" aria-modal="true" aria-labelledby="reauth-title">
         <div className="sec-modal-card">
-          <span className="sec-eyebrow">Hassas içerik · yeniden doğrulama</span>
-          <h2 id="reauth-title">Bu adımda şifre istenir</h2>
+          <span className="sec-eyebrow">Contenido sensible · reautenticación</span>
+          <h2 id="reauth-title">En este paso se pide la contraseña</h2>
           <p>
-            <b>{label}</b> hassas içerik olarak işaretli. Gerçek kullanımda burada şifre (ve açıksa 2 adımlı doğrulama kodu)
-            yeniden istenir. <b>Tanıtım modunda şifre yoktur</b>; devam ederseniz erişim kaydına “şifresiz tanıtım onayı” yazılır.
+            <b>{label}</b> está marcado como contenido sensible. En el uso real aquí se vuelve a pedir la contraseña (y el código de
+            verificación en dos pasos, si está activo). <b>En el modo de presentación no hay contraseña</b>; si continúa, el registro de accesos anota “confirmación sin contraseña”.
           </p>
           <div className="sec-actions">
-            <button type="button" className="btn" onClick={() => onDone(false, "Vazgeçildi")}>Vazgeç</button>
-            <button type="button" className="btn primary" onClick={() => onDone(true, "Tanıtım modu · şifresiz onay")}>Tanıtım: devam et</button>
+            <button type="button" className="btn" onClick={() => onDone(false, "Cancelado")}>Cancelar</button>
+            <button type="button" className="btn primary" onClick={() => onDone(true, "Modo de presentación · confirmación sin contraseña")}>Presentación: continuar</button>
           </div>
-          <small className="sec-demo-note">DEMO: bu onay güvenlik sağlamaz. Üretimde sunucu tarafında yeniden kimlik doğrulama gerekir.</small>
+          <small className="sec-demo-note">DEMO: esta confirmación no brinda seguridad. En producción la reautenticación se hace en el servidor.</small>
         </div>
       </div>
     );
@@ -444,38 +444,38 @@ function ReauthDialog({ user, label, onDone }: { user: User; label: string; onDo
           const okPw = await verifyPassword(user, pw);
           const okCode = user.totp ? await verifyTotp(user.totp, code) : true;
           setBusy(false);
-          if (okPw && okCode) return onDone(true, user.totp ? "Şifre + doğrulama kodu" : "Şifre");
+          if (okPw && okCode) return onDone(true, user.totp ? "Contraseña + código" : "Contraseña");
           const n = tries + 1;
           setTries(n);
-          setErr(n >= 3 ? "Üç hatalı deneme. Erişim iptal edildi." : "Doğrulama başarısız. Bilgileri kontrol edin.");
-          if (n >= 3) setTimeout(() => onDone(false, "3 hatalı deneme"), 900);
+          setErr(n >= 3 ? "Tres intentos fallidos. Acceso cancelado." : "La verificación falló. Revise los datos.");
+          if (n >= 3) setTimeout(() => onDone(false, "3 intentos fallidos"), 900);
         }}
       >
-        <span className="sec-eyebrow">Hassas içerik · yeniden doğrulama</span>
-        <h2 id="reauth-title">Kimliğinizi doğrulayın</h2>
+        <span className="sec-eyebrow">Contenido sensible · reautenticación</span>
+        <h2 id="reauth-title">Confirme su identidad</h2>
         <p>
-          <b>{label}</b> hassas içerik olarak işaretli. Devam etmek için şifrenizi{user.totp ? " ve doğrulama uygulamasındaki kodu" : ""} girin.
-          Doğrulama birkaç dakika geçerlidir; her işlemde tekrar sorulmaz.
+          <b>{label}</b> está marcado como contenido sensible. Para continuar ingrese su contraseña{user.totp ? " y el código de la aplicación de verificación" : ""}.
+          La verificación vale por unos minutos; no se pide en cada operación.
         </p>
         <label>
-          Şifre
+          Contraseña
           <span className="sec-pw">
             <input type={show ? "text" : "password"} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" autoFocus required />
-            <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Şifreyi gizle" : "Şifreyi göster"}>{show ? "Gizle" : "Göster"}</button>
+            <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Ocultar contraseña" : "Mostrar contraseña"}>{show ? "Ocultar" : "Mostrar"}</button>
           </span>
         </label>
         {user.totp && (
           <label>
-            Doğrulama kodu (6 hane)
+            Código de verificación (6 dígitos)
             <input inputMode="numeric" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoComplete="one-time-code" required />
           </label>
         )}
         {err && <p className="sec-error" role="alert">{err}</p>}
         <div className="sec-actions">
-          <button type="button" className="btn" onClick={() => onDone(false, "Vazgeçildi")}>Vazgeç</button>
-          <button className="btn primary" type="submit" disabled={busy}>{busy ? "Doğrulanıyor…" : "Doğrula ve devam et"}</button>
+          <button type="button" className="btn" onClick={() => onDone(false, "Cancelado")}>Cancelar</button>
+          <button className="btn primary" type="submit" disabled={busy}>{busy ? "Verificando…" : "Verificar y continuar"}</button>
         </div>
-        <small className="sec-demo-note">DEMO: doğrulama bu tarayıcıda yapılır. Üretimde sunucu tarafında yeniden kimlik doğrulama gerekir.</small>
+        <small className="sec-demo-note">DEMO: la verificación se hace en este navegador. En producción la reautenticación se hace en el servidor.</small>
       </form>
     </div>
   );
@@ -486,6 +486,6 @@ export function useAuth() {
   if (!c) throw Error("AuthProvider gerekli");
   return c;
 }
-/** AuthProvider dışında (testler, eski sayfalar) null döner. */
+/** Fuera de AuthProvider (pruebas, páginas antiguas) devuelve null. */
 export const useAuthOptional = () => useContext(AuthContext);
 export type { Flags };

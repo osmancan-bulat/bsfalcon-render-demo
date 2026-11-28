@@ -1,25 +1,28 @@
-// Para birimi modeli (By Güzel): her sözleşme, tahsilat ve gider kendi para biriminde (TRY / EUR / USD) tutulur.
-// Ekranlar ve raporlar tek bir para birimi görünümünde çalışır: farklı para birimleri asla doğrudan toplanmaz.
-// Karşılaştırma için dönüşüm yalnızca kullanıcının tanımladığı kurla ve "bilgi amaçlı" etiketiyle yapılır.
-export type Currency = "TRY" | "EUR" | "USD";
-export const CURRENCIES: Currency[] = ["EUR", "USD", "TRY"];
-export const CURRENCY_LABEL: Record<Currency, string> = { EUR: "Euro (EUR)", USD: "ABD doları (USD)", TRY: "Türk lirası (TRY)" };
-export const SYMBOL: Record<Currency, string> = { EUR: "€", USD: "$", TRY: "₺" };
+// Modelo de monedas (Grupo Capitel Urbano): cada contrato, cobro y gasto se registra en su propia moneda
+// (USD o PYG). Las pantallas y los informes trabajan en una sola moneda a la vez: nunca se suman monedas distintas.
+// La equivalencia solo se muestra como referencia, con el tipo de cambio que define el usuario.
+export type Currency = "USD" | "PYG";
+export const CURRENCIES: Currency[] = ["USD", "PYG"];
+export const CURRENCY_LABEL: Record<Currency, string> = { USD: "Dólares (USD)", PYG: "Guaraníes (PYG)" };
+export const SYMBOL: Record<Currency, string> = { USD: "US$", PYG: "₲" };
 
-/** Etkin görünüm. null = filtre yok (yalnızca testler ve iç hesaplar; arayüz her zaman bir para birimi seçer). */
+/** Vista activa. null = sin filtro (solo pruebas y cálculos internos; la interfaz siempre elige una moneda). */
 let VIEW: Currency | null = null;
 export const setCurrencyView = (c: Currency | null) => {
   VIEW = c;
 };
 export const currencyView = () => VIEW;
-/** Kaydın para birimi; eski kayıtlarda alan yoksa varsayılan. */
-export const curOf = (x: { currency?: Currency } | undefined, fallback: Currency = "EUR"): Currency => x?.currency ?? fallback;
-/** Kayıt, etkin görünüme dahil mi? */
+/** Moneda del registro; los registros antiguos sin el campo usan la moneda por defecto. */
+export const curOf = (x: { currency?: Currency } | undefined, fallback: Currency = "USD"): Currency => x?.currency ?? fallback;
+/** ¿El registro pertenece a la vista activa? */
 export const inView = (c: Currency) => VIEW === null || VIEW === c;
-/** Formlardaki tutar etiketleri: "Tutar (EUR)". */
-export const viewCode = () => VIEW ?? "TRY";
+/** Etiqueta de moneda en formularios: "Monto (USD)". */
+export const viewCode = () => VIEW ?? "USD";
 
-/** Tanımlı kur tablosu (1 birim → TRY). Yalnızca kullanıcı tarafından belirlenir; otomatik kur çekilmez. */
-export type FxTable = { EUR: number; USD: number; date: string };
-export const DEFAULT_FX: FxTable = { EUR: 37.5, USD: 35.0, date: "2026-11-15" };
-export const toTry = (amount: number, c: Currency, fx: FxTable) => (c === "TRY" ? amount : amount * fx[c]);
+/** Tipo de cambio de referencia (guaraníes por 1 USD). Lo define el usuario; no se consulta ninguna cotización. */
+export type FxTable = { PYG: number; date: string };
+export const DEFAULT_FX: FxTable = { PYG: 7300, date: "2026-11-15" };
+/** Equivalente informativo en guaraníes. */
+export const toPyg = (amount: number, c: Currency, fx: FxTable) => (c === "PYG" ? amount : amount * fx.PYG);
+/** Equivalente informativo en dólares. */
+export const toUsd = (amount: number, c: Currency, fx: FxTable) => (c === "USD" ? amount : amount / fx.PYG);

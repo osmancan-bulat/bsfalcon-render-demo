@@ -38,18 +38,21 @@ import {
   paidDate,
 } from "@/lib/enterprise";
 import { money, compact, date } from "@/lib/data";
+import { setCurrencyView } from "@/lib/currency";
 import { csvDownload } from "@/lib/export";
-export default function Operations({ mode = "operasyon" }: { mode?: string }) {
+export default function Operations({ mode = "certificaciones" }: { mode?: string }) {
   const { state, project, act } = useApp();
+  // Los costos de obra se llevan en guaraníes: esta pantalla siempre calcula en PYG.
+  setCurrencyView("PYG");
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState("all"),
     [selected, setSelected] = useState<string | null>(null),
     [create, setCreate] = useState(false),
     [firm, setFirm] = useState<string | null>(null),
     [addWork, setAddWork] = useState(false);
-  const purchase = mode === "satinalma",
-    contractors = mode === "taseronlar",
-    type = purchase ? "Satın alma" : "Hakediş";
+  const purchase = mode === "compras",
+    contractors = mode === "proveedores",
+    type = purchase ? "Compra" : "Certificado de obra";
   const all = requestList(state).filter(
     (r) =>
       (project === "all" || r.project === project) &&
@@ -58,8 +61,8 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
   const rows = all.filter(
     (r) =>
       (r.name + r.company + r.id)
-        .toLocaleLowerCase("tr")
-        .includes(q.toLocaleLowerCase("tr")) &&
+        .toLocaleLowerCase("es")
+        .includes(q.toLocaleLowerCase("es")) &&
       (filter === "all" || requestStatus(state, r) === filter),
   );
   const total = (status: string) =>
@@ -74,18 +77,18 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
       ...all.map((r) => r.company),
     ]),
   ].filter((n) =>
-    n.toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")),
+    n.toLocaleLowerCase("es").includes(q.toLocaleLowerCase("es")),
   );
   return (
     <>
       <SectionTitle
-        title={contractors ? "Taşeronlar" : purchase ? "Satın alma" : "Hakediş"}
+        title={contractors ? "Proveedores y contratistas" : purchase ? "Compras" : "Certificados de obra"}
         description={
           contractors
-            ? "İş paketleri, finansal yükümlülükler ve firma performansı aynı kartta."
+            ? "Paquetes de obra, compromisos financieros y desempeño de cada empresa en una ficha. Montos en guaraníes."
             : purchase
-              ? "İhtiyaç talebinden malzeme kabulüne kadar izlenebilir satın alma."
-              : "Saha kontrolünden yönetici onayına, hakedişten ödeme kaydına."
+              ? "Del pedido a la recepción del material, con aprobación y pago. Montos en guaraníes."
+              : "Del control en obra a la aprobación de la dirección y al registro del pago. Montos en guaraníes."
         }
         actions={
           <>
@@ -95,13 +98,13 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                 csvDownload(
                   [
                     [
-                      "Kod",
-                      "Firma",
-                      "Proje",
-                      "Açıklama",
-                      "Tutar",
-                      "Durum",
-                      "Vade",
+                      "Código",
+                      "Empresa",
+                      "Proyecto",
+                      "Descripción",
+                      "Monto (PYG)",
+                      "Estado",
+                      "Vencimiento",
                     ],
                     ...rows.map((r) => [
                       r.id,
@@ -113,21 +116,21 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                       r.due,
                     ]),
                   ],
-                  "byguzel-islemler.csv",
+                  "capitel-gastos-y-proveedores.csv",
                 )
               }
             >
-              <Download size={16} /> Listeyi indir
+              <Download size={16} /> Descargar lista
             </button>
             {!contractors && (
               <button className="btn primary" onClick={() => setCreate(true)}>
                 <Plus size={17} />
-                {purchase ? "Talep oluştur" : "Hakediş oluştur"}
+                {purchase ? "Nueva compra" : "Nuevo certificado"}
               </button>
             )}
             {contractors && (
               <button className="btn primary" onClick={() => setAddWork(true)}>
-                <Plus size={17} /> İş paketi ekle
+                <Plus size={17} /> Agregar paquete de obra
               </button>
             )}
           </>
@@ -135,14 +138,14 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
       />
       <div className="e-kpis">
         <Kpi
-          label={contractors ? "Aktif firma" : "Onay bekleyen"}
+          label={contractors ? "Empresas activas" : "Pendiente de aprobación"}
           value={
-            contractors ? String(firms.length) : compact(total("Onay bekliyor"))
+            contractors ? String(firms.length) : compact(total("Pendiente de aprobación"))
           }
           sub={
             contractors
-              ? "Seçili proje kapsamındaki firmalar"
-              : `${all.filter((r) => requestStatus(state, r) === "Onay bekliyor").length} işlem yönetici kararında`
+              ? "Empresas del alcance elegido"
+              : `${all.filter((r) => requestStatus(state, r) === "Pendiente de aprobación").length} esperan decisión de la dirección`
           }
           icon={
             contractors ? <UsersRound size={19} /> : <ReceiptText size={19} />
@@ -150,19 +153,19 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
           tone="amber"
         />
         <Kpi
-          label="Ödeme planında"
-          value={compact(total("Onaylandı"))}
-          sub="Onaylanmış, henüz ödenmemiş"
+          label="A pagar"
+          value={compact(total("Aprobado"))}
+          sub="Aprobado, todavía sin pagar"
           icon={<Clock size={19} />}
         />
         <Kpi
-          label="Ödenen tutar"
-          value={compact(total("Ödendi"))}
-          sub="Kasa hareketine yansıtılan"
+          label="Pagado"
+          value={compact(total("Pagada"))}
+          sub="Registrado en caja"
           icon={<Wallet size={19} />}
         />
         <Kpi
-          label={purchase ? "Teslim alınan" : "Toplam işlem hacmi"}
+          label={purchase ? "Material recibido" : "Volumen total"}
           value={
             purchase
               ? String(all.filter((r) => state.delivered.includes(r.id)).length)
@@ -170,8 +173,8 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
           }
           sub={
             purchase
-              ? `${all.length} satın alma talebi içinden`
-              : "İade kayıtları dahil örnek işlem toplamı"
+              ? `de ${all.length} compras`
+              : "Total de ejemplo, incluye devoluciones"
           }
           icon={
             purchase ? <PackageCheck size={19} /> : <CheckCheck size={19} />
@@ -181,19 +184,19 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
       <Panel
         title={
           contractors
-            ? "Firma portföyü"
+            ? "Empresas"
             : purchase
-              ? "Satın alma talepleri"
-              : "Hakediş kayıtları"
+              ? "Pedidos de compra"
+              : "Certificados de obra"
         }
         subtitle={
           contractors
-            ? "Detay için firma kartını açın"
-            : "Tutarları, ödeme tarihlerini ve onay adımlarını takip edin."
+            ? "Abra la ficha de la empresa para ver el detalle"
+            : "Siga montos, fechas de pago y pasos de aprobación."
         }
         action={
           <Badge tone="neutral">
-            {contractors ? firms.length : rows.length} kayıt
+            {contractors ? firms.length : rows.length} registros
           </Badge>
         }
       >
@@ -201,21 +204,21 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
           <SearchBox
             value={q}
             onChange={setQ}
-            placeholder="Firma, açıklama veya işlem kodu…"
+            placeholder="Empresa, descripción o código…"
           />
           {!contractors && (
             <select
-              aria-label="İşlem durumu"
+              aria-label="Estado"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="all">Tüm durumlar</option>
+              <option value="all">Todos los estados</option>
               {[
-                "Onay bekliyor",
-                "Onaylandı",
-                "Ödendi",
-                "Mahsup edildi",
-                "İade edildi",
+                "Pendiente de aprobación",
+                "Aprobado",
+                "Pagada",
+                "Compensado",
+                "Devuelto",
               ].map((t) => (
                 <option key={t}>{t}</option>
               ))}
@@ -250,21 +253,21 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                   <h3>{f}</h3>
                   <p>
                     {ws.length
-                      ? `${ws.length} aktif iş paketi`
-                      : "Malzeme tedarikçisi"}
+                      ? `${ws.length} paquetes de obra activos`
+                      : "Proveedor de materiales"}
                   </p>
                   <div className="firm-stats">
                     <span>
-                      <small>İşlem hacmi</small>
+                      <small>Volumen</small>
                       <b>{compact(rs.reduce((a, r) => a + r.amount, 0))}</b>
                     </span>
                     <span>
-                      <small>Ödeme bekliyor</small>
+                      <small>A pagar</small>
                       <b>
                         {compact(
                           rs
                             .filter(
-                              (r) => requestStatus(state, r) === "Onaylandı",
+                              (r) => requestStatus(state, r) === "Aprobado",
                             )
                             .reduce((a, r) => a + r.amount, 0),
                         )}
@@ -280,7 +283,7 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                         ]),
                       ].length
                     }{" "}
-                    projede görevli
+                    proyectos asignados
                   </Badge>
                 </button>
               );
@@ -291,11 +294,11 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
             <table>
               <thead>
                 <tr>
-                  <th>İşlem / açıklama</th>
-                  <th>Firma / proje</th>
-                  <th className="numeric">Tutar</th>
-                  <th>Vade · ödeme</th>
-                  <th>Durum</th>
+                  <th>Operación / descripción</th>
+                  <th>Empresa / proyecto</th>
+                  <th className="numeric">Monto</th>
+                  <th>Vencimiento · pago</th>
+                  <th>Estado</th>
                   {purchase && <th>Teslim</th>}
                   <th />
                 </tr>
@@ -331,10 +334,10 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                     <td>
                       {date(r.due)}
                       <small>
-                        {requestStatus(state, r) === "Ödendi"
+                        {requestStatus(state, r) === "Pagada"
                           ? paidDate(state, r.id)
-                            ? `Ödendi ${date(paidDate(state, r.id)!)}`
-                            : "Ödeme tarihi kaydı yok"
+                            ? `Pagado ${date(paidDate(state, r.id)!)}`
+                            : "Sin fecha de pago registrada"
                           : "Planlanan vade"}
                       </small>
                     </td>
@@ -349,7 +352,7 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                           }
                         >
                           {state.delivered.includes(r.id)
-                            ? "Teslim alındı"
+                            ? "Recibido"
                             : "Bekleniyor"}
                         </Badge>
                       </td>
@@ -359,14 +362,14 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                         className="btn compact"
                         onClick={() => setSelected(r.id)}
                       >
-                        İncele <ArrowUpRight size={14} />
+                        Ver <ArrowUpRight size={14} />
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {!rows.length && <Empty title="Bu filtrede işlem bulunamadı" />}
+            {!rows.length && <Empty title="No hay operaciones con este filtro" />}
           </div>
         )}
       </Panel>
@@ -378,7 +381,7 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
         />
       )}
       {addWork && (
-        <Drawer open onClose={() => setAddWork(false)} title="Yeni iş paketi" eyebrow="TAŞERON · İŞ SÖZLEŞMESİ">
+        <Drawer open onClose={() => setAddWork(false)} title="Nuevo paquete de obra" eyebrow="CONTRATISTA · CONTRATO DE OBRA">
           <form
             className="e-form"
             onSubmit={(e) => {
@@ -400,15 +403,15 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
             }}
           >
             <p className="drawer-intro">
-              İş paketi, taşeron firma ile yapılan iş sözleşmesinin kapsamıdır. Aynı projede aynı
-              firmanın paketleri tek iş sözleşmesinde (IS-kod-no) toplanır; bu firmaya açılan
-              hakedişler ve barter mahsupları otomatik bağlanır.
+              El paquete de obra es el alcance del contrato con la empresa contratista. Los paquetes de la misma
+              empresa en el mismo proyecto se agrupan en un contrato de obra; los certificados de esa empresa
+              se vinculan automáticamente.
             </p>
             <label>
-              Proje
-              <select name="project" defaultValue={project === "all" ? (projects.find((p) => p.status === "Aktif")?.id ?? "") : project}>
+              Proyecto
+              <select name="project" defaultValue={project === "all" ? (projects.find((p) => p.status === "Activo")?.id ?? "") : project}>
                 {projects
-                  .filter((p) => p.status !== "Arşiv")
+                  .filter((p) => p.status !== "Archivado")
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -417,12 +420,12 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
               </select>
             </label>
             <label>
-              İş paketi
-              <input name="name" required minLength={3} maxLength={60} placeholder="Ör. Kaba inşaat · A blok" />
+              Paquete de obra
+              <input name="name" required minLength={3} maxLength={60} placeholder="Ej.: estructura · pisos 7 a 13" />
             </label>
             <label>
-              Taşeron firma
-              <input name="company" required minLength={2} maxLength={60} list="work-firms" placeholder="Firma unvanı" />
+              Empresa contratista
+              <input name="company" required minLength={2} maxLength={60} list="work-firms" placeholder="Razón social" />
               <datalist id="work-firms">
                 {[...new Set(workList(state).map((w) => w.company))].map((c) => (
                   <option key={c} value={c} />
@@ -431,19 +434,19 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
             </label>
             <div className="form-row">
               <label>
-                Sözleşme bedeli (TL)
+                Monto del contrato (₲)
                 <input name="value" type="number" min={1} step="0.01" required />
               </label>
               <label>
-                Proje ilerlemesindeki ağırlık (%)
+                Peso en el avance del proyecto (%)
                 <input name="weight" type="number" min={1} max={100} step={1} required defaultValue={20} />
               </label>
             </div>
             <div className="form-actions">
               <button type="button" className="btn" onClick={() => setAddWork(false)}>
-                Vazgeç
+                Cancelar
               </button>
-              <button className="btn primary">İş paketini ekle</button>
+              <button className="btn primary">Agregar paquete</button>
             </div>
           </form>
         </Drawer>
@@ -451,13 +454,13 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
       <Drawer
         open={create}
         onClose={() => setCreate(false)}
-        title={purchase ? "Yeni satın alma talebi" : "Yeni hakediş kaydı"}
+        title={purchase ? "Nuevo pedido de compra" : "Nuevo certificado de obra"}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            const id = `${purchase ? "SAT" : "HAK"}-${String(requestList(state).length + 101).padStart(3, "0")}`;
+            const id = `${purchase ? "OC" : "CER"}-${String(requestList(state).length + 101).padStart(3, "0")}`;
             if (
               act({
                 type: "request",
@@ -470,7 +473,7 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                   amount: Number(f.get("amount")),
                   due: String(f.get("due")),
                   description: String(f.get("description")),
-                  status: "Onay bekliyor",
+                  status: "Pendiente de aprobación",
                 },
               })
             ) {
@@ -480,10 +483,10 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
           }}
         >
           <label className="form-label">
-            Proje
+            Proyecto
             <select
               name="project"
-              defaultValue={project === "all" ? (projects.find((p) => p.status === "Aktif")?.id ?? projects[0]?.id ?? "") : project}
+              defaultValue={project === "all" ? (projects.find((p) => p.status === "Activo")?.id ?? projects[0]?.id ?? "") : project}
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -494,25 +497,25 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
           </label>
           <RequestFields />
           <div className="callout">
-            Kayıt oluşturulunca yönetici onayına düşer. Onay verilmeden ödeme
-            yapılamaz.
+            Al guardarlo pasa a la aprobación de la dirección. Sin aprobación no se puede
+            registrar el pago.
           </div>
           <button className="btn primary" type="submit">
-            Kaydet ve onaya sun
+            Guardar y enviar a aprobación
           </button>
         </form>
       </Drawer>
       <Drawer
         open={!!firm}
         onClose={() => setFirm(null)}
-        title={firm ?? "Firma"}
+        title={firm ?? "Empresa"}
       >
         {firm && (
           <>
             <p className="drawer-intro">
-              İş paketi ve ödeme özeti · temsili firma kaydı
+              Paquetes de obra y pagos · empresa de ejemplo
             </p>
-            <h3 className="subheading">İş paketleri</h3>
+            <h3 className="subheading">Paquetes de obra</h3>
             {workList(state)
               .filter(
                 (w) =>
@@ -529,7 +532,7 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
                   <Progress value={w.progress} />
                 </div>
               ))}
-            <h3 className="subheading">Finansal kayıtlar</h3>
+            <h3 className="subheading">Registros financieros</h3>
             {all
               .filter((r) => r.company === firm)
               .map((r) => (
@@ -552,8 +555,8 @@ export default function Operations({ mode = "operasyon" }: { mode?: string }) {
               ))}
             {!all.some((r) => r.company === firm) && (
               <Empty
-                title="Henüz finansal işlem yok"
-                detail="Bu firma saha iş paketlerinde yer alıyor."
+                title="Todavía no hay operaciones financieras"
+                detail="Esta empresa figura en paquetes de obra."
               />
             )}
           </>
