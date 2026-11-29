@@ -10,17 +10,21 @@ import { useAuthOptional } from "../security/auth";
 import { Badge, Panel, Drawer, Empty } from "../enterprise/shared";
 import { SNAPSHOT } from "@/lib/enterprise";
 import { date, moneyIn } from "@/lib/data";
-import { DUE_BUCKETS, DUE_CATEGORIES, bucketOfDue, dayDiff, dueItems, dueSummary, totalsByCurrency, type DueBucket, type DueItem } from "@/lib/vencimientos";
+import { DUE_BUCKETS, DUE_CATEGORIES, bucketOfDue, dayDiff, dueSummary, totalsByCurrency, type DueBucket, type DueItem } from "@/lib/vencimientos";
+import { spaceDues, inSpace, type Space } from "@/lib/panel";
+
+/** Etiquetas visibles: ventanas sin superposición, iguales a las del panel. */
+const BUCKET_LABEL: Record<string, string> = { "Próximos 7 días": "Días 1 a 7", "Próximos 30 días": "Días 8 a 30" };
 import type { Currency } from "@/lib/currency";
 
 const OWNERS = ["Dirección", "Cobranzas", "Administración y Finanzas", "Administración", "Ventas", "Dirección técnica", "Administración de edificios"];
 type View = DueBucket | "Realizados";
 
-export default function DueCenter() {
+export default function DueCenter({ space = "obra" }: { space?: Space }) {
   const { state, act, project } = useApp();
   const auth = useAuthOptional();
   const editable = !auth || auth.can("takvim", "edit");
-  const all = useMemo(() => dueItems(state), [state]);
+  const all = useMemo(() => spaceDues(state, space), [state, space]);
   const s = dueSummary(all);
   const [view, setView] = useState<View>("Próximos 7 días");
   const [cat, setCat] = useState("Todas");
@@ -47,12 +51,20 @@ export default function DueCenter() {
     <div className="fc-page cu-due">
       <header className="fc-head">
         <div>
-          <span className="eyebrow">Calendario y vencimientos · {date(SNAPSHOT)}</span>
-          <h1>Centro de Vencimientos</h1>
-          <p>
-            Cuotas de clientes, impuestos, vehículos, proveedores, contratos, gastos y expensas del edificio, mantenimiento y
-            recordatorios. Cada monto queda en su moneda. <b>Las fechas de impuestos son ejemplos</b>: deben configurarse con el contador.
-          </p>
+          <span className="eyebrow">Calendario y vencimientos · fecha de la demo {date(SNAPSHOT)}</span>
+          <h1>Centro de Vencimientos{space === "edificios" ? " · Edificios" : ""}</h1>
+          {space === "edificios" ? (
+            <p>
+              Expensas, gastos comunes y mantenimiento del <b>edificio simulado</b> (escenario futuro: LUZZO aún no fue entregado).
+              No se mezclan con los vencimientos de la constructora. <Link href="/resumen">Ver vencimientos de la Desarrolladora</Link>
+            </p>
+          ) : (
+            <p>
+              Cuotas de clientes, impuestos, vehículos, proveedores, contratos y recordatorios de la constructora. Cada monto queda en
+              su moneda. <b>Las fechas de impuestos son ejemplos</b>: deben configurarse con el contador. Los vencimientos del edificio
+              simulado están en el espacio <Link href="/edificios">Edificios</Link>.
+            </p>
+          )}
         </div>
         {editable && <button className="btn primary" onClick={() => setAdding(true)}><Plus size={15} /> Nuevo recordatorio</button>}
       </header>
@@ -60,17 +72,17 @@ export default function DueCenter() {
       <div className="cu-due-tabs" role="tablist" aria-label="Período">
         {([...DUE_BUCKETS, "Realizados"] as View[]).map((b) => (
           <button key={b} role="tab" aria-selected={view === b} className={`${view === b ? "on" : ""} ${b === "Vencidos" && counts[b] ? "bad" : ""}`} onClick={() => setView(b)}>
-            {b}<b>{counts[b]}</b>
+            {BUCKET_LABEL[b] ?? b}<b>{counts[b]}</b>
           </button>
         ))}
       </div>
 
       <Panel
-        title={view}
+        title={BUCKET_LABEL[view] ?? view}
         subtitle={`${list.length} vencimientos${Object.keys(totals).length ? " · " + (Object.entries(totals) as [Currency, number][]).map(([c, v]) => moneyIn(v, c)).join(" · ") : ""}`}
         action={
           <div className="cu-filters">
-            <label>Categoría<select value={cat} onChange={(e) => setCat(e.target.value)}><option>Todas</option>{DUE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Categoría<select value={cat} onChange={(e) => setCat(e.target.value)}><option>Todas</option>{DUE_CATEGORIES.filter((c) => inSpace({ cat: c }, space)).map((c) => <option key={c}>{c}</option>)}</select></label>
             <label>Responsable<select value={owner} onChange={(e) => setOwner(e.target.value)}><option>Todos</option>{owners.map((o) => <option key={o}>{o}</option>)}</select></label>
           </div>
         }

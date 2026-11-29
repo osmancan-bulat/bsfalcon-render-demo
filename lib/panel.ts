@@ -68,12 +68,15 @@ export type CurrencySummary = {
   overdueClients: number;
   /** Caja y bancos: saldo calculado por el motor de caja (apertura del mes + ingresos − anulaciones − pagos). No es lo cobrado acumulado. */
   cash: number;
-  /** Lo que vence en el mes de la demo según los planes de pago. */
+  /** Lo que vence en el mes de la demo según los planes de pago (cuotas, pagos intermedios y anticipos). */
   monthExpected: number;
-  /** Cobrado en el mes de la demo hasta la fecha de la demo (neto de anulaciones registradas en el mes). */
-  monthCollected: number;
-  /** Lo que queda por cobrar de lo que vence este mes. */
+  /** Pagado de lo que vence este mes, sin importar cuándo se pagó (incluye adelantos de meses anteriores). */
+  monthPaid: number;
+  /** Lo que falta cobrar de lo que vence este mes (incluye lo ya vencido dentro del mes). */
   monthPending: number;
+  /** Ingresos de caja del mes hasta la fecha de la demo: incluye cobros de atrasos de meses anteriores y adelantos
+   *  de meses futuros; neto de anulaciones registradas en el mes. No se usa para medir el cumplimiento del mes. */
+  monthInflow: number;
 };
 
 export function currencySummary(s: EnterpriseState, c: Currency): CurrencySummary {
@@ -94,8 +97,9 @@ export function currencySummary(s: EnterpriseState, c: Currency): CurrencySummar
       overdueClients: new Set(overdueRows.map((r) => r.customerId)).size,
       cash: summary(s, "all").cash,
       monthExpected: sum(monthRows, (r) => r.amount),
-      monthCollected: month.inflow,
+      monthPaid: sum(monthRows, (r) => r.paid),
       monthPending: sum(monthRows, (r) => r.remaining),
+      monthInflow: month.inflow,
     };
   });
 }
@@ -150,26 +154,49 @@ const KIND: Record<DueCategory, DueKind> = {
 };
 export const dueKind = (d: Pick<DueItem, "cat">) => KIND[d.cat];
 
+/** Espacio de trabajo: la constructora (operación actual) o la administración de edificios (simulación futura). */
+export type Space = "obra" | "edificios";
+export const inSpace = (d: Pick<DueItem, "cat">, space: Space) => (dueKind(d) === "edificio") === (space === "edificios");
+
+/**
+ * Fuente única de vencimientos para el panel, la barra de menú, el centro de notificaciones y el Centro de
+ * Vencimientos: ambas monedas (cada ítem en la suya) y solo los del espacio indicado.
+ */
+export function spaceDues(s: EnterpriseState, space: Space, horizon = 120): DueItem[] {
+  return withView(null, () => dueItems(s, horizon)).filter((d) => inSpace(d, space));
+}
+
+/** Ventanas sin superposición (las mismas del Centro de Vencimientos): vencidos · hoy · días 1 a 7 · días 8 a 30. */
 export type DueWindow = "vencidos" | "hoy" | "7" | "30";
-/** Ventanas: vencidos (< fecha de la demo) · hoy · 7 = días 1 a 7 · 30 = días 1 a 30 (incluye los 7 primeros). */
 export function inWindow(d: Pick<DueItem, "due">, w: DueWindow, today = DEMO_DATE) {
   const n = dayDiff(d.due, today);
   if (w === "vencidos") return n < 0;
   if (w === "hoy") return n === 0;
   if (w === "7") return n >= 1 && n <= 7;
-  return n >= 1 && n <= 30;
+  return n >= 8 && n <= 30;
 }
-export const WINDOWS: { id: DueWindow; label: string; hint: string }[] = [
-  { id: "vencidos", label: "Vencidos", hint: "antes de la fecha de la demo" },
-  { id: "hoy", label: "Hoy", hint: "fecha de la demo" },
-  { id: "7", label: "7 días", hint: "días 1 a 7" },
-  { id: "30", label: "30 días", hint: "días 1 a 30 · incluye los 7 días" },
+export const WINDOWS: { id: DueWindow; label: string; hint: string; bucket: string }[] = [
+  { id: "vencidos", label: "Vencidos", hint: "antes de la fecha de la demo", bucket: "Vencidos" },
+  { id: "hoy", label: "Hoy", hint: "fecha de la demo", bucket: "Hoy" },
+  { id: "7", label: "1–7 días", hint: "próxima semana", bucket: "Próximos 7 días" },
+  { id: "30", label: "8–30 días", hint: "sin los 7 primeros", bucket: "Próximos 30 días" },
 ];
+
+/** Contadores de aviso por espacio (mismo criterio en todas las pantallas). */
+export function spaceCounts(s: EnterpriseState, space: Space) {
+  const xs = spaceDues(s, space).filter((d) => !d.done);
+  return {
+    overdue: xs.filter((d) => inWindow(d, "vencidos")).length,
+    today: xs.filter((d) => inWindow(d, "hoy")).length,
+    /** Avisos activos: vencidos + los que entraron en su período de aviso. */
+    alerts: xs.filter((d) => dayDiff(d.due, DEMO_DATE) <= d.lead).length,
+  };
+}
 
 export function dueBoard(s: EnterpriseState) {
   const items = withView(null, () => dueItems(s, 120)).filter((d) => !d.done);
-  const company = items.filter((d) => dueKind(d) !== "edificio");
-  const building = items.filter((d) => dueKind(d) === "edificio");
+  const company = items.filter((d) => inSpace(d, "obra"));
+  const building = items.filter((d) => inSpace(d, "edificios"));
   const windows = Object.fromEntries(
     WINDOWS.map((w) => {
       const xs = company.filter((d) => inWindow(d, w.id));
@@ -180,7 +207,7 @@ export function dueBoard(s: EnterpriseState) {
   ) as Record<DueWindow, { items: DueItem[]; cobros: DueItem[]; pagos: DueItem[]; cobroTotals: Partial<Record<Currency, number>>; pagoTotals: Partial<Record<Currency, number>> }>;
   return {
     windows,
-    building: { overdue: building.filter((d) => inWindow(d, "vencidos")).length, next30: building.filter((d) => inWindow(d, "30") || inWindow(d, "hoy")).length },
+    building: { overdue: building.filter((d) => inWindow(d, "vencidos")).length, next30: building.filter((d) => inWindow(d, "hoy") || inWindow(d, "7") || inWindow(d, "30")).length },
   };
 }
 
@@ -211,4 +238,21 @@ export function projectStatus(s: EnterpriseState, project = "luzzo") {
       budget: { currency: "PYG" as Currency, budget: budget.budget, spent: budget.spent, committed: budget.committed, usedRate: budget.usedRate },
     };
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. Montos abreviados legibles                                       */
+/* ------------------------------------------------------------------ */
+/**
+ * Abrevia en millones ("M" = millones): ₲ 3.850 M · ₲ 66,1 M · US$ 2,72 M. Nunca "mil M".
+ * Devuelve también el valor completo para mostrarlo junto al abreviado o al tocarlo.
+ */
+export function amountParts(n: number, c: Currency): { short: string; full: string; abbreviated: boolean } {
+  const sym = c === "USD" ? "US$" : "₲";
+  const full = `${n < 0 ? "-" : ""}${sym} ${new Intl.NumberFormat("es-PY", { maximumFractionDigits: c === "USD" && Math.round(Math.abs(n) * 100) % 100 ? 2 : 0, minimumFractionDigits: c === "USD" && Math.round(Math.abs(n) * 100) % 100 ? 2 : 0 }).format(Math.abs(c === "PYG" ? Math.round(n) : n))}`;
+  if (Math.abs(n) < 1e6) return { short: full, full, abbreviated: false };
+  const m = Math.abs(n) / 1e6;
+  const digits = c === "USD" ? 2 : m >= 100 ? 0 : 1;
+  const short = `${n < 0 ? "-" : ""}${sym} ${new Intl.NumberFormat("es-PY", { maximumFractionDigits: digits }).format(m)} M`;
+  return { short, full, abbreviated: true };
 }

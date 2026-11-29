@@ -11,7 +11,7 @@ export type RoleId = "admin" | "architect" | "finance" | "sales" | "buildings" |
 export type Level = "none" | "view" | "edit";
 export type ModuleId =
   | "genel" | "projeler" | "kat" | "satis" | "tahsilat" | "finans" | "hakedis"
-  | "santiye" | "belge" | "takvim" | "rapor" | "arac" | "impuesto" | "edificio" | "yonetim" | "guvenlik";
+  | "presupuesto" | "santiye" | "belge" | "takvim" | "rapor" | "arac" | "impuesto" | "edificio" | "yonetim" | "guvenlik";
 export type Flags = {
   /** Ver documentos sensibles (contratos, estados de cuenta, recibos, informes, archivos). */
   sensitiveDocs: boolean;
@@ -26,7 +26,7 @@ export type Permissions = { modules: Record<ModuleId, Level>; flags: Flags };
 
 export const ROLES: { id: RoleId; label: string; detail: string }[] = [
   { id: "admin", label: "Propietario / Administrador general", detail: "Todos los módulos, usuarios, permisos, seguridad y respaldos" },
-  { id: "architect", label: "Arquitecto / Dirección técnica", detail: "Proyectos, obra, certificados, presupuestos y documentos técnicos; ve ventas sin montos sensibles" },
+  { id: "architect", label: "Arquitecto / Dirección técnica", detail: "Proyectos, obra, certificados, compras, presupuesto y gastos de obra; sin caja de la empresa ni datos financieros de clientes" },
   { id: "finance", label: "Administración y Finanzas", detail: "Cobranzas, caja, gastos, impuestos, vencimientos e informes" },
   { id: "sales", label: "Ventas", detail: "Unidades, reservas, clientes y contratos; no ve caja ni informes de la empresa" },
   { id: "buildings", label: "Administración de edificios", detail: "Edificios administrados, expensas, mantenimiento y reservas de amenities" },
@@ -39,7 +39,8 @@ export const MODULES: { id: ModuleId; label: string }[] = [
   { id: "kat", label: "Canje por terreno (no se usa)" },
   { id: "satis", label: "Reservas, ventas, clientes y contratos" },
   { id: "tahsilat", label: "Cuotas, cobranzas y cuentas corrientes" },
-  { id: "finans", label: "Caja, bancos y presupuestos" },
+  { id: "finans", label: "Caja y bancos de la empresa" },
+  { id: "presupuesto", label: "Presupuesto y gastos de obra" },
   { id: "hakedis", label: "Gastos, proveedores, certificados y compras" },
   { id: "santiye", label: "Avance de obra" },
   { id: "belge", label: "Documentos" },
@@ -60,7 +61,7 @@ const perms = (modules: Partial<Record<ModuleId, Level>>, base: Level, flags: Fl
 export const ROLE_DEFAULTS: Record<RoleId, Permissions> = {
   admin: perms({}, "edit", { sensitiveDocs: true, download: true, approve: true, manageUsers: true }),
   architect: perms(
-    { genel: "view", projeler: "edit", satis: "view", santiye: "edit", hakedis: "edit", finans: "view", belge: "edit", takvim: "edit", arac: "view", edificio: "view", rapor: "none" },
+    { genel: "view", projeler: "edit", santiye: "edit", hakedis: "edit", presupuesto: "edit", belge: "edit", takvim: "edit", arac: "view", edificio: "view" },
     "none",
     { sensitiveDocs: false, download: false, approve: false, manageUsers: false },
   ),
@@ -92,7 +93,7 @@ export const SECTION_MODULE: Record<string, ModuleId> = {
   proyectos: "projeler", unidades: "projeler",
   clientes: "satis", contratos: "satis", ventas: "satis", postventa: "satis",
   cobros: "tahsilat", "cuentas-corrientes": "tahsilat",
-  caja: "finans", presupuestos: "finans",
+  caja: "finans", presupuestos: "presupuesto",
   certificaciones: "hakedis", compras: "hakedis", proveedores: "hakedis",
   "avance-de-obra": "santiye",
   documentos: "belge", expedientes: "belge",
@@ -112,7 +113,7 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (["handover-step", "ticket-create", "ticket-update"].includes(type)) return { module: "satis", level: "edit" };
   if (["approve", "reject", "pay-order"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
   if (["request", "edit-request", "deliver", "barter", "barter-progress", "barter-offset", "work-create", "work"].includes(type)) return { module: "hakedis", level: "edit" };
-  if (type === "expense") return { module: "finans", level: "edit" };
+  if (type === "expense") return { module: "presupuesto", level: "edit" };
   if (["share-assign", "share-step", "obligation-toggle"].includes(type)) return { module: "kat", level: "edit" };
   if (type === "process-step") return { module: "santiye", level: "edit" };
   if (["project-create", "project-update", "project-status", "project-delete", "block-create", "unit-update"].includes(type)) return { module: "projeler", level: "edit" };

@@ -1,30 +1,81 @@
 "use client";
-// Inicio móvil: pensado para el teléfono del propietario. Orden: vencimientos urgentes → finanzas USD y PYG →
-// cobro y gasto rápidos → LUZZO → caja y bancos → edificios (simulación). Mismos cálculos que el escritorio (lib/panel.ts).
+// Inicio móvil del propietario. Arriba, en una pantalla: avisos (cobros vencidos, pagos de la empresa, hoy),
+// operaciones rápidas y finanzas USD / PYG en columnas separadas. Listas, gráfico y detalles se abren a pedido.
+// Mismos cálculos que el escritorio (lib/panel.ts); USD y PYG nunca se suman.
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Wallet, ReceiptText, FilePlus2, Percent, Truck, UsersRound, ChevronRight, Check, Building2, Landmark } from "lucide-react";
+import { Wallet, ReceiptText, FilePlus2, Percent, Truck, UsersRound, ChevronRight, ChevronDown, Check, Building2, BarChart3 } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
 import { SNAPSHOT, paymentRows, customerList } from "@/lib/enterprise";
 import { date, money, moneyIn } from "@/lib/data";
 import { unitById } from "@/lib/units";
-import { CURRENCIES } from "@/lib/currency";
+import { CURRENCIES, type Currency } from "@/lib/currency";
 import { buildingSummary, seedBuildings } from "@/lib/buildings";
-import { DEMO_DATE, currencySummary, dueBoard, projectStatus } from "@/lib/panel";
-import { DueBoardPanel, usePanelAccess, short, dayMonth } from "./home";
+import { DEMO_DATE, amountParts, collectionSeries, currencySummary, dueBoard, dueKind, projectStatus } from "@/lib/panel";
+import type { DueItem } from "@/lib/vencimientos";
+import { CollectionChart, usePanelAccess, dayMonth, totalsText } from "./home";
+
+/** Monto que muestra el valor completo al tocarlo (sin depender del cursor). */
+function TapAmount({ n, c }: { n: number; c: Currency }) {
+  const a = amountParts(n, c);
+  const [full, setFull] = useState(false);
+  if (!a.abbreviated) return <span className="pgm-amt">{a.full}</span>;
+  return (
+    <button type="button" className="pgm-amt tap" aria-label={a.full} aria-pressed={full} title={a.full} onClick={() => setFull(!full)}>
+      {full ? a.full : a.short}
+    </button>
+  );
+}
+
+function AlertRow({ id, open, onToggle, label, detail, count, tone, items }: { id: string; open: boolean; onToggle: () => void; label: string; detail: string; count: number; tone?: "bad"; items: DueItem[] }) {
+  return (
+    <li className={open ? "open" : ""}>
+      <button type="button" className={`pgm-alert ${tone ?? ""}`} aria-expanded={open} aria-controls={id} onClick={onToggle} disabled={!count}>
+        <b>{count}</b>
+        <span><strong>{label}</strong><small>{detail}</small></span>
+        {count > 0 && <ChevronDown size={16} className="chev" />}
+      </button>
+      {open && (
+        <ul className="pg-list pgm-wrap" id={id}>
+          {items.map((d) => (
+            <li key={d.id}>
+              <Link href={d.href}>
+                <span className={`pg-date ${d.due < DEMO_DATE ? "bad" : ""}`}>{dayMonth(d.due)}</span>
+                <span><b>{d.title}</b><small>{d.cat}</small></span>
+                {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
 
 export default function MobileHome() {
   const { state, currency, act, setProject } = useApp();
   const auth = useAuthOptional();
   const access = usePanelAccess();
   const canCollect = !auth || auth.can("tahsilat", "edit");
-  const canSpend = !auth || auth.can("finans", "edit");
+  const canSpend = !auth || auth.can("presupuesto", "edit");
   const sums = useMemo(() => CURRENCIES.map((c) => currencySummary(state, c)), [state]);
   const board = useMemo(() => dueBoard(state), [state]);
   const luzzo = useMemo(() => projectStatus(state), [state]);
+  const [chartCur, setChartCur] = useState<Currency>(currency);
+  const [chartOpen, setChartOpen] = useState(false);
+  const series = useMemo(() => (chartOpen ? collectionSeries(state, chartCur) : null), [state, chartCur, chartOpen]);
   const b = state.buildings ?? seedBuildings;
   const bs = buildingSummary(b, b.buildings[0].id);
+  const [openAlert, setOpenAlert] = useState<string | null>(null);
+  const toggle = (k: string) => () => setOpenAlert(openAlert === k ? null : k);
+
+  // Avisos: cobros vencidos (clientes) · pagos de la empresa vencidos + hoy + 7 días · otros de hoy
+  const w = board.windows;
+  const cobrosVencidos = access.collect ? w.vencidos.cobros : [];
+  const pagosSemana = access.pay ? [...w.vencidos.pagos, ...w.hoy.pagos, ...w["7"].pagos].filter((d) => dueKind(d) === "pago" && access.dueCat(d.cat)) : [];
+  const hoy = [...(access.collect ? w.hoy.cobros : []), ...w.hoy.pagos.filter((d) => dueKind(d) === "aviso" || (access.pay && access.dueCat(d.cat)))];
+  const sumText = (xs: DueItem[]) => totalsText(xs.reduce<Partial<Record<Currency, number>>>((t, d) => (d.amount && d.currency ? { ...t, [d.currency]: (t[d.currency] ?? 0) + d.amount } : t), {}));
 
   // Cobro rápido: cuotas en la moneda activa (el recibo se emite en la moneda del contrato)
   const rows = paymentRows(state).filter((r) => r.remaining > 0 && r.installmentId);
@@ -33,33 +84,34 @@ export default function MobileHome() {
   const [pay, setPay] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [ref, setRef] = useState("");
-  const [expense, setExpense] = useState({ open: false, name: "", company: "", amount: "" });
+  const [expense, setExpense] = useState({ name: "", company: "", amount: "" });
   const [tool, setTool] = useState<"cobro" | "gasto" | null>(null);
+
+  const FIN_ROWS: { k: string; label: string; href: string; v: (x: (typeof sums)[number]) => number; bad?: boolean }[] = [
+    { k: "vencido", label: "Vencido", href: "/cobros?estado=Vencida", v: (x) => x.overdue, bad: true },
+    { k: "cobrado", label: "Cobrado", href: "/cuentas-corrientes", v: (x) => x.collected },
+    { k: "saldo", label: "Saldo por cobrar", href: "/cuentas-corrientes", v: (x) => x.balance },
+    { k: "mes", label: "Cuotas del mes: pagado", href: "/cobros", v: (x) => x.monthPaid },
+    { k: "falta", label: "Cuotas del mes: falta", href: "/cobros?estado=Próxima", v: (x) => x.monthPending },
+    { k: "caja", label: "Caja y bancos", href: "/caja", v: (x) => x.cash },
+  ];
 
   return (
     <div className="pgm">
-      <section className="pgm-hello">
-        <h1>Panel general</h1>
-        <small>Fecha de la demo: {date(DEMO_DATE)} · datos de ejemplo</small>
+      <p className="pgm-date">Fecha de la demo: {date(DEMO_DATE)} · datos de ejemplo</p>
+
+      <section className="pgm-alerts" aria-label="Avisos">
+        <ul>
+          {access.collect && (
+            <AlertRow id="al-cob" open={openAlert === "cob"} onToggle={toggle("cob")} tone={cobrosVencidos.length ? "bad" : undefined} count={cobrosVencidos.length} label="Cobros vencidos de clientes" detail={cobrosVencidos.length ? sumText(cobrosVencidos) : "Sin atrasos"} items={cobrosVencidos} />
+          )}
+          {access.pay && (
+            <AlertRow id="al-pag" open={openAlert === "pag"} onToggle={toggle("pag")} count={pagosSemana.length} label="Pagos de la empresa · hasta 7 días" detail={pagosSemana.length ? `${sumText(pagosSemana)} · incluye vencidos` : "Nada pendiente"} items={pagosSemana} />
+          )}
+          <AlertRow id="al-hoy" open={openAlert === "hoy"} onToggle={toggle("hoy")} count={hoy.length} label="Para hoy" detail={hoy.length ? sumText(hoy) : "Sin vencimientos hoy"} items={hoy} />
+        </ul>
+        <Link href="/vencimientos" className="pgm-more">Todos los vencimientos <ChevronRight size={14} /></Link>
       </section>
-
-      <DueBoardPanel board={board} access={access} compactView />
-
-      {access.fin && (
-        <section className="pgm-fin" aria-label="Finanzas por moneda">
-          {sums.map((x) => (
-            <article key={x.currency}>
-              <header><b>{x.currency}</b><small>{x.contracts} contratos · no se suma con la otra moneda</small></header>
-              <dl>
-                <Link href="/cobros?estado=Vencida" className={x.overdue ? "bad" : ""}><dt>Vencido</dt><dd>{x.overdue ? moneyIn(x.overdue, x.currency) : "Sin atrasos"}</dd></Link>
-                <Link href="/cuentas-corrientes"><dt>Cobrado</dt><dd>{short(x.collected, x.currency)}</dd></Link>
-                <Link href="/cuentas-corrientes"><dt>Saldo por cobrar</dt><dd>{short(x.balance, x.currency)}</dd></Link>
-                <Link href="/cobros" className="wide"><dt>Cobrado en nov. · vence en el mes</dt><dd>{short(x.monthCollected, x.currency)} <em>de {short(x.monthExpected, x.currency)}</em></dd></Link>
-              </dl>
-            </article>
-          ))}
-        </section>
-      )}
 
       {(canCollect || canSpend) && (
         <section className="pgm-tools" aria-label="Operaciones rápidas">
@@ -68,7 +120,7 @@ export default function MobileHome() {
             {canSpend && <button type="button" className={tool === "gasto" ? "on" : ""} aria-expanded={tool === "gasto"} onClick={() => setTool(tool === "gasto" ? null : "gasto")}><ReceiptText size={18} /> Gasto de obra</button>}
           </div>
           {tool === "cobro" && (
-            <ul className="pg-list pgm-quick">
+            <ul className="pg-list pgm-quick pgm-wrap">
               {quick.map((r) => (
                 <li key={r.id} className={pay === r.id ? "open" : ""}>
                   <button type="button" onClick={() => { setPay(pay === r.id ? null : r.id); setAmount(String(r.remaining)); setRef(""); }}>
@@ -100,8 +152,10 @@ export default function MobileHome() {
               className="cu-mpay"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (act({ type: "expense", record: { project: "luzzo", category: "Gasto menor de obra", company: expense.company, name: expense.name, amount: Number(expense.amount.replace(/[.\s]/g, "")), date: SNAPSHOT } }))
-                  setExpense({ open: false, name: "", company: "", amount: "" });
+                if (act({ type: "expense", record: { project: "luzzo", category: "Gasto menor de obra", company: expense.company, name: expense.name, amount: Number(expense.amount.replace(/[.\s]/g, "")), date: SNAPSHOT } })) {
+                  setExpense({ name: "", company: "", amount: "" });
+                  setTool(null);
+                }
               }}
             >
               <label>Concepto<input value={expense.name} onChange={(e) => setExpense({ ...expense, name: e.target.value })} required placeholder="Ej.: arena lavada 6 m³" /></label>
@@ -110,6 +164,41 @@ export default function MobileHome() {
               <button className="btn primary" type="submit"><Check size={15} /> Guardar gasto</button>
               <small>Se registra pagado en la fecha de la demo, en Caja y en el presupuesto de LUZZO.</small>
             </form>
+          )}
+        </section>
+      )}
+
+      {access.fin && (
+        <section className="pgm-fin2" aria-label="Finanzas por moneda">
+          <h2 className="pgm-fin2-head">Finanzas por moneda <small>no se suman · M = millones · toque un monto para verlo completo</small></h2>
+          <table aria-label="Finanzas por moneda">
+            <thead><tr><th scope="col"><span className="sr-only">Indicador</span></th>{sums.map((x) => <th key={x.currency} scope="col">{x.currency}<small>{x.contracts} contratos</small></th>)}</tr></thead>
+            <tbody>
+              {FIN_ROWS.map((r) => (
+                <tr key={r.k} className={r.bad ? "bad" : ""}>
+                  <th scope="row"><Link href={r.href}>{r.label}</Link></th>
+                  {sums.map((x) => <td key={x.currency}>{r.bad && !r.v(x) ? <span className="pgm-amt ok">Sin atrasos</span> : <TapAmount n={r.v(x)} c={x.currency} />}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="pgm-note">Cuotas del mes: lo que vence en {date(DEMO_DATE).split(" ")[1]} y cuánto de eso ya se pagó (aunque se haya pagado antes).</p>
+        </section>
+      )}
+
+      {access.fin && (
+        <section className="pgm-chart">
+          <button type="button" className="pgm-chart-btn" aria-expanded={chartOpen} onClick={() => setChartOpen(!chartOpen)}>
+            <BarChart3 size={17} /> <span>Cobranza mensual</span> <ChevronDown size={16} className="chev" />
+          </button>
+          {chartOpen && series && (
+            <div className="pgm-chart-body">
+              <div className="pg-seg" role="group" aria-label="Moneda del gráfico">
+                {CURRENCIES.map((c) => <button key={c} type="button" aria-pressed={chartCur === c} className={chartCur === c ? "on" : ""} onClick={() => setChartCur(c)}>{c}</button>)}
+              </div>
+              <CollectionChart points={series.points} currency={chartCur} compact />
+              {series.overdue > 0 && <p className="pgm-note">Vencido no incluido: {moneyIn(series.overdue, chartCur)}.</p>}
+            </div>
           )}
         </section>
       )}
@@ -126,14 +215,6 @@ export default function MobileHome() {
         </div>
       </Link>
 
-      {access.fin && (
-        <Link href="/caja" className="pgm-cash">
-          <Landmark size={18} />
-          <span><small>Caja y bancos</small>{sums.map((x) => <b key={x.currency}>{short(x.cash, x.currency)}</b>)}</span>
-          <ChevronRight size={16} />
-        </Link>
-      )}
-
       <nav className="pgm-short" aria-label="Accesos directos">
         <Link href="/unidades" onClick={() => setProject("luzzo")}><FilePlus2 size={18} /><span>Venta</span></Link>
         <Link href="/clientes"><UsersRound size={18} /><span>Clientes</span></Link>
@@ -144,7 +225,7 @@ export default function MobileHome() {
       {access.building && (
         <Link href="/edificios" className="pgm-sim">
           <Building2 size={18} />
-          <span><b>Edificios · escenario futuro</b><small>Simulación: {bs.morosos} unidades con expensas vencidas · {bs.openOrders} órdenes abiertas</small></span>
+          <span><b>Edificios · escenario futuro</b><small>Simulación: {bs.morosos} unidades con expensas vencidas · {bs.openOrders} órdenes abiertas · avisos aparte</small></span>
           <ChevronRight size={16} />
         </Link>
       )}

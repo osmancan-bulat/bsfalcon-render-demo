@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { HardHat, PiggyBank, Wallet, Receipt } from "lucide-react";
 import { useApp } from "../enterprise/context";
+import { useAuthOptional } from "../security/auth";
 import { Badge, Panel } from "../enterprise/shared";
 import { budgetReport } from "@/lib/falcon-reports";
 import { EXPENSE_CATEGORIES } from "@/lib/falcon";
@@ -18,6 +19,9 @@ const gsC = (n: number) =>
 
 export default function BudgetView() {
   const { state, project: scope } = useApp();
+  const auth = useAuthOptional();
+  // Ingresos por ventas: dato financiero de clientes, solo con permiso de cobranzas.
+  const showIncome = !auth || auth.can("tahsilat", "view");
   const [project, setProject] = useState(scope);
   const r = useMemo(() => inCurrency("PYG", () => budgetReport(state, project)), [state, project]);
   const incUsd = useMemo(() => inCurrency("USD", () => budgetReport(state, project).income), [state, project]);
@@ -46,7 +50,7 @@ export default function BudgetView() {
         <div className="fc-kpi"><span><HardHat size={15} /> Ejecutado</span><b>{gsC(r.spent)}</b><small>{Math.round(r.usedRate * 100)} % del presupuesto</small><div className="progress"><i style={{ width: `${Math.min(100, r.usedRate * 100)}%` }} /></div></div>
         <div className="fc-kpi"><span>Aprobado sin pagar</span><b>{gsC(r.committed)}</b><small>Pendiente de aprobación {gsC(r.pendingApproval)}</small></div>
         <div className={`fc-kpi ${r.remaining < 0 ? "warn" : ""}`}><span>Saldo del presupuesto</span><b>{gsC(r.remaining)}</b><small>Presupuesto − ejecutado − aprobado</small></div>
-        <div className="fc-kpi"><span><Wallet size={15} /> Ingresos cobrados</span><b>{moneyIn(incUsd.collected, "USD")}</b><small>+ {gs(r.income.collected)} en contratos en guaraníes · no se suman</small></div>
+        {showIncome && <div className="fc-kpi"><span><Wallet size={15} /> Ingresos cobrados</span><b>{moneyIn(incUsd.collected, "USD")}</b><small>+ {gs(r.income.collected)} en contratos en guaraníes · no se suman</small></div>}
       </section>
 
       <div className="fc-grid">

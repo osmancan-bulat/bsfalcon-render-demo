@@ -95,7 +95,7 @@
 .pg-seg { display: inline-flex; padding: 3px; border-radius: 9px; background: #f1ede4; }
 .pg-seg button { min-width: 50px; min-height: 32px; border: 0; border-radius: 7px; background: none; color: var(--pg-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pg-seg button.on { background: var(--pg-black); color: #fff; }
-.pg-chart-box svg { display: block; width: 100%; height: 230px; }
+.pg-chart-box svg { display: block; width: 100%; height: auto; }
 .pg-grid-line { stroke: #ece7dc; stroke-width: 1; }
 .pg-axis { fill: #8a8476; font-size: 11px; font-family: Figtree, system-ui, sans-serif; }
 .pg-axis.cur { fill: var(--pg-black); font-weight: 700; }
@@ -166,7 +166,7 @@
 }
 
 /* ---------------- Móvil ---------------- */
-.pgm { display: grid; gap: 12px; }
+.pgm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .pgm a { color: inherit; text-decoration: none; }
 .pgm-hello h1 { display: none; }
 .pgm-hello-x { margin: 0; font-family: var(--pg-num); font-size: 22px; font-weight: 700; color: var(--pg-black); }
@@ -233,3 +233,69 @@
 }
 .pgm-fin dl > a.wide { grid-column: 1 / -1; }
 .pg-grid > .pg-panel:only-child { grid-column: 1 / -1; }
+
+/* Valor completo de montos abreviados (siempre visible, sin cursor) */
+.pg-full { display: block; color: #8f8778; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-panel .pg-full, .pg-two .pg-full { color: var(--pg-muted); }
+.pg-fin-row small.pg-sub { color: #8f8778; font-size: 11.5px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Móvil · fecha, avisos, finanzas en tabla, gráfico */
+.pgm-date { margin: 0; color: var(--pg-gold-deep); font-size: 12.5px; font-weight: 600; }
+.pgm-alerts { border: 1px solid var(--pg-line); border-radius: 14px; background: #fff; overflow: hidden; }
+.pgm-alerts > ul { margin: 0; padding: 0; list-style: none; }
+.pgm-alerts > ul > li + li { border-top: 1px solid #f0ece3; }
+.pgm-alert { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pgm-alert:disabled { cursor: default; }
+.pgm-alert > b { display: grid; place-items: center; height: 34px; border-radius: 9px; background: #f3efe6; font-family: var(--pg-num); font-size: 17px; }
+.pgm-alert.bad > b { background: #fbe9e5; color: var(--pg-bad); }
+.pgm-alert strong { display: block; font-size: 14px; font-weight: 700; }
+.pgm-alert small { display: block; color: var(--pg-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pgm-alert .chev { color: var(--pg-muted); transition: transform 0.15s; }
+.pgm-alerts li.open .chev { transform: rotate(180deg); }
+.pgm-alerts li > .pg-list { padding: 0 12px 6px; background: #fcfbf8; }
+.pgm-more { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding: 9px 12px; border-top: 1px solid #f0ece3; color: var(--pg-gold-deep) !important; font-size: 13px; font-weight: 650; }
+/* Nombres completos en el teléfono */
+.pgm-wrap b, .pgm-wrap small { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+
+.pgm-fin2 { border-radius: 14px; background: #121210; color: #f1ece1; padding: 10px 12px 8px; }
+.pgm-fin2 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.pgm-fin2-head { margin: 0; padding: 2px 0 6px; color: #fff; font-family: var(--pg-num); font-size: 14px; font-weight: 700; }
+.pgm-fin2-head small { display: block; color: #9c9483; font-family: Figtree, system-ui, sans-serif; font-size: 11px; font-weight: 500; }
+.pgm-fin2 thead th { padding: 4px 0 6px; color: var(--pg-gold); font-family: var(--pg-num); font-size: 14px; text-align: right; }
+.pgm-fin2 thead th:first-child { width: 38%; }
+.pgm-fin2 thead th small { display: block; color: #9c9483; font-family: Figtree, system-ui, sans-serif; font-size: 10.5px; font-weight: 500; }
+.pgm-fin2 tbody th { padding: 0; text-align: left; font-weight: 500; }
+.pgm-fin2 tbody th a { display: block; padding: 8px 0; color: #cfc8b9 !important; font-size: 12.5px; line-height: 1.25; }
+.pgm-fin2 tbody tr + tr > * { border-top: 1px solid rgb(255 255 255 / 0.07); }
+.pgm-fin2 td { padding: 0; text-align: right; }
+.pgm-amt { display: inline-block; max-width: 100%; padding: 8px 0; border: 0; background: none; color: #fff; font-family: var(--pg-num); font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: normal; word-break: break-word; }
+.pgm-amt.tap { cursor: pointer; text-decoration: underline dotted rgb(198 161 75 / 0.6); text-underline-offset: 3px; }
+.pgm-amt.tap[aria-pressed="true"] { font-size: 12.5px; color: var(--pg-gold); }
+.pgm-amt.ok { color: #9fd3a6; font-size: 13px; }
+.pgm-fin2 tr.bad .pgm-amt.tap { color: #ff9b85; }
+.pgm-note { margin: 6px 0 0; color: #9c9483; font-size: 11.5px; line-height: 1.4; }
+.pgm-chart { border: 1px solid var(--pg-line); border-radius: 14px; background: #fff; }
+.pgm-chart-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 12px; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--pg-ink); cursor: pointer; }
+.pgm-chart-btn svg:first-child { color: var(--pg-gold-deep); }
+.pgm-chart-btn .chev { margin-left: auto; color: var(--pg-muted); transition: transform 0.15s; }
+.pgm-chart-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.pgm-chart-body { display: grid; gap: 8px; padding: 0 10px 12px; }
+.pgm-chart-body .pg-seg { justify-self: start; }
+.pgm-chart-body .pgm-note { color: var(--pg-muted); }
+.pg-chart-box svg.compact .pg-axis { font-size: 11px; }
+.pgm .pg-chart-read { margin-left: 0; width: 100%; }
+.pgm-fin2 h2.pgm-fin2-head { color: #fff; }
+.pgm-fin2 table th, .pgm-fin2 table td { background: transparent !important; border-left: 0; border-right: 0; border-bottom: 0; white-space: normal; vertical-align: middle; }
+.pgm-fin2 thead th { border-top: 0 !important; }
+.pgm-fin2 tbody th a { padding-right: 6px; overflow-wrap: anywhere; }
+.pgm-chart-body { grid-template-columns: minmax(0, 1fr); }
+.pg-chart-box { width: 100%; min-width: 0; }
+.pgm-amt { white-space: nowrap; }
+.pgm-amt.tap[aria-pressed="true"] { white-space: normal; }
+@media (max-width: 359px) {
+  .pgm-fin2 { padding-left: 10px; padding-right: 10px; }
+  .pgm-fin2 thead th:first-child { width: 31%; }
+  .pgm-fin2 tbody th a { font-size: 11.5px; }
+  .pgm-amt { font-size: 12.5px; }
+}

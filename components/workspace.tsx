@@ -46,7 +46,7 @@ import NotificationCenter from "./capitel/notification-center";
 import CurrencySwitch from "./capitel/currency-switch";
 import { roleLabel, canProject } from "@/lib/security";
 import { setExportGate } from "@/lib/export";
-import { dueItems, dueSummary } from "@/lib/vencimientos";
+import { spaceCounts, withView } from "@/lib/panel";
 import { Provider, useApp } from "./enterprise/context";
 import { Logo, Drawer, SearchBox, AuditTrail } from "./enterprise/shared";
 import { requestList, requestStatus, pname, paymentRows } from "@/lib/enterprise";
@@ -132,7 +132,7 @@ function Shell({ section }: { section: string }) {
     return () => setExportGate(null);
   }, [auth.perms, auth.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const buildingSpace = section === "edificios" || (section === "vencimientos" && typeof window !== "undefined" && sessionStorage.getItem("capitel-espacio") === "edificios");
+  const buildingSpace = section === "edificios" || ((section === "vencimientos" || section === "notificaciones") && typeof window !== "undefined" && sessionStorage.getItem("capitel-espacio") === "edificios");
   const groups = [...(buildingSpace ? BLD_GROUPS : DEV_GROUPS), ...SHARED_GROUPS];
   const navGroups = groups.filter((g) => (g.id === "home" ? auth.canSection("resumen") : visibleTabs(g).length > 0));
   const [mobile, setMobile] = useState(false),
@@ -142,7 +142,7 @@ function Shell({ section }: { section: string }) {
   useEffect(() => {
     try {
       if (section === "edificios") sessionStorage.setItem("capitel-espacio", "edificios");
-      else if (section !== "vencimientos" && section !== "seguridad" && section !== "configuracion") sessionStorage.setItem("capitel-espacio", "obra");
+      else if (section !== "vencimientos" && section !== "notificaciones" && section !== "seguridad" && section !== "configuracion") sessionStorage.setItem("capitel-espacio", "obra");
     } catch {}
   }, [section]);
   // Los proyectos nuevos se abren en /proyecto/?id=… (página única en el sitio estático; el id se lee de la consulta).
@@ -195,7 +195,7 @@ function Shell({ section }: { section: string }) {
   const homeHref = hubHref(project);
   const group = homeSection ? DEV_GROUPS[0] : groupOf(section, ALL_GROUPS);
   const lateCount = new Set(
-    paymentRows(state)
+    withView(null, () => paymentRows(state))
       .filter((r) => r.status === "Vencida" && (scope === "all" || r.project === scope))
       .map((r) => r.customerId),
   ).size;
@@ -207,8 +207,10 @@ function Shell({ section }: { section: string }) {
   };
   const certPending = pending.filter((r) => (scope === "all" || r.project === scope) && r.type === "Certificado de obra").length;
   const purchasePending = pending.filter((r) => (scope === "all" || r.project === scope) && r.type === "Compra").length;
-  const dues = dueSummary(dueItems(state));
-  const alertCount = dues.alerts.length;
+  // Avisos del espacio activo (misma fuente que panel, notificaciones y Centro de Vencimientos).
+  const space = buildingSpace ? "edificios" : "obra";
+  const dues = spaceCounts(state, space);
+  const alertCount = dues.alerts;
   const pill = (n: number, label: string, cls = "") => (
     <small className={cls} title={label} aria-label={label}>
       {n}
@@ -223,8 +225,8 @@ function Shell({ section }: { section: string }) {
           ? pill(certPending, `${certPending} certificados pendientes de aprobación`)
           : id === "compras" && purchasePending
             ? pill(purchasePending, `${purchasePending} compras pendientes de aprobación`)
-            : id === "vencimientos" && dues.overdue.length
-              ? pill(dues.overdue.length, `${dues.overdue.length} vencimientos atrasados`, "danger-pill")
+            : id === "vencimientos" && dues.overdue
+              ? pill(dues.overdue, `${dues.overdue} vencimientos atrasados (${buildingSpace ? "edificios · simulación" : "desarrolladora"})`, "danger-pill")
               : null;
   const groupBadge = (g: Group) =>
     g.id === "cobranzas" ? badge("cobros")
@@ -248,13 +250,13 @@ function Shell({ section }: { section: string }) {
             <div className="only-desktop"><CapitelHome /></div>
           </>
         )}
-        {section === "notificaciones" && <NotificationCenter page />}
+        {section === "notificaciones" && <NotificationCenter page space={space} />}
         {section === "presupuestos" && <BudgetView />}
         {section === "informes" && <ReportsView />}
         {section === "vehiculos" && <FleetView />}
         {section === "postventa" && <AftersalesView />}
         {section === "seguridad" && <SecurityCenter />}
-        {section === "vencimientos" && <DueCenter />}
+        {section === "vencimientos" && <DueCenter space={space} />}
         {section === "impuestos" && <TaxesView />}
         {section === "edificios" && <BuildingsView />}
         {section === "cuentas-corrientes" && <AccountsView />}
@@ -382,7 +384,7 @@ function Shell({ section }: { section: string }) {
         <Link href="/resumen" className={section === "resumen" ? "on" : ""}><Home size={20} /><span>Inicio</span></Link>
         <Link href="/vencimientos" className={section === "vencimientos" ? "on" : ""}>
           <CalendarDays size={20} /><span>Vencimientos</span>
-          {dues.overdue.length > 0 && <i>{dues.overdue.length}</i>}
+          {dues.overdue > 0 && <i aria-label={`${dues.overdue} vencidos`}>{dues.overdue}</i>}
         </Link>
         <Link href="/cobros" className={section === "cobros" ? "on" : ""}><Receipt size={20} /><span>Cobros</span></Link>
         <Link href={buildingSpace ? "/edificios" : "/luzzo"} className={section === "luzzo" || section === "edificios" ? "on" : ""}>
@@ -424,7 +426,7 @@ function Shell({ section }: { section: string }) {
             <AuditTrail items={state.audit} />
           </>
         )}
-        {overlay === "alerts" && <NotificationCenter onPick={() => setOverlay("")} />}
+        {overlay === "alerts" && <NotificationCenter space={space} onPick={() => setOverlay("")} />}
         {overlay === "demo" && (
           <section className="acct-section demo-scope">
             <p className="drawer-intro">

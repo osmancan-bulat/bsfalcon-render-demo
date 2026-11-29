@@ -10,23 +10,25 @@ import { useAuthOptional } from "../security/auth";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import { date, moneyIn } from "@/lib/data";
 import { buildingSummary, seedBuildings } from "@/lib/buildings";
-import { DEMO_DATE, WINDOWS, currencySummary, collectionSeries, dueBoard, dueKind, projectStatus, type DueWindow } from "@/lib/panel";
+import { DEMO_DATE, WINDOWS, amountParts, currencySummary, collectionSeries, dueBoard, dueKind, projectStatus, type DueWindow } from "@/lib/panel";
 import type { DueItem } from "@/lib/vencimientos";
 
-/** Monto abreviado en una moneda dada (no depende de la vista activa). */
-export function short(n: number, c: Currency) {
-  const nf = (d: number) => new Intl.NumberFormat("es-PY", { maximumFractionDigits: d });
-  if (c === "PYG") {
-    if (Math.abs(n) >= 1e9) return `₲ ${nf(2).format(n / 1e9)} mil M`;
-    if (Math.abs(n) >= 1e6) return `₲ ${nf(1).format(n / 1e6)} M`;
-    return moneyIn(n, c);
-  }
-  if (Math.abs(n) >= 1e6) return `US$ ${nf(2).format(n / 1e6)} M`;
-  return moneyIn(Math.round(n), c);
+/** Monto abreviado en millones ("M" = millones; nunca "mil M"). */
+export const short = (n: number, c: Currency) => amountParts(n, c).short;
+/** Monto abreviado con su valor completo siempre visible debajo (no depende del cursor). */
+export function Amt({ n, c, as = "b" }: { n: number; c: Currency; as?: "b" | "dd" }) {
+  const a = amountParts(n, c);
+  const Tag = as;
+  return (
+    <>
+      <Tag title={a.full}>{a.short}</Tag>
+      {a.abbreviated && <span className="pg-full">{a.full}</span>}
+    </>
+  );
 }
 export const dayMonth = (iso: string) => date(iso).replace(/ \d{4}$/, "");
-const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
-const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1]}${ym.endsWith("-01") ? ` ${ym.slice(2, 4)}` : ""}`;
+export const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1]}${ym.endsWith("-01") ? ` ${ym.slice(2, 4)}` : ""}`;
 export const totalsText = (t: Partial<Record<Currency, number>>) =>
   CURRENCIES.filter((c) => t[c]).map((c) => moneyIn(t[c]!, c)).join(" · ") || "—";
 
@@ -34,9 +36,15 @@ export function usePanelAccess() {
   const auth = useAuthOptional();
   const can = (m: Parameters<NonNullable<typeof auth>["can"]>[0]) => !auth || auth.can(m, "view");
   return {
-    fin: can("finans"),
-    collect: can("tahsilat") || can("finans"),
-    works: can("hakedis") || can("santiye"),
+    /** Finanzas de la empresa (caja) y de clientes (cobranzas): ambos permisos. */
+    fin: can("finans") && can("tahsilat"),
+    collect: can("tahsilat"),
+    /** Pagos de la empresa: cada categoría según su propio permiso. */
+    pay: can("finans") || can("hakedis") || can("impuesto") || can("arac"),
+    dueCat: (cat: string) =>
+      cat === "Impuestos" ? can("impuesto") : cat.startsWith("Vehículos") ? can("arac") : cat === "Proveedores" ? can("hakedis") || can("finans") : true,
+    works: can("hakedis"),
+    budget: can("presupuesto"),
     building: can("edificio"),
   };
 }
@@ -65,7 +73,7 @@ export default function CapitelHome() {
         <nav className="pg-actions" aria-label="Acciones rápidas">
           {access.collect && <Link className="pg-btn gold" href="/cobros"><Wallet size={16} /> Registrar cobro</Link>}
           <Link className="pg-btn" href="/unidades" onClick={() => setProject("luzzo")}><FilePlus2 size={16} /> Nueva venta</Link>
-          {access.fin && <Link className="pg-btn" href="/presupuestos"><ReceiptText size={16} /> Registrar gasto</Link>}
+          {access.budget && <Link className="pg-btn" href="/presupuestos"><ReceiptText size={16} /> Registrar gasto</Link>}
           <Link className="pg-btn" href="/vencimientos"><CalendarDays size={16} /> Vencimientos</Link>
         </nav>
       </header>
@@ -74,7 +82,7 @@ export default function CapitelHome() {
         <section className="pg-fin" aria-label="Finanzas por moneda">
           <div className="pg-fin-head">
             <h2>Finanzas por moneda</h2>
-            <small>Cada fila en su moneda · USD y PYG no se suman</small>
+            <small>Cada fila en su moneda · USD y PYG no se suman · M = millones</small>
           </div>
           <div className="pg-fin-table" role="table">
             <div className="pg-fin-row pg-fin-labels" role="row">
@@ -83,28 +91,29 @@ export default function CapitelHome() {
               <span role="columnheader">Cobrado</span>
               <span role="columnheader">Saldo por cobrar</span>
               <span role="columnheader">Vencido</span>
-              <span role="columnheader">Cobrado en {MONTHS[Number(DEMO_DATE.slice(5, 7)) - 1]}.</span>
+              <span role="columnheader">Cuotas de {MONTHS[Number(DEMO_DATE.slice(5, 7)) - 1]}.</span>
               <span role="columnheader">Caja y bancos</span>
             </div>
             {sums.map((x) => (
               <div className="pg-fin-row" role="row" key={x.currency}>
                 <span role="cell" className="pg-cur"><b>{x.currency}</b><small>{x.contracts} contratos</small></span>
-                <Link role="cell" data-l="Contratado" href="/contratos" onClick={go(x.currency)}><b>{short(x.contracted, x.currency)}</b><small>precio de contratos firmados</small></Link>
+                <Link role="cell" data-l="Contratado" href="/contratos" onClick={go(x.currency)}><Amt n={x.contracted} c={x.currency} /><small>precio de contratos firmados</small></Link>
                 <Link role="cell" data-l="Cobrado" href="/cuentas-corrientes" onClick={go(x.currency)}>
-                  <b>{short(x.collected, x.currency)}</b>
+                  <Amt n={x.collected} c={x.currency} />
                   <small>{x.contracted ? Math.round((x.collected / x.contracted) * 100) : 0} % del contratado</small>
                   <i className="pg-meter"><i style={{ width: `${x.contracted ? Math.min(100, (x.collected / x.contracted) * 100) : 0}%` }} /></i>
                 </Link>
-                <Link role="cell" data-l="Saldo por cobrar" href="/cuentas-corrientes" onClick={go(x.currency)}><b>{short(x.balance, x.currency)}</b><small>incluye saldo contra entrega</small></Link>
+                <Link role="cell" data-l="Saldo por cobrar" href="/cuentas-corrientes" onClick={go(x.currency)}><Amt n={x.balance} c={x.currency} /><small>incluye saldo contra entrega</small></Link>
                 <Link role="cell" data-l="Vencido" href="/cobros?estado=Vencida" onClick={go(x.currency)} className={x.overdue ? "bad" : ""}>
                   <b>{x.overdue ? moneyIn(x.overdue, x.currency) : "Sin atrasos"}</b>
                   <small>{x.overdue ? `${x.overdueCount} pagos · ${x.overdueClients} clientes` : "al " + dayMonth(DEMO_DATE)}</small>
                 </Link>
-                <Link role="cell" data-l="Cobrado en el mes de la demo" href="/cobros" onClick={go(x.currency)}>
-                  <b>{short(x.monthCollected, x.currency)}</b>
-                  <small>vence en el mes {short(x.monthExpected, x.currency)} · falta {short(x.monthPending, x.currency)}</small>
+                <Link role="cell" data-l="Cuotas del mes de la demo" href="/cobros" onClick={go(x.currency)}>
+                  <Amt n={x.monthPaid} c={x.currency} />
+                  <small>pagado de {moneyIn(x.monthExpected, x.currency)} que vence · falta {moneyIn(x.monthPending, x.currency)}</small>
+                  <small className="pg-sub">Ingresos de caja del mes: {moneyIn(x.monthInflow, x.currency)} (incluye atrasos y adelantos)</small>
                 </Link>
-                <Link role="cell" data-l="Caja y bancos" href="/caja" onClick={go(x.currency)}><b>{short(x.cash, x.currency)}</b><small>saldo calculado de caja</small></Link>
+                <Link role="cell" data-l="Caja y bancos" href="/caja" onClick={go(x.currency)}><Amt n={x.cash} c={x.currency} /><small>saldo calculado de caja</small></Link>
               </div>
             ))}
           </div>
@@ -193,13 +202,14 @@ export default function CapitelHome() {
                   ))}
                 </ul>
               </div>
-              {access.works && (
+              {access.budget && (
                 <div>
                   <span className="pg-k">Presupuesto de obra</span>
-                  <b className="pg-big">{short(luzzo.budget.spent, "PYG")}</b>
-                  <small>ejecutado de {short(luzzo.budget.budget, "PYG")} ({Math.round(luzzo.budget.usedRate * 100)} %)</small>
+                  <b className="pg-big" title={amountParts(luzzo.budget.spent, "PYG").full}>{short(luzzo.budget.spent, "PYG")}</b>
+                  <span className="pg-full">{amountParts(luzzo.budget.spent, "PYG").full}</span>
+                  <small>ejecutado de {moneyIn(luzzo.budget.budget, "PYG")} ({Math.round(luzzo.budget.usedRate * 100)} %)</small>
                   <i className="pg-meter wide"><i style={{ width: `${Math.min(100, luzzo.budget.usedRate * 100)}%` }} /></i>
-                  <small>Aprobado sin pagar: {short(luzzo.budget.committed, "PYG")}</small>
+                  <small>Aprobado sin pagar: {moneyIn(luzzo.budget.committed, "PYG")}</small>
                 </div>
               )}
             </div>
@@ -235,10 +245,12 @@ export function DueBoardPanel({ board, access, compactView = false }: { board: B
   const [w, setW] = useState<DueWindow>(board.windows.vencidos.items.length ? "vencidos" : "7");
   const cur = board.windows[w];
   const cobros = access.collect ? cur.cobros : [];
-  const pagos = access.fin ? cur.pagos : cur.pagos.filter((d) => dueKind(d) === "aviso");
-  const count = (id: DueWindow) => (access.collect ? board.windows[id].cobros.length : 0) + (access.fin ? board.windows[id].pagos.length : board.windows[id].pagos.filter((d) => dueKind(d) === "aviso").length);
+  const seePago = (d: DueItem) => dueKind(d) === "aviso" || (access.pay && access.dueCat(d.cat));
+  const pagos = cur.pagos.filter(seePago);
+  const pagoTotals = pagos.reduce<Partial<Record<Currency, number>>>((t, d) => (d.amount && d.currency ? { ...t, [d.currency]: (t[d.currency] ?? 0) + d.amount } : t), {});
+  const count = (id: DueWindow) => (access.collect ? board.windows[id].cobros.length : 0) + board.windows[id].pagos.filter(seePago).length;
   const max = compactView ? 3 : 5;
-  const ver = { vencidos: "Vencidos", hoy: "Hoy", "7": "Próximos 7 días", "30": "Próximos 30 días" }[w];
+  const ver = WINDOWS.find((x) => x.id === w)!.bucket;
   return (
     <section className={`pg-panel pg-due ${compactView ? "compact" : ""}`} aria-label="Vencimientos">
       <header>
@@ -256,7 +268,7 @@ export function DueBoardPanel({ board, access, compactView = false }: { board: B
       </div>
       <div className="pg-due-cols">
         {access.collect && <DueColumn title="A cobrar · clientes" items={cobros} totals={cur.cobroTotals} max={max} />}
-        <DueColumn title={access.fin ? "A pagar · empresa" : "Recordatorios"} items={pagos} totals={access.fin ? cur.pagoTotals : {}} max={max} />
+        <DueColumn title={access.pay ? "A pagar · empresa" : "Recordatorios"} items={pagos} totals={pagoTotals} max={max} />
       </div>
     </section>
   );
@@ -271,7 +283,7 @@ function DueColumn({ title, items, totals, max }: { title: string; items: DueIte
           <li key={d.id}>
             <Link href={d.href}>
               <span className={`pg-date ${d.due < DEMO_DATE ? "bad" : ""}`}>{dayMonth(d.due)}</span>
-              <span><b>{d.title}</b><small>{d.cat}</small></span>
+              <span><b title={d.title}>{d.title}</b><small>{d.cat}</small></span>
               {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}
             </Link>
           </li>
@@ -284,8 +296,8 @@ function DueColumn({ title, items, totals, max }: { title: string; items: DueIte
 }
 
 /** Barras mensuales: cobrado (sólido) y pendiente (dorado rayado). Sin librerías; escala desde 0. */
-export function CollectionChart({ points, currency, height = 220 }: { points: { month: string; actual: number | null; expected: number | null; current: boolean }[]; currency: Currency; height?: number }) {
-  const W = 640, H = height, top = 14, bottom = 26, left = 64;
+export function CollectionChart({ points, currency, compact = false }: { points: { month: string; actual: number | null; expected: number | null; current: boolean }[]; currency: Currency; compact?: boolean }) {
+  const W = compact ? 360 : 640, H = compact ? 200 : 220, top = 14, bottom = 26, left = compact ? 46 : 64;
   const max = Math.max(1, ...points.map((p) => (p.actual ?? 0) + (p.expected ?? 0)));
   const step = niceStep(max / 3);
   const ceil = step * Math.ceil(max / step);
@@ -295,7 +307,7 @@ export function CollectionChart({ points, currency, height = 220 }: { points: { 
   const h = hover !== null ? points[hover] : null;
   return (
     <div className="pg-chart-box">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Cobranza mensual en ${currency}`} preserveAspectRatio="none">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Cobranza mensual en ${currency}`} className={compact ? "compact" : ""}>
         <defs>
           <pattern id="pg-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="#f3ead4" />
@@ -312,11 +324,11 @@ export function CollectionChart({ points, currency, height = 220 }: { points: { 
           const x = left + i * bw + bw * 0.18, w = bw * 0.64;
           const a = p.actual ?? 0, e = p.expected ?? 0;
           return (
-            <g key={p.month} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0} aria-label={`${monthLabel(p.month)}: cobrado ${p.actual !== null ? moneyIn(a, currency) : "—"}, pendiente ${p.expected !== null ? moneyIn(e, currency) : "—"}`}>
+            <g key={p.month} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === i ? null : i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0} aria-label={`${monthLabel(p.month)}: cobrado ${p.actual !== null ? moneyIn(a, currency) : "—"}, pendiente ${p.expected !== null ? moneyIn(e, currency) : "—"}`}>
               <rect x={left + i * bw} y={top} width={bw} height={H - top - bottom} className={`pg-hit ${hover === i ? "on" : ""}`} />
               {a > 0 && <rect x={x} y={y(a)} width={w} height={y(0) - y(a)} rx="2" className="pg-bar-actual" />}
               {e > 0 && <rect x={x} y={y(a + e)} width={w} height={y(a) - y(a + e)} rx="2" fill="url(#pg-hatch)" className="pg-bar-expected" />}
-              <text x={left + i * bw + bw / 2} y={H - 8} textAnchor="middle" className={`pg-axis ${p.current ? "cur" : ""}`}>{monthLabel(p.month)}</text>
+              <text x={left + i * bw + bw / 2} y={H - 8} textAnchor="middle" className={`pg-axis ${p.current ? "cur" : ""}`}>{compact ? monthLabel(p.month).slice(0, 3) : monthLabel(p.month)}</text>
             </g>
           );
         })}
@@ -329,7 +341,7 @@ export function CollectionChart({ points, currency, height = 220 }: { points: { 
       <div className="pg-chart-legend">
         <span><i className="actual" /> Cobrado</span>
         <span><i className="expected" /> Pendiente de cobro</span>
-        <span className="pg-chart-read">{h ? `${monthLabel(h.month)}: ${h.actual !== null ? `cobrado ${moneyIn(h.actual, currency)}` : ""}${h.actual !== null && h.expected !== null ? " · " : ""}${h.expected !== null ? `pendiente ${moneyIn(h.expected, currency)}` : ""}` : "Pase el cursor sobre un mes para ver el detalle"}</span>
+        <span className="pg-chart-read">{h ? `${monthLabel(h.month)}: ${h.actual !== null ? `cobrado ${moneyIn(h.actual, currency)}` : ""}${h.actual !== null && h.expected !== null ? " · " : ""}${h.expected !== null ? `pendiente ${moneyIn(h.expected, currency)}` : ""}` : "Toque o pase el cursor sobre un mes para ver el detalle"}</span>
       </div>
     </div>
   );

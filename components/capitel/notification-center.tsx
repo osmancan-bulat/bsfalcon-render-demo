@@ -8,12 +8,13 @@ import { BellRing, ChevronRight, Smartphone } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { SNAPSHOT } from "@/lib/enterprise";
 import { date, moneyIn } from "@/lib/data";
-import { dueItems, dueSummary, bucketOfDue, type DueItem } from "@/lib/vencimientos";
+import { dueSummary, bucketOfDue, type DueItem } from "@/lib/vencimientos";
+import { spaceDues, type Space } from "@/lib/panel";
 
-export default function NotificationCenter({ page = false, onPick }: { page?: boolean; onPick?: () => void }) {
+export default function NotificationCenter({ page = false, onPick, space = "obra" }: { page?: boolean; onPick?: () => void; space?: Space }) {
   const { state } = useApp();
   const router = useRouter();
-  const s = dueSummary(dueItems(state));
+  const s = dueSummary(spaceDues(state, space));
   const [msg, setMsg] = useState("");
   const open = (d: DueItem) => {
     onPick?.();

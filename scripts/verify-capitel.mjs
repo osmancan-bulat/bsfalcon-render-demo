@@ -22,7 +22,8 @@ import {
   activeReceipts,
 } from "../lib/enterprise.ts";
 import { financialReport } from "../lib/reports.ts";
-import { currencySummary, collectionSeries, dueBoard, projectStatus, inWindow, dueKind, DEMO_DATE } from "../lib/panel.ts";
+import { currencySummary, collectionSeries, dueBoard, projectStatus, inWindow, dueKind, DEMO_DATE, spaceDues, spaceCounts, amountParts } from "../lib/panel.ts";
+import { SECTION_MODULE, actionRequirement, MODULES } from "../lib/security.ts";
 import { PORTFOLIO, LUZZO_FACTS, COMPANY } from "../lib/portfolio.ts";
 import { units, unitById, LUZZO_TYPES } from "../lib/units.ts";
 import { setCurrencyView, toPyg, toUsd, DEFAULT_FX } from "../lib/currency.ts";
@@ -404,7 +405,8 @@ test("Panel: a collection and its reversal move collected, month figures and cha
   s = applyAction(s, { type: "receipt", installmentId: row.installmentId, amount: row.remaining, method: "Transferencia bancaria", reference: "T-1" });
   const after = currencySummary(s, "USD");
   assert.equal(after.collected, r2(before.collected + row.remaining));
-  assert.equal(after.monthCollected, r2(before.monthCollected + row.remaining));
+  assert.equal(after.monthInflow, r2(before.monthInflow + row.remaining));
+  assert.equal(after.monthPaid, before.monthPaid, "paying an October debt does not count as paying November installments");
   assert.equal(after.overdue, r2(before.overdue - row.remaining));
   assert.equal(collectionSeries(s, "USD").points.find((p) => p.current).actual, r2(chartBefore + row.remaining));
   assert.equal(currencySummary(s, "PYG").collected, currencySummary(seed(), "PYG").collected, "PYG untouched");
@@ -413,7 +415,7 @@ test("Panel: a collection and its reversal move collected, month figures and cha
   const rev = currencySummary(s, "USD");
   assert.equal(rev.collected, before.collected);
   assert.equal(rev.overdue, before.overdue);
-  assert.equal(rev.monthCollected, before.monthCollected);
+  assert.equal(rev.monthInflow, before.monthInflow);
   assert.equal(collectionSeries(s, "USD").points.find((p) => p.current).actual, chartBefore);
 });
 
@@ -428,15 +430,14 @@ test("Panel: chart shows collected for 6 past months and pending for the next 6,
   assert.equal(overdue, currencySummary(s, "USD").overdue);
 });
 
-test("Panel: due windows are exact, 30 days includes the first 7, building simulation is kept apart", () => {
+test("Panel: due windows are exact and do not overlap (1–7 and 8–30), building simulation is kept apart", () => {
   const s = seed();
   const b = dueBoard(s);
   assert(b.windows.vencidos.items.every((d) => d.due < DEMO_DATE));
   assert(b.windows.hoy.items.every((d) => d.due === DEMO_DATE));
-  const ids30 = new Set(b.windows["30"].items.map((d) => d.id));
-  assert(b.windows["7"].items.every((d) => ids30.has(d.id)), "30 incluye 7");
-  assert(b.windows.hoy.items.every((d) => !ids30.has(d.id)), "hoy no está en 1–30");
-  assert(inWindow({ due: "2026-11-22" }, "7") && !inWindow({ due: "2026-11-23" }, "7") && inWindow({ due: "2026-12-15" }, "30") && !inWindow({ due: "2026-12-16" }, "30"));
+  const ids = Object.values(b.windows).flatMap((w) => w.items.map((d) => d.id));
+  assert.equal(new Set(ids).size, ids.length, "windows do not overlap");
+  assert(inWindow({ due: "2026-11-22" }, "7") && !inWindow({ due: "2026-11-23" }, "7") && inWindow({ due: "2026-11-23" }, "30") && inWindow({ due: "2026-12-15" }, "30") && !inWindow({ due: "2026-12-16" }, "30"));
   const all = Object.values(b.windows).flatMap((w) => w.items);
   assert(all.every((d) => dueKind(d) !== "edificio"), "no building items in company board");
   assert(b.windows.vencidos.cobros.every((d) => d.cat === "Cuotas de clientes" || d.cat === "Contratos"));
@@ -465,15 +466,86 @@ test("Panel: LUZZO status updates with sales, expenses and construction progress
 });
 
 test("Panel: company financial blocks are gated by role; roles without finance do not see them", () => {
-  for (const r of ["sales", "buildings", "viewer"]) assert.equal(ROLE_DEFAULTS[r].modules.finans, "none", r);
+  for (const r of ["sales", "buildings", "viewer", "architect"]) assert.equal(ROLE_DEFAULTS[r].modules.finans, "none", r);
   assert.equal(ROLE_DEFAULTS.admin.modules.finans, "edit");
   const home = fs.readFileSync("components/capitel/home.tsx", "utf8");
   const mobile = fs.readFileSync("components/capitel/mobile-home.tsx", "utf8");
   assert(/access\.fin \? \(\s*<section className="pg-fin"/.test(home), "finance table gated");
   assert(/\{access\.fin && \(\s*<section className="pg-panel pg-chart"/.test(home), "chart gated");
-  assert(/\{access\.fin && \(\s*<section className="pgm-fin"/.test(mobile) && /\{access\.fin && \(\s*<Link href="\/caja"/.test(mobile), "mobile finance and cash gated");
-  assert(/access\.fin \? cur\.pagos/.test(home), "company payments gated");
+  assert(/\{access\.fin && \(\s*<section className="pgm-fin2"/.test(mobile) && /\{access\.fin && \(\s*<section className="pgm-chart"/.test(mobile), "mobile finance, cash and chart gated");
+  assert(/access\.pay && access\.dueCat\(d\.cat\)/.test(home) && /access\.dueCat\(d\.cat\)/.test(mobile), "company payments gated per category");
+  assert(/cat === "Impuestos" \? can\("impuesto"\)/.test(home), "taxes follow the Impuestos permission");
   assert(!/(\d{3}\.\d{3}|US\$ \d)/.test(home + mobile), "no hard-coded amounts in panel sources");
+});
+
+test("Notifications: menu badge, bell, notification center, due center and panel share one source per workspace", () => {
+  const s = seed();
+  const obra = spaceDues(s, "obra").filter((d) => !d.done), edif = spaceDues(s, "edificios").filter((d) => !d.done);
+  assert(obra.every((d) => dueKind(d) !== "edificio") && edif.every((d) => dueKind(d) === "edificio"));
+  const b = dueBoard(s);
+  assert.equal(spaceCounts(s, "obra").overdue, b.windows.vencidos.items.length, "badge = panel vencidos");
+  assert.equal(spaceCounts(s, "obra").today, b.windows.hoy.items.length);
+  assert.equal(spaceCounts(s, "edificios").overdue, b.building.overdue, "building notifications counted apart");
+  assert(spaceCounts(s, "edificios").overdue > 0 && spaceCounts(s, "obra").overdue === 8);
+  // Same counts whatever currency the screen shows
+  assert.equal(inView("USD", () => spaceCounts(s, "obra").overdue), inView("PYG", () => spaceCounts(s, "obra").overdue));
+  for (const f of ["components/workspace.tsx", "components/capitel/notification-center.tsx", "components/capitel/due-center.tsx"]) {
+    const src = fs.readFileSync(f, "utf8");
+    assert(!/dueItems\(state\)/.test(src), `${f} must use spaceDues/spaceCounts`);
+    assert(/space(Dues|Counts)\(state, space\)/.test(src), `${f} scoped by workspace`);
+  }
+});
+
+test("Monthly figures: paid/pending of this month's installments are not distorted by old debts or early payments", () => {
+  let s = seed();
+  const base = currencySummary(s, "USD");
+  assert.equal(r2(base.monthPaid + base.monthPending), base.monthExpected);
+  // Early payment of a December installment
+  const dec = inView("USD", () => paymentRows(s).find((r) => r.installmentId && r.remaining > 0 && r.due.startsWith("2026-12")));
+  s = applyAction(s, { type: "receipt", installmentId: dec.installmentId, amount: dec.remaining, method: "Transferencia bancaria", reference: "ADEL" });
+  const early = currencySummary(s, "USD");
+  assert.equal(early.monthPaid, base.monthPaid, "advance does not inflate this month's paid");
+  assert.equal(early.monthPending, base.monthPending);
+  assert.equal(early.monthInflow, r2(base.monthInflow + dec.remaining), "but it is cash received this month");
+  // Paying a November installment moves paid and pending
+  const nov = inView("USD", () => paymentRows(s).find((r) => r.installmentId && r.remaining > 0 && r.due.startsWith("2026-11") && r.due >= DEMO_DATE));
+  s = applyAction(s, { type: "receipt", installmentId: nov.installmentId, amount: 100, method: "Transferencia bancaria", reference: "NOV" });
+  const after = currencySummary(s, "USD");
+  assert.equal(after.monthPaid, r2(base.monthPaid + 100));
+  assert.equal(after.monthPending, r2(base.monthPending - 100));
+  assert.equal(after.monthExpected, base.monthExpected);
+});
+
+test("Amounts: readable millions (no 'mil M') and the full value is always available", () => {
+  assert.deepEqual(amountParts(3850000000, "PYG"), { short: "₲ 3.850 M", full: "₲ 3.850.000.000", abbreviated: true });
+  assert.equal(amountParts(66140000, "PYG").short, "₲ 66,1 M");
+  assert.equal(amountParts(2719000, "USD").short, "US$ 2,72 M");
+  assert.deepEqual(amountParts(978563, "USD"), { short: "US$ 978.563", full: "US$ 978.563", abbreviated: false });
+  assert.equal(amountParts(180000, "PYG").short, "₲ 180.000");
+  const src = ["components/capitel/home.tsx", "components/capitel/mobile-home.tsx", "lib/panel.ts"].map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  assert(!/mil M`/.test(src), "no 'mil M' formatter left");
+  assert(/className="pg-full"/.test(src) && /aria-label=\{a\.full\}/.test(src), "full value visible on desktop and on tap on the phone");
+});
+
+test("Roles: architect gets budget, works and certificates but not company cash or client finances; owner can grant per user", () => {
+  const a = { role: "architect" };
+  assert.equal(SECTION_MODULE.presupuestos, "presupuesto");
+  assert.equal(SECTION_MODULE.caja, "finans");
+  assert(MODULES.some((m) => m.id === "presupuesto"));
+  const p = effectivePermissions(a).modules;
+  assert.equal(p.presupuesto, "edit");
+  assert.equal(p.hakedis, "edit");
+  assert.equal(p.santiye, "edit");
+  for (const m of ["finans", "tahsilat", "satis", "rapor"]) assert.equal(p[m], "none", m);
+  assert.equal(actionRequirement("expense").module, "presupuesto");
+  assert.equal(checkAction(a, "expense"), null, "architect can record construction expenses");
+  assert(checkAction(a, "receipt"), "but not client collections");
+  assert.equal(effectivePermissions({ role: "finance" }).modules.presupuesto, "edit");
+  assert.equal(effectivePermissions({ role: "sales" }).modules.presupuesto, "none");
+  // Per-user override from the Security Center
+  assert.equal(effectivePermissions({ role: "architect", overrides: { finans: "view" } }).modules.finans, "view");
+  const budget = fs.readFileSync("components/falcon/BudgetView.tsx", "utf8");
+  assert(/showIncome && <div className="fc-kpi">/.test(budget), "sales income hidden without collections permission");
 });
 
 console.log(`${checks} Capitel Urbano suites passed.`);
