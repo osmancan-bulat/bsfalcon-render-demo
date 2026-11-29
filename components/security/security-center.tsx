@@ -32,6 +32,7 @@ type Tab = (typeof TABS)[number][0];
 const dt = (t?: number) => (t ? new Date(t).toLocaleString("es-PY", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const FLAG_LABELS: [keyof Flags, string][] = [
   ["sensitiveDocs", "Ver documentos sensibles"],
+  ["quotes", "Imprimir cotizaciones para clientes"],
   ["download", "Descargar / imprimir / exportar CSV"],
   ["approve", "Aprobar y pagar"],
   ["manageUsers", "Gestionar usuarios y permisos"],

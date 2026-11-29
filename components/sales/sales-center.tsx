@@ -102,7 +102,7 @@ export default function SalesCenter() {
     .filter((o) => !q || norm(`${o.client} ${o.id} ${o.unit ? unitShort(o.unit) : ""} ${o.unit && o.kind === "Contrato" ? contractNumber(o.id) : ""} ${pname(o.project)} ${o.seller}`).includes(norm(q)))
     .filter((o) => focus !== "hot" || o.hot)
     .filter((o) => focus !== "approve" || o.approve)
-    .filter((o) => focus !== "sign" || o.sign)
+    .filter((o) => focus !== "sign" || (o.kind === "Contrato" && !o.signed))
     .filter((o) => focus !== "signed" || o.signed)
     .filter((o) => focus === "signed" || kind === "Contrato" || status === "Activo" || !o.signed || !!q)
     .sort((a, b) => Number(!!b.hot) - Number(!!a.hot) || Number(!!b.approve) - Number(!!a.approve) || b.date.localeCompare(a.date));
@@ -113,6 +113,7 @@ export default function SalesCenter() {
     res: base.filter((o) => o.kind === "Reserva"),
     approve: base.filter((o) => o.approve),
     sign: base.filter((o) => o.sign),
+    unsigned: base.filter((o) => o.kind === "Contrato" && !o.signed),
     signed: base.filter((o) => o.signed),
     hot: base.filter((o) => o.hot),
   };
@@ -158,9 +159,9 @@ export default function SalesCenter() {
         <dl className="sl-metrics">
           <Metric id="leads" label="Interesados activos" n={k.leads.length} sub={`${k.leads.filter((o) => o.hot).length} para contactar`} />
           <Metric id="quotes" label="Cotizaciones vigentes" n={k.quotes.length} sub={curText(k.quotes) || undefined} />
-          <Metric id="res" label="Reservas activas" n={k.res.length} sub={`${k.res.filter((o) => o.hot).length} vencen o vencieron`} />
+          <Metric id="res" label="Reservas" n={k.res.length} sub={`${k.res.filter((o) => o.status === "Activa").length} activas · ${k.res.filter((o) => o.status === "Vencida").length} vencidas (bloquean)`} />
           <Metric id="approve" label="Por aprobar" n={k.approve.length} sub="contratos, precios, adendas" />
-          <Metric id="sign" label="Por firmar" n={k.sign.length} sub={curText(k.sign) || undefined} />
+          <Metric id="sign" label="Contratos sin firmar" n={k.unsigned.length} sub={`${k.unsigned.filter((o) => o.status === "Pendiente de firma").length} por firmar · ${k.unsigned.filter((o) => o.status === "Aprobado").length} aprobados · ${k.unsigned.filter((o) => o.status === "Pendiente de aprobación").length} en aprobación · ${k.unsigned.filter((o) => o.status === "Borrador").length} borradores`} />
           <Metric id="signed" label="Ventas firmadas" n={k.signed.length} sub={curText(k.signed) || undefined} />
           <Metric id="hot" label="Vencen pronto" n={k.hot.length} sub="72 h · 3 días · contactos" />
         </dl>
@@ -426,7 +427,7 @@ function QuoteDrawer({ id, onClose, onSale, onClient }: { id: string; onClose: (
         </dl>
         <p className="muted small">La cotización no reserva la unidad. Al convertirla se trasladan cliente, unidad, precio, moneda y plan.</p>
         <div className="sl-inline">
-          {acc.docs && <Link className="btn small" href={`/documento/?tipo=cotizacion&id=${x.id}`} target="_blank"><FileText size={14} /> Ver / imprimir</Link>}
+          {acc.quotes && <Link className="btn small" href={`/documento/?tipo=cotizacion&id=${x.id}`} target="_blank"><FileText size={14} /> Ver / imprimir</Link>}
           {cl && <button className="btn small ghost" onClick={() => onClient(cl.id)}>Ficha del cliente</button>}
           {acc.salesEdit && st === "Vigente" && <button className="btn small primary" onClick={() => onSale(x.id)}>Iniciar venta</button>}
           {acc.salesEdit && st === "Vigente" && <Link className="btn small" href={`/unidades/?unidad=${x.unitId}`}>Reservar la unidad</Link>}

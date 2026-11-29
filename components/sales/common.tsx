@@ -23,6 +23,8 @@ export function useSalesAccess() {
     projects: auth?.user?.projects ?? [],
     /** Documentos sensibles (cotización, contrato) y su impresión. */
     docs: !auth || !!auth.perms?.flags.sensitiveDocs,
+    /** Cotizaciones para el cliente: ver e imprimir/guardar en PDF (permiso propio). */
+    quotes: !auth || !!auth.perms?.flags.quotes || (!!auth.perms?.flags.sensitiveDocs && !!auth.perms?.flags.download),
   };
 }
 

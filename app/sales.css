@@ -241,3 +241,10 @@
   .sl-file-actions { width: 100%; }
   .sl-file-actions .btn { flex: 1 1 auto; }
 }
+@media print {
+  .doc-page h3 { break-after: avoid; page-break-after: avoid; }
+  .doc-schedule thead { display: table-header-group; }
+  .doc-schedule tfoot { display: table-row-group; }
+  .doc-signatures, .doc-legal, .doc-quote-hero, .doc-two { break-inside: avoid; page-break-inside: avoid; }
+}
+@media print { html, body { background: #fff !important; } }

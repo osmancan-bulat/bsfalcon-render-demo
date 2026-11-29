@@ -21,6 +21,8 @@ export type Flags = {
   approve: boolean;
   /** Gestionar usuarios y permisos. */
   manageUsers: boolean;
+  /** Ver e imprimir/guardar en PDF cotizaciones para el cliente (sin abrir contratos, recibos ni exportaciones). */
+  quotes?: boolean;
 };
 export type Permissions = { modules: Record<ModuleId, Level>; flags: Flags };
 
@@ -59,7 +61,7 @@ const perms = (modules: Partial<Record<ModuleId, Level>>, base: Level, flags: Fl
   flags,
 });
 export const ROLE_DEFAULTS: Record<RoleId, Permissions> = {
-  admin: perms({}, "edit", { sensitiveDocs: true, download: true, approve: true, manageUsers: true }),
+  admin: perms({}, "edit", { sensitiveDocs: true, download: true, approve: true, manageUsers: true, quotes: true }),
   architect: perms(
     { genel: "view", projeler: "edit", santiye: "edit", hakedis: "edit", presupuesto: "edit", belge: "edit", takvim: "edit", arac: "view", edificio: "view" },
     "none",
@@ -73,7 +75,7 @@ export const ROLE_DEFAULTS: Record<RoleId, Permissions> = {
   sales: perms(
     { genel: "view", projeler: "view", satis: "edit", tahsilat: "view", takvim: "edit", belge: "view" },
     "none",
-    { sensitiveDocs: true, download: false, approve: false, manageUsers: false },
+    { sensitiveDocs: true, download: false, approve: false, manageUsers: false, quotes: true },
   ),
   buildings: perms(
     { genel: "view", projeler: "view", edificio: "edit", takvim: "edit", belge: "view" },

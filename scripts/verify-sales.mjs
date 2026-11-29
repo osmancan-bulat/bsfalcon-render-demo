@@ -268,4 +268,26 @@ test("PYG receipts never show the dollar sign", () => {
   assert(activeReceipts(s).some((r) => r.reference === "R-PYG"));
 });
 
+test("Quote → reservation → contract → signature keeps the payment plan and the parkings end to end", () => {
+  let s = seed();
+  const u = free(s);
+  s = applyAction(s, { type: "client-create", client: { name: "Cadena Prueba", doc: "1.234.567" }, actor: SELLER });
+  const cid = clientsOf(s).at(-1).id;
+  const custom = plan({ count: 3, amounts: [40000, 40000, u.listPrice - 30000 - 80000], dues: ["2027-01-10", "2027-04-10", "2027-07-10"] });
+  s = applyAction(s, { type: "quote-create", quote: { clientId: cid, unitId: u.id, currency: "USD", price: u.listPrice, plan: custom, notes: "" }, actor: SELLER });
+  const q = quotesOf(s).at(-1);
+  s = applyAction(s, { type: "reservation-create", unitId: u.id, customer: { name: "Cadena Prueba", doc: "1.234.567" }, currency: "USD", price: q.price, actor: SELLER });
+  const r = reservationsOf(s).at(-1);
+  s = applyAction(s, { type: "contract", status: "Borrador", reservationId: r.id, quoteId: q.id, clientId: cid, record: sale(u, { name: "Cadena Prueba", plan: q.plan, price: q.price }), actor: SELLER });
+  assert.equal(quotesOf(s).at(-1).status, "Convertida");
+  assert.deepEqual(s.contractParkings[u.id], r.parkings, "parkings from the reservation");
+  assert.deepEqual(s.contractParkings[u.id], q.parkings, "same parkings as quoted");
+  s = sign(s, u.id);
+  const snap = s.contractSnapshots[u.id];
+  assert.deepEqual(snap.rows.map((x) => [x.due, x.amount]), [["2027-01-10", 40000], ["2027-04-10", 40000], ["2027-07-10", u.listPrice - 110000]]);
+  assert.deepEqual(installmentList(s).filter((i) => i.customerId === u.id).map((i) => [i.due, i.amount]), snap.rows.map((x) => [x.due, x.amount]));
+  assert.equal(snap.parkings.length, r.parkings.length);
+  assert.equal(contractClientOf(s)[u.id], cid);
+});
+
 console.log(`${checks} sales checks passed.`);

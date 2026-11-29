@@ -6,6 +6,8 @@ const STEP_TR: Record<string, string> = { Cliente: "Müşteri", Inmueble: "Gayri
 export const TR_PATTERNS_SALES: [RegExp, string][] = [
   ...Object.entries(STEP_TR).map(([es, tr]) => [new RegExp(`^Paso ([0-9]) de ([0-9]) · ${es}$`), `Adım $1 / $2 · ${tr}`] as [RegExp, string]),
   [/^(\d+) meses$/, "$1 ay"],
+  [/^(\d+) activas · (\d+) vencidas \(bloquean\)$/, "$1 aktif · $2 süresi dolmuş (bloke)"],
+  [/^(\d+) por firmar · (\d+) aprobados · (\d+) en aprobación · (\d+) borradores$/, "$1 imza bekliyor · $2 onaylı · $3 onayda · $4 taslak"],
   [/^(\d+) partes$/, "$1 parça"],
   [/^CLIENTE · (CLI-\d+)$/, "MÜŞTERİ · $1"],
   [/^INTERESADO · (INT-\d+)$/, "POTANSİYEL MÜŞTERİ · $1"],
@@ -173,6 +175,7 @@ export const TR_SALES: Record<string, string> = {
   "Motivo (queda como adenda)": "Gerekçe (ek protokol olarak kaydedilir)", "Comprador (cambia solo con una adenda)": "Alıcı (yalnızca ek protokolle değişir)", "Motivo del cambio": "Değişiklik gerekçesi",
   "El contrato pasa a": "Sözleşme şu duruma geçer:",
   // Políticas
+  "Imprimir cotizaciones para clientes": "Müşteri tekliflerini yazdırma",
   "Reglas de precio (demo, editables)": "Fiyat kuralları (demo, düzenlenebilir)", "No son la política de la empresa: valores de ejemplo para la demostración. Se aplican a reservas, cotizaciones y ventas nuevas.": "Şirketin politikası değildir: demo için örnek değerlerdir. Yeni rezervasyon, teklif ve satışlara uygulanır.",
   "Aviso por desvío frente a la lista (%)": "Listeden sapma uyarısı (%)", "Requiere un responsable desde (%)": "Yönetici gerektiren eşik (%)", "Validez de las cotizaciones (días)": "Tekliflerin geçerliliği (gün)",
   // Documentos

@@ -2,7 +2,7 @@
 // clientes, impuestos, vehículos, proveedores, contratos, gastos y expensas del edificio, mantenimiento y
 // recordatorios. Cada vencimiento conserva su moneda (USD o PYG); los montos no se suman entre monedas.
 // Fecha, responsable y días de aviso se pueden ajustar (taxes.meta). No se envían mensajes externos.
-import { SNAPSHOT, paymentRows, requestList, requestStatus, netPayable, contractCurrency, pname } from "./enterprise.ts";
+import { SNAPSHOT, paymentRows, requestList, requestStatus, netPayable, contractCurrency, pname, customerList } from "./enterprise.ts";
 import type { EnterpriseState } from "./enterprise.ts";
 import { seedFleet } from "./fleet.ts";
 import { seedBuildings, feeBalance } from "./buildings.ts";
@@ -77,6 +77,7 @@ export function dueItems(s: EnterpriseState, horizon = 120): DueItem[] {
   const limit = (iso: string) => dayDiff(iso) <= horizon;
 
   // Cuotas, anticipos y pagos intermedios de clientes (cada uno en la moneda de su contrato)
+  const buyer = new Map(customerList(s).map((c) => [c.id, c.name]));
   for (const r of paymentRows(s)) {
     if (r.remaining <= 0 || !limit(r.due)) continue;
     const u = unitById(r.customerId);
@@ -84,7 +85,7 @@ export function dueItems(s: EnterpriseState, horizon = 120): DueItem[] {
       id: `CLI:${r.id}`,
       cat: "Cuotas de clientes",
       title: `${r.label} · Depto. ${u?.label ?? r.customerId}`,
-      detail: `${pname(r.project)} · ${r.status}`,
+      detail: `${buyer.get(r.customerId) ?? ""} · ${pname(r.project)} · ${r.status}`,
       due: r.due,
       amount: r.remaining,
       currency: contractCurrency(s, r.customerId),

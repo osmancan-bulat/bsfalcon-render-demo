@@ -333,6 +333,8 @@ test("Mobile navigation and PWA: bottom bar links to real routes, manifest and s
 });
 
 test("No leftover text from other companies or Turkish in the interface sources", () => {
+  for (const f of fs.readdirSync("app").filter((x) => x.endsWith(".css")))
+    assert(!/(Falcon|CEYCON|Güzel|EDIFICA|yetkiniz|yazdırma)/.test(fs.readFileSync(path.join("app", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")), `app/${f} has leftover visible text`);
   const files = ["app", "components", "lib"].flatMap((d) => fs.readdirSync(d, { recursive: true }).filter((f) => /\.(tsx|ts)$/.test(f)).map((f) => path.join(d, f)));
   const bad = /(By Güzel|Guzel|Güzel|EDIFICA|Edifica|Falcon Yapı|CEYCON|Alanya|Antalya|lofty|alion|vtower|v tower|business one|nergis|cengilli|agva)/i;
   // Letras turcas y palabras turcas frecuentes que no llevan letras especiales (Tahsil, Konut, Vade, Gecikmeli…)

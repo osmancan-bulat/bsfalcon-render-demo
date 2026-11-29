@@ -50,7 +50,9 @@ export default function DocumentGate() {
       : ["contrato", "plan", "estado"].includes(params.tur) ? params.id.split("-")[0]
       : undefined;
     const outOfScope = !!proj && !!auth.user?.projects?.length && !auth.user.projects.includes(proj);
-    if (!kind || outOfScope || !auth.can(kind.module, "view") || !auth.perms?.flags.sensitiveDocs) {
+    // Cotización: permiso propio (no requiere documentos sensibles ni descarga general).
+    const quoteOk = params.tur === "cotizacion" && !!auth.perms?.flags.quotes;
+    if (!kind || outOfScope || !auth.can(kind.module, "view") || !(auth.perms?.flags.sensitiveDocs || quoteOk)) {
       auth.logDoc(label, params.tur, "denied", !kind ? "Tipo de documento desconocido" : "Sin permiso");
       setState("denied");
       return;
@@ -80,7 +82,7 @@ export default function DocumentGate() {
         <Link className="btn primary" href="/resumen">Volver al Centro de Gestión</Link>
       </section>
     );
-  const canPrint = !!auth.perms?.flags.download;
+  const canPrint = !!auth.perms?.flags.download || (params.tur === "cotizacion" && !!auth.perms?.flags.quotes);
   return (
     <div className={canPrint ? "" : "doc-noprint"} data-print-label={label}>
       <PrintDocument

@@ -174,14 +174,15 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
                     {k.adendas.filter((a) => a.status === "Aprobada").map((a) => <Link key={a.id} href={`/documento/?tipo=adenda&id=${a.id}`} target="_blank">Adenda {a.id}</Link>)}
                   </li>
                 ))}
-                {quotes.map((q) => (
-                  <li key={q.id}><FileText size={15} /> <span>Cotización {q.id} · {unitShort(q.unitId)}</span><Link href={`/documento/?tipo=cotizacion&id=${q.id}`} target="_blank">Ver</Link></li>
-                ))}
+
                 {!visible.length && !quotes.length && <li className="muted">Sin documentos.</li>}
               </>
             ) : (
               <li className="muted">Su perfil no abre documentos sensibles.</li>
             )}
+            {acc.quotes && quotes.map((q) => (
+              <li key={q.id}><FileText size={15} /> <span>Cotización {q.id} · {unitShort(q.unitId)}</span><Link href={`/documento/?tipo=cotizacion&id=${q.id}`} target="_blank">Ver / PDF</Link></li>
+            ))}
           </ul>
         )}
 
