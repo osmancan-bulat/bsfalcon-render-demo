@@ -28,6 +28,7 @@ import { money, date } from "@/lib/data";
 import { unitById, unitPlace, unitShort } from "@/lib/units";
 import ReportBody from "./report-body";
 import { salesDocument } from "../sales/sales-docs";
+import { collectionDocument } from "../collections/collection-docs";
 import { REPORT_TITLES, periodLabel, type ReportKind } from "@/lib/reports";
 
 type Params = {
@@ -58,7 +59,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
 
   // Belge para birimi: müşteri belgeleri sözleşmenin kendi para biriminde, hakediş / barter / iş belgeleri TL,
   // raporlar seçili görünümde. Tutarlar dönüştürülmez.
-  const sd = ["cotizacion", "contrato", "adenda"].includes(p.tur) ? salesDocument(state, p.tur, p.id) : null;
+  const sd = ["cotizacion", "contrato", "adenda"].includes(p.tur) ? salesDocument(state, p.tur, p.id) : ["cobro", "estado-cliente"].includes(p.tur) ? collectionDocument(state, p.tur, p.id) : null;
   const docCur: Currency = sd
     ? sd.cur
     : ["contrato", "plan", "estado"].includes(p.tur)

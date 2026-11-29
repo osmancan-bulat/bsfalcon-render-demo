@@ -9,7 +9,7 @@ import { LockKeyhole, ShieldX } from "lucide-react";
 import PrintDocument from "../enterprise/print-document";
 import { useAuth } from "./auth";
 import { useApp } from "../enterprise/context";
-import { quotesOf, adendasOf } from "@/lib/enterprise";
+import { quotesOf, adendasOf, paymentsOf, clientPortfolio } from "@/lib/enterprise";
 import { useSessionGuard } from "./guard";
 import type { ModuleId } from "@/lib/security";
 
@@ -17,6 +17,8 @@ const KINDS: Record<string, { label: string; module: ModuleId }> = {
   contrato: { label: "Contrato de compraventa", module: "satis" },
   cotizacion: { label: "Cotización", module: "satis" },
   adenda: { label: "Adenda de contrato", module: "satis" },
+  cobro: { label: "Recibo de cobro", module: "tahsilat" },
+  "estado-cliente": { label: "Estado de cuenta del cliente", module: "tahsilat" },
   plan: { label: "Plan de pagos", module: "satis" },
   estado: { label: "Estado de cuenta del cliente", module: "tahsilat" },
   recibo: { label: "Recibo de cobro", module: "tahsilat" },
@@ -47,6 +49,8 @@ export default function DocumentGate() {
     const proj =
       params.tur === "cotizacion" ? quotesOf(app).find((q) => q.id === params.id)?.project
       : params.tur === "adenda" ? adendasOf(app).find((a) => a.id === params.id)?.contractId.split("-")[0]
+      : params.tur === "cobro" ? paymentsOf(app).find((x) => x.id === params.id)?.project
+      : params.tur === "estado-cliente" ? clientPortfolio(app, params.id).contracts.find((k) => !auth.user?.projects?.length || !auth.user.projects.includes(k.project))?.project
       : ["contrato", "plan", "estado"].includes(params.tur) ? params.id.split("-")[0]
       : undefined;
     const outOfScope = !!proj && !!auth.user?.projects?.length && !auth.user.projects.includes(proj);

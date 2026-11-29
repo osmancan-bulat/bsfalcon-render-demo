@@ -1,6 +1,7 @@
 /* Etapa 6 · Ventas y clientes: centro comercial, ficha del cliente, asistente de venta, plan de pagos y documentos.
    Mismo lenguaje visual (negro, dorado y fondos claros) que el inventario. */
-.sl-page { display: grid; gap: 14px; min-width: 0; }
+.sl-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.sl-page > * { min-width: 0; }
 .sl-page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .sl-page-head h1 { margin: 0; font-size: var(--fs-2xl, 28px); letter-spacing: -0.01em; }
 .sl-page-head p { margin: 4px 0 0; color: var(--text-muted); }
@@ -248,3 +249,38 @@
   .doc-signatures, .doc-legal, .doc-quote-hero, .doc-two { break-inside: avoid; page-break-inside: avoid; }
 }
 @media print { html, body { background: #fff !important; } }
+
+/* Etapa 7 · Cobranzas */
+.cb-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cb-rows li > button { grid-template-columns: minmax(0, 1fr) auto 170px 16px; }
+.cb-late-tag { background: #f8e4df; color: #8a2a1c; border-color: #e7b9ae; }
+.cb-prio { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface, #fff); display: grid; gap: 8px; }
+.cb-prio h2 { margin: 0; font-size: 15px; }
+.cb-prio ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cb-prio li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-left: 3px solid #b5402c; background: #fdf7f5; border-radius: 8px; }
+.cb-prio li > div:first-child { display: grid; min-width: 0; }
+.cb-prio small { color: var(--text-muted); font-size: 12px; }
+.cb-prio .ovd { font-weight: 700; white-space: nowrap; }
+.cb-head { padding-top: 0; border-top: 0; }
+.cb-preview { border: 1px solid #bcd8c4; background: #f2f8f3; border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13.5px; }
+.cb-preview ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cb-preview li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cb-preview p { margin: 0; }
+.cb-late td { color: #8a2a1c; }
+.cb-wa { width: 100%; font: inherit; font-size: 14px; padding: 10px; border: 1px solid var(--border-strong, #cfc9bc); border-radius: 10px; box-sizing: border-box; }
+.cb-pay-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.cb-pay-row.rev { opacity: .65; }
+.cb-pay { display: grid; gap: 6px; }
+.doc-big { font-size: 17px; }
+.doc-late td { color: #8a2a1c; }
+.doc-section { break-inside: auto; margin-top: 8px; }
+@media (max-width: 768px) {
+  .cb-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cb-prio li { grid-template-columns: minmax(0, 1fr) auto; }
+  .cb-prio li > .sl-inline { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) { .cb-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 768px) {
+  .cb-rows li > button { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main st" "amt amt"; }
+  .cb-rows .sl-op-amt { white-space: normal; }
+}

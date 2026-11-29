@@ -19,6 +19,10 @@ import { date } from "@/lib/data";
 import { fmt, SlStatus, useSalesAccess, today } from "./common";
 import SaleWizard from "./sale-wizard";
 import QuoteForm from "./quote-form";
+import PaymentForm from "../collections/payment-form";
+import { paymentsOf } from "@/lib/enterprise";
+import { csvDownload } from "@/lib/export";
+import { Wallet } from "lucide-react";
 
 const TABS = ["Resumen", "Contratos", "Finanzas", "Cobros", "Documentos", "Actividad"] as const;
 
@@ -31,6 +35,7 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
   const [open, setOpen] = useState<{ id: string; draft: boolean } | null>(null);
   const [wizard, setWizard] = useState(false);
   const [quoting, setQuoting] = useState(false);
+  const [paying, setPaying] = useState(false);
   const pf = useMemo(() => (c ? clientPortfolio(state, c.id) : null), [state, c]);
   if (!c || !pf) return <Drawer open title="Cliente" onClose={onClose}><Empty title="Cliente no encontrado" /></Drawer>;
   const visible = pf.contracts.filter((k) => acc.projects.length === 0 || acc.projects.includes(k.project));
@@ -95,6 +100,12 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
               <div><dt>Cotizaciones vigentes</dt><dd>{quotes.filter((q) => quoteStatus(q, today) === "Vigente").length}</dd></div>
             </dl>
             {acc.money && pf.totals.length > 0 && <Totals totals={pf.totals} />}
+            {acc.money && pf.totals.length > 0 && (
+              <div className="sl-inline">
+                {acc.moneyEdit && <button className="btn small primary" onClick={() => setPaying(true)}><Wallet size={14} /> Registrar cobro</button>}
+                {acc.docs && <Link className="btn small" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={14} /> Estado de cuenta</Link>}
+              </div>
+            )}
             <div className="sl-units">
               {visible.map((k) => (
                 <button key={k.id} className="inv-card sl-unit-card" onClick={() => setOpen({ id: k.id, draft: !k.account && k.status !== "Anulado" && k.status !== "Rescindido" })}>
@@ -137,6 +148,10 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
         {tab === "Finanzas" && acc.money && (
           <div className="sl-stack">
             <Totals totals={pf.totals} />
+            <div className="sl-inline">
+              {acc.docs && <Link className="btn small" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={14} /> Estado de cuenta (imprimir / PDF)</Link>}
+              <button className="btn small ghost" onClick={() => csvDownload([["Contrato", "Unidad", "Moneda", "Precio", "Cobrado", "Saldo", "Vencido"], ...visible.filter((k) => k.account).map((k) => [k.number, unitShort(k.id), k.currency, k.price, k.account!.collected, k.account!.balance, k.account!.overdue])], `estado-${c.id}.csv`)}>CSV</button>
+            </div>
             <div className="sl-table-wrap">
               <table className="sl-table">
                 <thead><tr><th>Contrato</th><th>Moneda</th><th className="r">Precio</th><th className="r">Cobrado</th><th className="r">Saldo</th><th className="r">Vencido</th><th>Próximo pago</th></tr></thead>
@@ -159,7 +174,13 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
           </div>
         )}
 
-        {tab === "Cobros" && acc.money && <Receipts list={pf.receipts} contracts={visible} />}
+        {tab === "Cobros" && acc.money && (
+          <div className="sl-stack">
+            {acc.moneyEdit && visible.some((k) => k.account) && <button className="btn small primary" onClick={() => setPaying(true)}><Wallet size={14} /> Registrar cobro</button>}
+            <PaymentList ids={visible.map((k) => k.id)} />
+            <Receipts list={pf.receipts.filter((r) => !r.paymentId)} contracts={visible} />
+          </div>
+        )}
 
         {tab === "Documentos" && (
           <ul className="sl-docs">
@@ -208,6 +229,11 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
       {wizard && (
         <Drawer open wide eyebrow="NUEVA VENTA" title={`Venta para ${c.name}`} onClose={() => setWizard(false)}>
           <SaleWizard start={{ clientId: c.id }} onCancel={() => setWizard(false)} onDone={() => setWizard(false)} />
+        </Drawer>
+      )}
+      {paying && (
+        <Drawer open title={`Cobro de ${c.name}`} eyebrow="COBRANZAS" onClose={() => setPaying(false)}>
+          <PaymentForm clientId={c.id} onDone={() => setPaying(false)} />
         </Drawer>
       )}
       {quoting && (
@@ -305,3 +331,35 @@ export function ClientEdit({ c, onDone }: { c: Client; onDone: () => void }) {
   );
 }
 export { SNAPSHOT };
+
+/** Cobros (operaciones COB) de los contratos del cliente: recibo y anulación con motivo. */
+function PaymentList({ ids }: { ids: string[] }) {
+  const { state, act } = useApp();
+  const acc = useSalesAccess();
+  const [rev, setRev] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const list = paymentsOf(state).filter((p) => ids.includes(p.contractId)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  if (!list.length) return null;
+  return (
+    <ul className="sl-ops">
+      {list.map((p) => (
+        <li key={p.id} className="cb-pay">
+          <div className={`cb-pay-row ${p.reversal ? "rev" : ""}`}>
+            <span className="sl-op-main"><b>{p.id} · {fmt(p.amount, p.currency)}</b><small>{date(p.date)} · {p.method} · {p.reference} · {p.lines.map((l) => (l.target === "deposit" ? "Anticipo" : l.label)).join(", ")}</small></span>
+            <span className="sl-inline">
+              {p.reversal ? <span className="sl-status st-off">Anulado</span> : <span className="sl-status st-ok">Registrado</span>}
+              {acc.docs && <Link className="btn small ghost" href={`/documento/?tipo=cobro&id=${p.id}`} target="_blank"><ReceiptText size={14} /> Recibo</Link>}
+              {acc.moneyEdit && !p.reversal && <button className="btn small ghost" onClick={() => { setRev(rev === p.id ? null : p.id); setReason(""); }}>Anular</button>}
+            </span>
+          </div>
+          {rev === p.id && (
+            <form className="sl-noteform" onSubmit={(e) => { e.preventDefault(); if (act({ type: "payment-reverse", id: p.id, reason })) setRev(null); }}>
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo de la anulación (queda registrado)" aria-label="Motivo de la anulación" />
+              <button className="btn small" disabled={!reason.trim()}>Confirmar anulación</button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

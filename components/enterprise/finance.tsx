@@ -1,4 +1,5 @@
 "use client";
+import { cashMovements } from "@/lib/enterprise";
 import { useState } from "react";
 import {
   Download,
@@ -47,100 +48,8 @@ export default function Finance() {
   );
   const ins = installmentList(state),
     cs = customerList(state);
-  const ledger = [
-    ...state.receipts
-      .filter((r) =>
-        ins.some(
-          (i) =>
-            i.id === r.installmentId &&
-            (project === "all" || i.project === project),
-        ),
-      )
-      .map((r) => {
-        const i = ins.find((i) => i.id === r.installmentId)!;
-        return {
-          id: r.id,
-          description: cs.find((c) => c.id === i.customerId)?.name ?? "",
-          project: i.project,
-          date: r.date,
-          amount: r.amount,
-          type: "Cobro",
-          reference: r.reference,
-        };
-      }),
-    // İptal edilen tahsilatlar kasadan iptal tarihinde ters kayıt olarak düşer (asıl kayıt silinmez).
-    ...state.receipts
-      .filter((r) => r.reversal && ins.some((i) => i.id === r.installmentId && (project === "all" || i.project === project)))
-      .map((r) => {
-        const i = ins.find((i) => i.id === r.installmentId)!;
-        return {
-          id: `${r.id}-ANU`,
-          description: cs.find((c) => c.id === i.customerId)?.name ?? "",
-          project: i.project,
-          date: r.reversal!.date,
-          amount: -r.amount,
-          type: "Anulación de cobro",
-          reference: r.reversal!.reason,
-        };
-      }),
-    ...requests
-      .filter((r) => requestStatus(state, r) === "Pagada")
-      .map((r) => ({
-        id: r.id,
-        description: r.company,
-        project: r.project,
-        // Gerçek ödeme tarihi; kaydı yoksa boş (vade tarihi ödeme tarihi gibi gösterilmez)
-        date: paidDate(state, r.id) ?? "",
-        amount: -netPayable(state, r),
-        type: "Pago",
-        reference: `${r.name} · vence ${date(r.due)}`,
-      })),
-    ...state.depositPayments
-      .filter((p) =>
-        cs.some(
-          (c) =>
-            c.id === p.customerId &&
-            (project === "all" || c.project === project),
-        ),
-      )
-      .map((p) => ({
-        id: p.id,
-        description: cs.find((c) => c.id === p.customerId)!.name,
-        project: cs.find((c) => c.id === p.customerId)!.project,
-        date: p.date,
-        amount: p.amount,
-        type: "Anticipo",
-        reference: "Cobro de anticipo",
-      })),
-    ...state.depositPayments
-      .filter((p) => p.reversal && cs.some((c) => c.id === p.customerId && (project === "all" || c.project === project)))
-      .map((p) => ({
-        id: `${p.id}-ANU`,
-        description: cs.find((c) => c.id === p.customerId)!.name,
-        project: cs.find((c) => c.id === p.customerId)!.project,
-        date: p.reversal!.date,
-        amount: -p.amount,
-        type: "Anulación de anticipo",
-        reference: p.reversal!.reason,
-      })),
-    ...state.contracts
-      .filter((c) => project === "all" || c.project === project)
-      .map((c) => ({
-        id: `PES-${c.id}`,
-        description: c.name,
-        project: c.project,
-        date: c.depositDate ?? "2026-11-15",
-        amount:
-          c.deposit -
-          state.depositPayments
-            .filter((p) => p.customerId === c.id && !p.reversal)
-            .reduce((a, p) => a + p.amount, 0),
-        type: "Anticipo",
-        reference: "Anticipo de venta nueva",
-      })),
-  ]
-    .filter((r) => r.amount !== 0)
-    .sort((a, b) => (b.date || "0").localeCompare(a.date || "0"));
+  // Un movimiento por cobro (aunque cubra varias cuotas), anulaciones como contrapartida y devoluciones por rescisión.
+  const ledger = cashMovements(state, project);
   const rows = requests
     .filter((r) =>
       (r.company + r.name + r.id)

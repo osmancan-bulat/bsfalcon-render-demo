@@ -97,6 +97,7 @@ import {
   type ContractSnapshot,
   type SalesPolicy,
 } from "./sales-model.ts";
+import { allocate, nextPaymentId, ACCOUNTS, PAY_METHODS, type Payment, type OpenItem } from "./collections.ts";
 import { applyAftersales, seedAftersales, type AftersalesAction, type AftersalesState } from "./aftersales.ts";
 /** Ay başı: bu tarihten önceki tahsilatlar demo açılış kasasına dahildir. */
 export const MONTH_START = "2026-11-01";
@@ -150,6 +151,8 @@ export type Receipt = {
    * İptal edilen tutar bakiyeye geri eklenir; cari hesapta hem tahsilat hem iptal satırı görünür.
    */
   reversal?: { date: string; reason: string };
+  /** Cobro (COB-####) al que pertenece esta línea; un cobro puede cubrir varias cuotas. */
+  paymentId?: string;
 };
 /** Çakışmasız makbuz numarası: mevcut REC-#### numaralarının en büyüğünden devam eder. */
 export function nextReceiptId(s: { receipts: { id: string }[] }) {
@@ -218,6 +221,7 @@ export type EnterpriseState = {
     date: string;
     /** İzlenebilir iptal: kayıt silinmez; tutar sözleşmenin tahsil edilen peşinatından düşülür. */
     reversal?: { date: string; reason: string };
+    paymentId?: string;
   }[];
   version: 2;
   /** Demo veri kataloğu sürümü. 2: kurgusal kişi/firma adları (Demo Müşteri / Örnek firma yerine). */
@@ -312,6 +316,8 @@ export type EnterpriseState = {
   salesPolicy?: SalesPolicy;
   /** Datos comerciales de cada contrato: vendedor, aprobación, desvío de precio, condiciones y notas. */
   contractWorkflow?: Record<string, ContractWorkflow>;
+  /** Cobros (etapa 7): una operación por pago del cliente, distribuida entre sus cuotas. */
+  payments?: Payment[];
 };
 export type ContractWorkflow = {
   seller?: string;
@@ -564,6 +570,8 @@ export type Action =
   | { type: "rescission-decide"; id: string; approve: boolean; note: string; actor?: Actor }
   | { type: "rescission-refund"; id: string; amount: number; date: string; reference: string; actor?: Actor }
   | { type: "sales-policy"; policy: SalesPolicy; actor?: Actor }
+  | { type: "payment"; contractId: string; amount: number; date: string; method: string; account: string; reference: string; note?: string; lines?: { target: string; amount: number }[]; actor?: Actor }
+  | { type: "payment-reverse"; id: string; reason: string; actor?: Actor }
   | { type: "contract-cancel"; id: string; reason: string }
   | { type: "contract-transfer"; id: string; name: string; note: string }
   | {
@@ -1223,6 +1231,78 @@ export function contractMoney(s: EnterpriseState, id: string) {
     const c = allCustomersRaw(s).find((x) => x.id === id);
     return c ? accountOf(s, c) : undefined;
   });
+}
+
+/** Partidas abiertas de un contrato firmado (anticipo por partes, cuotas y pagos intermedios), en su moneda. */
+export function openItems(s: EnterpriseState, contractId: string): OpenItem[] {
+  return allCurrencies(() => {
+    const c = allCustomersRaw(s).find((x) => x.id === contractId);
+    if (!c) return [];
+    const dep = depositSchedule(c, contractSignedAt(s, c))
+      .filter((p) => p.remaining > 0)
+      .map((p, i, all) => ({ target: "deposit", label: all.length > 1 ? `Anticipo (parte ${i + 1})` : "Anticipo", due: p.due, remaining: p.remaining }));
+    const rows = installmentList(s)
+      .filter((i) => i.customerId === contractId)
+      .map((i) => ({ target: i.id, label: i.label ?? "Cuota", due: i.due, remaining: outstanding(s, i) }))
+      .filter((i) => i.remaining > 0);
+    return [...dep, ...rows].sort((a, b) => a.due.localeCompare(b.due));
+  });
+}
+export const paymentsOf = (s: EnterpriseState) => s.payments ?? [];
+
+export type CashMovement = { id: string; date: string; type: string; description: string; project: string; currency: Currency; amount: number; reference: string; paymentId?: string };
+/**
+ * Movimientos de caja y bancos: un movimiento por cobro (aunque cubra varias cuotas), su anulación como contrapartida,
+ * anticipos de la firma, pagos a proveedores y devoluciones por rescisión. Nada se suma entre monedas.
+ */
+export function cashMovements(s: EnterpriseState, project = "all"): CashMovement[] {
+  const inScope = (p: string) => project === "all" || p === project;
+  const contractOf = (cid: string) => signedContractById(s, cid);
+  const cidOfInst = (iid: string) => iid.replace(/-(?:\d+|A\d+|R\d+-\d+)$/, "");
+  const out: CashMovement[] = [];
+  const grouped = new Set<string>();
+  for (const p of paymentsOf(s)) {
+    grouped.add(p.id);
+    if (!inScope(p.project) || !inView(p.currency)) continue;
+    const name = contractOf(p.contractId)?.name ?? "";
+    out.push({ id: p.id, date: p.date, type: "Cobro", description: name, project: p.project, currency: p.currency, amount: p.amount, reference: `${p.method} · ${p.reference} · ${p.lines.length} partida(s)`, paymentId: p.id });
+    if (p.reversal) out.push({ id: `${p.id}-ANU`, date: p.reversal.date, type: "Anulación de cobro", description: name, project: p.project, currency: p.currency, amount: -p.amount, reference: p.reversal.reason, paymentId: p.id });
+  }
+  for (const r of s.receipts) {
+    if (r.paymentId && grouped.has(r.paymentId)) continue;
+    const cid = cidOfInst(r.installmentId);
+    const c = contractOf(cid);
+    const cur = contractCurrency(s, cid);
+    if (!c || !inScope(c.project) || !inView(cur)) continue;
+    out.push({ id: r.id, date: r.date, type: "Cobro", description: c.name, project: c.project, currency: cur, amount: r.amount, reference: r.reference });
+    if (r.reversal) out.push({ id: `${r.id}-ANU`, date: r.reversal.date, type: "Anulación de cobro", description: c.name, project: c.project, currency: cur, amount: -r.amount, reference: r.reversal.reason });
+  }
+  for (const d of s.depositPayments) {
+    if (d.paymentId && grouped.has(d.paymentId)) continue;
+    const c = contractOf(d.customerId);
+    const cur = contractCurrency(s, d.customerId);
+    if (!c || !inScope(c.project) || !inView(cur)) continue;
+    out.push({ id: d.id, date: d.date, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: d.amount, reference: "Cobro de anticipo" });
+    if (d.reversal) out.push({ id: `${d.id}-ANU`, date: d.reversal.date, type: "Anulación de anticipo", description: c.name, project: c.project, currency: cur, amount: -d.amount, reference: d.reversal.reason });
+  }
+  for (const c of s.contracts) {
+    const cur = curOf(c);
+    if (!inScope(c.project) || !inView(cur)) continue;
+    const later = s.depositPayments.filter((p) => p.customerId === c.id && !p.reversal).reduce((a, p) => a + p.amount, 0);
+    const atSign = r2(c.deposit - later);
+    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SNAPSHOT, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma" });
+  }
+  for (const r of rescissionsOf(s)) {
+    if (!r.refund || !inScope(r.project) || !inView(r.snapshot.currency) || !r.refund.amount) continue;
+    out.push({ id: `${r.id}-DEV`, date: r.refund.date, type: "Devolución", description: r.snapshot.buyer, project: r.project, currency: r.snapshot.currency, amount: -r.refund.amount, reference: `${r.id} · ${r.refund.reference}` });
+  }
+  for (const r of requestList(s)) {
+    if (!inScope(r.project) || requestStatus(s, r) !== "Pagada") continue;
+    const cur = (r.currency ?? "PYG") as Currency;
+    if (!inView(cur)) continue;
+    out.push({ id: r.id, date: paidDate(s, r.id) ?? "", type: "Pago", description: r.company, project: r.project, currency: cur, amount: -netPayable(s, r), reference: r.name });
+  }
+  return out.sort((a, b) => (b.date || "0").localeCompare(a.date || "0"));
 }
 
 const id = () =>
@@ -2596,6 +2676,66 @@ export function applyAction(
     project = r.project;
     auditUnit = r.contractId;
     message = `Devolución registrada (${moneyOf(r.snapshot.currency, action.amount)}); la unidad vuelve a estar disponible`;
+  } else if (action.type === "payment") {
+    const c = activeContract(action.contractId);
+    const cur = curOf(c);
+    const amount = r2(action.amount);
+    if (!Number.isFinite(action.amount) || amount <= 0) throw Error("Indique el monto cobrado.");
+    if (cur === "PYG" && !Number.isInteger(action.amount)) throw Error("En guaraníes los montos no llevan decimales.");
+    if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("La fecha del cobro no puede ser futura.");
+    if (!(PAY_METHODS as readonly string[]).includes(action.method)) throw Error("Medio de pago no válido.");
+    if (!ACCOUNTS[cur].includes(action.account)) throw Error(`La cuenta debe ser de la moneda del contrato (${cur}); no se convierten monedas.`);
+    const ref = action.reference.trim();
+    if (!ref && action.method !== "Efectivo") throw Error("Indique el número de comprobante o referencia del pago.");
+    const pays = paymentsOf(s);
+    const dup = pays.find((p) => !p.reversal && p.contractId === c.id && ref && p.reference.toLocaleLowerCase("es") === ref.toLocaleLowerCase("es"));
+    if (dup) throw Error(`Este comprobante ya fue registrado en el cobro ${dup.id}.`);
+    if (ref && activeReceipts(s).some((r) => r.installmentId.startsWith(c.id + "-") && r.reference.toLocaleLowerCase("es") === ref.toLocaleLowerCase("es")))
+      throw Error("Este comprobante ya fue registrado para este contrato.");
+    const items = openItems(s, c.id);
+    const debt = r2(items.reduce((a, i) => a + i.remaining, 0));
+    if (toKurus(amount) > toKurus(debt))
+      throw Error(`El cobro supera la deuda total del contrato (${moneyOf(cur, debt)}). El excedente no se registra hasta que la empresa defina su política de anticipos de clientes.`);
+    const lines = allocate(items, amount, action.lines);
+    const pid = nextPaymentId(pays);
+    const finalRef = ref || `${pid}-EF`;
+    let rs = [...s.receipts];
+    for (const l of lines.filter((x) => x.target !== "deposit"))
+      rs = [...rs, { id: nextReceiptId({ receipts: rs }), installmentId: l.target, amount: l.amount, date: action.date, method: action.method, reference: finalRef, paymentId: pid }];
+    next.receipts = rs;
+    const dep = lines.find((x) => x.target === "deposit");
+    if (dep) {
+      if (!s.contracts.some((x) => x.id === c.id)) throw Error("El anticipo de este contrato ya figura cobrado en la venta original.");
+      next.contracts = s.contracts.map((v) => (v.id === c.id ? { ...v, deposit: r2(v.deposit + dep.amount) } : v));
+      next.depositPayments = [...s.depositPayments, { id: `${pid}-ANT`, customerId: c.id, amount: dep.amount, date: action.date, paymentId: pid }];
+    }
+    next.payments = [...pays, { id: pid, contractId: c.id, project: c.project, currency: cur, amount, date: action.date, method: action.method, account: action.account, reference: finalRef, ...(action.note?.trim() ? { note: action.note.trim() } : {}), mode: action.lines ? "manual" : "auto", lines, by: who, at: DEMO_NOW }];
+    entity = c.id;
+    project = c.project;
+    auditUnit = c.id;
+    auditModule = "tahsilat";
+    message = `Cobro ${pid} registrado: ${moneyOf(cur, amount)} en ${lines.length} partida(s)`;
+  } else if (action.type === "payment-reverse") {
+    const pays = paymentsOf(s);
+    const p = pays.find((x) => x.id === action.id);
+    if (!p) throw Error("Cobro no encontrado.");
+    if (p.reversal) throw Error("Este cobro ya fue anulado.");
+    scopeCheck(p.project);
+    if (!action.reason.trim()) throw Error("Indique el motivo de la anulación.");
+    const rev = { date: SNAPSHOT, reason: action.reason.trim() };
+    next.receipts = s.receipts.map((r) => (r.paymentId === p.id && !r.reversal ? { ...r, reversal: rev } : r));
+    const dep = s.depositPayments.find((d) => d.paymentId === p.id && !d.reversal);
+    if (dep) {
+      next.depositPayments = s.depositPayments.map((d) => (d.id === dep.id ? { ...d, reversal: rev } : d));
+      next.contracts = s.contracts.map((v) => (v.id === p.contractId ? { ...v, deposit: r2(v.deposit - dep.amount) } : v));
+    }
+    next.payments = pays.map((x) => (x.id === p.id ? { ...x, reversal: { ...rev, by: who } } : x));
+    entity = p.contractId;
+    project = p.project;
+    auditUnit = p.contractId;
+    auditModule = "tahsilat";
+    reason = rev.reason;
+    message = `Cobro ${p.id} anulado (${moneyOf(p.currency, p.amount)}); los saldos se restablecieron y la caja registra la contrapartida`;
   } else if (action.type === "sales-policy") {
     const pol = action.policy;
     if (![pol.warnPct, pol.managerPct, pol.quoteDays].every(Number.isFinite) || pol.warnPct < 1 || pol.managerPct <= pol.warnPct || pol.managerPct > 100 || pol.quoteDays < 1 || pol.quoteDays > 90)

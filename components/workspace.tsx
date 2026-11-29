@@ -1,5 +1,6 @@
 "use client";
 import SalesCenter from "./sales/sales-center";
+import CollectionsCenter from "./collections/collections-center";
 import ClientsView from "./sales/clients-view";
 import Link from "next/link";
 import { useState, useEffect, Suspense } from "react";
@@ -67,7 +68,7 @@ import Documents from "./views/Documents";
 import Finance from "./enterprise/finance";
 import ArchiveView from "./enterprise/archive";
 import UnitsView from "./enterprise/inventory/inventory-view";
-import { PaymentsPage, ContractsPage } from "./views/Pages";
+import { ContractsPage } from "./views/Pages";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileHost, type FileRef } from "./enterprise/finder";
 import GlobalSearch from "./capitel/global-search";
@@ -299,7 +300,7 @@ function Shell({ section }: { section: string }) {
         {["certificaciones", "compras", "proveedores"].includes(section) && <Operations mode={section} />}
         {section === "unidades" && <UnitsView />}
         {section === "clientes" && <ClientsView />}
-        {section === "cobros" && <PaymentsPage />}
+        {section === "cobros" && <CollectionsCenter />}
         {section === "contratos" && <ContractsPage />}
         {section === "documentos" && <ArchiveView />}
         {section === "expedientes" && <Documents />}
