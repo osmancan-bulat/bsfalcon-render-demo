@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 // Administración de edificios (segundo espacio de trabajo). ESCENARIO FUTURO SIMULADO de LUZZO después de la entrega:
 // unidades, propietarios y residentes, expensas, cobranzas y morosidad, gastos comunes, mantenimiento, incidencias,
 // proveedores, servicios, reservas de amenities, documentos e informes. Las expensas se llevan en guaraníes y están
@@ -22,24 +23,17 @@ const TABS: [string, string][] = [
 ];
 const gs = (n: number) => moneyIn(n, "PYG");
 
-export default function BuildingsView() {
+export default function BuildingsView({ urlTab }: { urlTab?: string | null }) {
+  const router = useRouter();
   const { state, act } = useApp();
   const auth = useAuthOptional();
   const editable = !auth || auth.can("edificio", "edit");
   const b = state.buildings ?? seedBuildings;
   const bld = b.buildings[0];
   const sum = buildingSummary(b, bld.id);
-  const [tab, setTab] = useState("resumen");
-  useEffect(() => {
-    const t = new URLSearchParams(location.search).get("tab");
-    if (t && TABS.some(([k]) => k === t)) setTab(t);
-  }, []);
-  const go = (t: string) => {
-    setTab(t);
-    try {
-      history.replaceState(null, "", `/edificios/?tab=${t}`);
-    } catch {}
-  };
+  // La sección sale de la dirección (?tab=): el menú lateral, la barra inferior y "Más" llevan directo a cada una.
+  const tab = urlTab && TABS.some(([k]) => k === urlTab) ? urlTab : "resumen";
+  const go = (t: string) => router.replace(`/edificios/?tab=${t}`, { scroll: false });
   const label = (unitId: string) => b.bunits.find((u) => u.unitId === unitId)?.label ?? unitById(unitId)?.label ?? unitId;
   const periods = [...new Set(b.fees.map((f) => f.period))].sort().reverse();
 
@@ -54,7 +48,13 @@ export default function BuildingsView() {
       </header>
       <p className="callout cu-sim"><AlertTriangle size={15} /> <b>Escenario futuro simulado.</b> LUZZO está en obra y no fue entregado: propietarios, expensas y gastos de esta sección muestran cómo se administraría el edificio después de la entrega. Las fechas usan el calendario de la demo solo para mostrar el funcionamiento.</p>
 
-      <nav className="cu-subtabs" aria-label="Secciones del edificio">
+      <label className="cu-bld-pick only-mobile">
+        <span>Sección</span>
+        <select value={tab} onChange={(e) => go(e.target.value)} aria-label="Sección del edificio">
+          {TABS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        </select>
+      </label>
+      <nav className="cu-subtabs cu-subtabs-wrap only-desktop-flex" aria-label="Secciones del edificio">
         {TABS.map(([k, t]) => (
           <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}>{t}</button>
         ))}

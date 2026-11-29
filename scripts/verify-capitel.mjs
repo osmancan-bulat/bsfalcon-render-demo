@@ -310,10 +310,9 @@ test("Post-delivery transfer: only units with keys delivered; sales debt and bui
 });
 
 test("Mobile navigation and PWA: bottom bar links to real routes, manifest and service worker exist", () => {
-  const ws = fs.readFileSync("components/workspace.tsx", "utf8");
   const routes = fs.readFileSync("app/[section]/page.tsx", "utf8").match(/"([a-z-]+)",/g).map((x) => x.slice(1, -2));
-  const nav = ws.slice(ws.indexOf('className="cu-bottom-nav"'), ws.indexOf("</nav>", ws.indexOf('className="cu-bottom-nav"')));
-  const hrefs = [...nav.matchAll(/href=(?:"\/([a-z-]+)"|\{[^}]*"\/([a-z-]+)"[^}]*"\/([a-z-]+)"[^}]*\})/g)].flatMap((m) => m.slice(1).filter(Boolean));
+  const cfg = fs.readFileSync("components/capitel/nav-config.ts", "utf8");
+  const hrefs = [...cfg.matchAll(/href: "\/([a-z-]+)\/"/g), ...cfg.matchAll(/href: `\/([a-z-]+)\//g)].map((m) => m[1]);
   assert(hrefs.length >= 4, hrefs.join(","));
   for (const h of hrefs) assert(routes.includes(h), h);
   // Todos los enlaces internos de la app apuntan a rutas existentes
@@ -492,7 +491,7 @@ test("Notifications: menu badge, bell, notification center, due center and panel
   for (const f of ["components/workspace.tsx", "components/capitel/notification-center.tsx", "components/capitel/due-center.tsx"]) {
     const src = fs.readFileSync(f, "utf8");
     assert(!/dueItems\(state\)/.test(src), `${f} must use spaceDues/spaceCounts`);
-    assert(/space(Dues|Counts)\(state, space\)/.test(src), `${f} scoped by workspace`);
+    assert(/space(Dues|Counts)\(state, space, \{ viewer, project: scope \}\)/.test(src), `${f} scoped by workspace, viewer and project`);
   }
 });
 

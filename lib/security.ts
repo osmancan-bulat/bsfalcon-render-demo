@@ -89,7 +89,7 @@ export const ROLE_DEFAULTS: Record<RoleId, Permissions> = {
 
 /** Ruta de la pantalla → módulo. Una ruta que no figura se considera "genel". */
 export const SECTION_MODULE: Record<string, ModuleId> = {
-  resumen: "genel", luzzo: "genel", proyecto: "genel", notificaciones: "genel",
+  resumen: "genel", luzzo: "genel", proyecto: "genel", notificaciones: "genel", "mi-cuenta": "genel",
   proyectos: "projeler", unidades: "projeler",
   clientes: "satis", contratos: "satis", ventas: "satis", postventa: "satis",
   cobros: "tahsilat", "cuentas-corrientes": "tahsilat",

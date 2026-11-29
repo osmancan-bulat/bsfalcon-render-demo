@@ -10,11 +10,13 @@ import { SNAPSHOT } from "@/lib/enterprise";
 import { date, moneyIn } from "@/lib/data";
 import { dueSummary, bucketOfDue, type DueItem } from "@/lib/vencimientos";
 import { spaceDues, type Space } from "@/lib/panel";
+import { useViewer } from "../security/use-viewer";
 
-export default function NotificationCenter({ page = false, onPick, space = "obra" }: { page?: boolean; onPick?: () => void; space?: Space }) {
+export default function NotificationCenter({ page = false, onPick, space = "obra", scope = "all" }: { page?: boolean; onPick?: () => void; space?: Space; scope?: string }) {
+  const viewer = useViewer();
   const { state } = useApp();
   const router = useRouter();
-  const s = dueSummary(spaceDues(state, space));
+  const s = dueSummary(spaceDues(state, space, { viewer, project: scope }));
   const [msg, setMsg] = useState("");
   const open = (d: DueItem) => {
     onPick?.();

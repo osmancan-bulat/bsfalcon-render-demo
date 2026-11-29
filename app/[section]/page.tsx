@@ -28,6 +28,7 @@ const sections = [
   "notificaciones",
   "seguridad",
   "configuracion",
+  "mi-cuenta",
 ];
 export function generateStaticParams() {
   return sections.map((section) => ({ section }));

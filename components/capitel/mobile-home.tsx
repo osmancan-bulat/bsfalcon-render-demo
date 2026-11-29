@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Wallet, ReceiptText, FilePlus2, Percent, Truck, UsersRound, ChevronRight, ChevronDown, Check, Building2, BarChart3 } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
+import { useViewer } from "../security/use-viewer";
 import { SNAPSHOT, paymentRows, customerList } from "@/lib/enterprise";
 import { date, money, moneyIn } from "@/lib/data";
 import { unitById } from "@/lib/units";
@@ -60,7 +61,8 @@ export default function MobileHome() {
   const canCollect = !auth || auth.can("tahsilat", "edit");
   const canSpend = !auth || auth.can("presupuesto", "edit");
   const sums = useMemo(() => CURRENCIES.map((c) => currencySummary(state, c)), [state]);
-  const board = useMemo(() => dueBoard(state), [state]);
+  const viewer = useViewer();
+  const board = useMemo(() => dueBoard(state, { viewer, project: "all" }), [state, viewer]);
   const luzzo = useMemo(() => projectStatus(state), [state]);
   const [chartCur, setChartCur] = useState<Currency>(currency);
   const [chartOpen, setChartOpen] = useState(false);

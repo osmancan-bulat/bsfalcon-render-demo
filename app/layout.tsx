@@ -14,6 +14,7 @@ import "./capitel.css";
 import "./capitel-ui.css";
 import "./capitel-login.css";
 import "./capitel-panel.css";
+import "./capitel-nav.css";
 import Pwa from "@/components/capitel/pwa";
 export const metadata: Metadata = {
   title: "Grupo Capitel Urbano | Centro de Gestión Integral",

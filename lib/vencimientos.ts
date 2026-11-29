@@ -36,6 +36,8 @@ export type DueItem = {
   /** Días de anticipación del aviso. */
   lead: number;
   href: string;
+  /** Proyecto del vencimiento (para filtrar por proyecto asignado y alcance). */
+  project?: string;
   done: boolean;
   /** true si la fecha o el responsable fueron ajustados por el usuario. */
   edited: boolean;
@@ -86,49 +88,50 @@ export function dueItems(s: EnterpriseState, horizon = 120): DueItem[] {
       due: r.due,
       amount: r.remaining,
       currency: contractCurrency(s, r.customerId),
-      href: `/clientes?cliente=${encodeURIComponent(r.customerId)}`,
+      href: `/clientes/?abrir=customer:${encodeURIComponent(r.customerId)}`,
+      project: r.project,
       done: false,
     });
   }
   // Impuestos (fechas de ejemplo definidas por el usuario)
   for (const t of (s.taxes ?? seedTaxes).items)
-    out.push({ id: `IMP:${t.id}`, cat: "Impuestos", title: t.name, detail: `${t.authority} · período ${t.period} · fecha de ejemplo`, due: t.due, amount: t.amount, currency: "PYG", href: `/impuestos?id=${t.id}`, done: t.status !== "Pendiente" });
+    out.push({ id: `IMP:${t.id}`, cat: "Impuestos", title: t.name, detail: `${t.authority} · período ${t.period} · fecha de ejemplo`, due: t.due, amount: t.amount, currency: "PYG", href: `/impuestos/?abrir=tax:${t.id}`, project: t.project, done: t.status !== "Pendiente" });
   // Vehículos
   const fleet = s.fleet ?? seedFleet;
   for (const o of fleet.obligations) {
     if (o.status !== "Abierto" || !limit(o.due)) continue;
     const v = fleet.vehicles.find((x) => x.id === o.vehicleId);
     const cat: DueCategory = o.kind === "Patente municipal" ? "Vehículos · patente" : o.kind === "Seguro" ? "Vehículos · seguro" : "Vehículos · mantenimiento";
-    out.push({ id: `VEH:${o.id}`, cat, title: `${o.kind} · ${v?.plate ?? o.vehicleId}`, detail: `${v ? `${v.brand} ${v.model}` : ""}${o.provider ? ` · ${o.provider}` : ""}`, due: o.due, amount: o.amount, currency: "PYG", href: `/vehiculos?vehiculo=${o.vehicleId}`, done: false });
+    out.push({ id: `VEH:${o.id}`, cat, title: `${o.kind} · ${v?.plate ?? o.vehicleId}`, detail: `${v ? `${v.brand} ${v.model}` : ""}${o.provider ? ` · ${o.provider}` : ""}`, due: o.due, amount: o.amount, currency: "PYG", href: `/vehiculos/?abrir=vehicle:${o.vehicleId}`, project: v?.project, done: false });
   }
   // Proveedores: certificados y compras aprobados pendientes de pago
   for (const r of requestList(s)) {
     if (requestStatus(s, r) !== "Aprobado" || !limit(r.due)) continue;
-    out.push({ id: `PRV:${r.id}`, cat: "Proveedores", title: `${r.id} · ${r.company}`, detail: `${r.type} · ${r.name}`, due: r.due, amount: netPayable(s, r), currency: curOf(r, "PYG"), href: "/certificaciones", done: false });
+    out.push({ id: `PRV:${r.id}`, cat: "Proveedores", title: `${r.id} · ${r.company}`, detail: `${r.type} · ${r.name}`, due: r.due, amount: netPayable(s, r), currency: curOf(r, "PYG"), href: `/${r.type === "Compra" ? "compras" : r.type === "Gasto de obra" ? "presupuestos" : "certificaciones"}/?abrir=request:${r.id}`, project: r.project, done: false });
   }
   // Contratos: anticipos y firmas pendientes
   for (const d of s.drafts) {
     const due = d.plan?.deposits[0]?.due ?? d.depositDue;
     if (!due) continue;
-    out.push({ id: `CTR:${d.id}`, cat: "Contratos", title: `Firma y anticipo · Depto. ${unitById(d.id)?.label ?? d.unit}`, detail: `${d.name} · ${s.contractMeta[d.id]?.status ?? "Borrador"}`, due, amount: d.depositExpected, currency: curOf(d), href: "/contratos", done: false });
+    out.push({ id: `CTR:${d.id}`, cat: "Contratos", title: `Firma y anticipo · Depto. ${unitById(d.id)?.label ?? d.unit}`, detail: `${d.name} · ${s.contractMeta[d.id]?.status ?? "Borrador"}`, due, amount: d.depositExpected, currency: curOf(d), href: `/contratos/?abrir=draft:${d.id}`, project: d.project, done: false });
   }
   // Edificio: servicios, gastos comunes impagos, expensas y mantenimiento
   const b = s.buildings ?? seedBuildings;
   for (const v of b.services)
-    out.push({ id: `SVC:${v.id}`, cat: "Gastos del edificio", title: v.name, detail: `${v.provider} · simulación`, due: v.due, amount: v.amount, currency: "PYG", href: "/edificios?tab=servicios", done: v.status === "Pagado" });
+    out.push({ id: `SVC:${v.id}`, cat: "Gastos del edificio", title: v.name, detail: `${v.provider} · simulación`, due: v.due, amount: v.amount, currency: "PYG", href: `/edificios/?tab=servicios&abrir=service:${v.id}`, project: "luzzo", done: v.status === "Pagado" });
   for (const e of b.expenses.filter((x) => !x.paid))
-    out.push({ id: `GC:${e.id}`, cat: "Gastos del edificio", title: e.concept, detail: `${e.provider} · simulación`, due: e.date, amount: e.amount, currency: "PYG", href: "/edificios?tab=gastos", done: false });
+    out.push({ id: `GC:${e.id}`, cat: "Gastos del edificio", title: e.concept, detail: `${e.provider} · simulación`, due: e.date, amount: e.amount, currency: "PYG", href: `/edificios/?tab=gastos&abrir=bexpense:${e.id}`, project: "luzzo", done: false });
   const periods = [...new Set(b.fees.map((f) => f.period))];
   for (const p of periods) {
     const fs = b.fees.filter((f) => f.period === p && feeBalance(b, f) > 0);
     if (!fs.length) continue;
-    out.push({ id: `EXP:${p}`, cat: "Expensas", title: `Expensas ${p.slice(5)}/${p.slice(0, 4)} · ${fs.length} unidades con saldo`, detail: "Consorcio LUZZO · simulación", due: fs[0].due, amount: fs.reduce((a, f) => a + feeBalance(b, f), 0), currency: "PYG", href: "/edificios?tab=cobranzas", done: false });
+    out.push({ id: `EXP:${p}`, cat: "Expensas", title: `Expensas ${p.slice(5)}/${p.slice(0, 4)} · ${fs.length} unidades con saldo`, detail: "Consorcio LUZZO · simulación", due: fs[0].due, amount: fs.reduce((a, f) => a + feeBalance(b, f), 0), currency: "PYG", href: "/edificios/?tab=cobranzas", project: "luzzo", done: false });
   }
   for (const o of b.orders.filter((x) => x.status !== "Resuelto"))
-    out.push({ id: `OT:${o.id}`, cat: "Mantenimiento y servicios", title: o.title, detail: `${o.area} · ${o.provider} · simulación`, due: o.due, amount: o.cost, currency: "PYG", href: "/edificios?tab=mantenimiento", done: false });
+    out.push({ id: `OT:${o.id}`, cat: "Mantenimiento y servicios", title: o.title, detail: `${o.area} · ${o.provider} · simulación`, due: o.due, amount: o.cost, currency: "PYG", href: `/edificios/?tab=mantenimiento&abrir=order:${o.id}`, project: "luzzo", done: false });
   // Recordatorios
   for (const r of s.reminders)
-    out.push({ id: `REM:${r.id}`, cat: "Recordatorios", title: r.title, detail: r.project === "all" ? "General" : pname(r.project), due: r.due, href: "/vencimientos", done: r.done });
+    out.push({ id: `REM:${r.id}`, cat: "Recordatorios", title: r.title, detail: r.project === "all" ? "General" : pname(r.project), due: r.due, href: "/vencimientos/", project: r.project === "all" ? undefined : r.project, done: r.done });
 
   return out
     .map((x) => {

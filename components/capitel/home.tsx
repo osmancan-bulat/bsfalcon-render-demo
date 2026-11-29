@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowRight, Wallet, FilePlus2, ReceiptText, CalendarDays, Building2, HardHat, ClipboardCheck, ChevronRight } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
+import { useViewer } from "../security/use-viewer";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import { date, moneyIn } from "@/lib/data";
 import { buildingSummary, seedBuildings } from "@/lib/buildings";
@@ -53,7 +54,8 @@ export default function CapitelHome() {
   const { state, currency, setCurrency, setProject } = useApp();
   const access = usePanelAccess();
   const sums = useMemo(() => CURRENCIES.map((c) => currencySummary(state, c)), [state]);
-  const board = useMemo(() => dueBoard(state), [state]);
+  const viewer = useViewer();
+  const board = useMemo(() => dueBoard(state, { viewer, project: "all" }), [state, viewer]);
   const luzzo = useMemo(() => projectStatus(state), [state]);
   const [chartCur, setChartCur] = useState<Currency>(currency);
   const series = useMemo(() => collectionSeries(state, chartCur), [state, chartCur]);

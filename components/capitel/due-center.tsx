@@ -12,6 +12,8 @@ import { SNAPSHOT } from "@/lib/enterprise";
 import { date, moneyIn } from "@/lib/data";
 import { DUE_BUCKETS, DUE_CATEGORIES, bucketOfDue, dayDiff, dueSummary, totalsByCurrency, type DueBucket, type DueItem } from "@/lib/vencimientos";
 import { spaceDues, inSpace, type Space } from "@/lib/panel";
+import { useViewer } from "../security/use-viewer";
+import { canSeeDue } from "@/lib/access";
 
 /** Etiquetas visibles: ventanas sin superposición, iguales a las del panel. */
 const BUCKET_LABEL: Record<string, string> = { "Próximos 7 días": "Días 1 a 7", "Próximos 30 días": "Días 8 a 30" };
@@ -20,11 +22,12 @@ import type { Currency } from "@/lib/currency";
 const OWNERS = ["Dirección", "Cobranzas", "Administración y Finanzas", "Administración", "Ventas", "Dirección técnica", "Administración de edificios"];
 type View = DueBucket | "Realizados";
 
-export default function DueCenter({ space = "obra" }: { space?: Space }) {
+export default function DueCenter({ space = "obra", scope = "all" }: { space?: Space; scope?: string }) {
+  const viewer = useViewer();
   const { state, act, project } = useApp();
   const auth = useAuthOptional();
   const editable = !auth || auth.can("takvim", "edit");
-  const all = useMemo(() => spaceDues(state, space), [state, space]);
+  const all = useMemo(() => spaceDues(state, space, { viewer, project: scope }), [state, space, viewer, scope]);
   const s = dueSummary(all);
   const [view, setView] = useState<View>("Próximos 7 días");
   const [cat, setCat] = useState("Todas");
@@ -82,7 +85,7 @@ export default function DueCenter({ space = "obra" }: { space?: Space }) {
         subtitle={`${list.length} vencimientos${Object.keys(totals).length ? " · " + (Object.entries(totals) as [Currency, number][]).map(([c, v]) => moneyIn(v, c)).join(" · ") : ""}`}
         action={
           <div className="cu-filters">
-            <label>Categoría<select value={cat} onChange={(e) => setCat(e.target.value)}><option>Todas</option>{DUE_CATEGORIES.filter((c) => inSpace({ cat: c }, space)).map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Categoría<select value={cat} onChange={(e) => setCat(e.target.value)}><option>Todas</option>{DUE_CATEGORIES.filter((c) => inSpace({ cat: c }, space) && (viewer === undefined || canSeeDue(viewer, { cat: c }))).map((c) => <option key={c}>{c}</option>)}</select></label>
             <label>Responsable<select value={owner} onChange={(e) => setOwner(e.target.value)}><option>Todos</option>{owners.map((o) => <option key={o}>{o}</option>)}</select></label>
           </div>
         }

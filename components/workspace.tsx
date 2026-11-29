@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import {
   LayoutDashboard,
   Building2,
@@ -29,6 +29,8 @@ import {
   MoreHorizontal,
   Percent,
   Receipt,
+  ChevronDown,
+  UserRound,
 } from "lucide-react";
 import Login from "./login";
 import { AuthProvider, useAuth } from "./security/auth";
@@ -66,48 +68,26 @@ import CommandCenter from "./enterprise/command-center";
 import ArchiveView from "./enterprise/archive";
 import UnitsView from "./enterprise/units-view";
 import { CustomersPage, PaymentsPage, ContractsPage } from "./views/Pages";
-import { useRouter } from "next/navigation";
-import { SearchResults, FileHost, type FileRef } from "./enterprise/finder";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FileHost, type FileRef } from "./enterprise/finder";
+import GlobalSearch from "./capitel/global-search";
+import MoreSheet from "./capitel/more-sheet";
+import RecordHost, { parseRecord, type RecordRef } from "./capitel/record-host";
+import MyAccount from "./capitel/my-account";
+import { useDismiss, leaveSheet } from "./capitel/use-dismiss";
+import { useViewer } from "./security/use-viewer";
+import { canOpenFile, canOpenSection } from "@/lib/access";
+import { DEV_GROUPS, DEV_MENU, BLD_MENU, HOME_ITEM, BLD_HOME, groupOf, visibleMenu, bottomItems, type NavItem } from "./capitel/nav-config";
 import { Empty } from "./enterprise/shared";
 
 // Dos espacios de trabajo con una sola cuenta: Desarrolladora / Constructora y Administración de edificios.
-type Group = {
-  id: string;
-  title: string;
-  icon: typeof LayoutDashboard;
-  tabs: [string, string][];
-};
-const DEV_GROUPS: Group[] = [
-  { id: "home", title: "Panel general", icon: LayoutDashboard, tabs: [] },
-  { id: "proyectos", title: "Proyectos y unidades", icon: Building2, tabs: [["unidades", "Departamentos y cocheras"], ["proyectos", "Proyectos"]] },
-  { id: "comercial", title: "Ventas y clientes", icon: UsersRound, tabs: [["ventas", "Reservas y ventas"], ["clientes", "Clientes"], ["contratos", "Contratos"]] },
-  { id: "cobranzas", title: "Cuotas y cobranzas", icon: Wallet, tabs: [["cobros", "Cuotas y cobranzas"], ["cuentas-corrientes", "Cuentas corrientes"]] },
-  { id: "finanzas", title: "Caja y presupuestos", icon: Landmark, tabs: [["caja", "Caja y bancos"], ["presupuestos", "Presupuestos"]] },
-  { id: "gastos", title: "Gastos y proveedores", icon: ReceiptText, tabs: [["certificaciones", "Certificados de obra"], ["compras", "Compras"], ["proveedores", "Proveedores"]] },
-  { id: "obra", title: "Avance de obra", icon: HardHat, tabs: [["avance-de-obra", "Avance de obra"]] },
-  { id: "postventa", title: "Entregas y postventa", icon: KeyRound, tabs: [["postventa", "Entregas y postventa"]] },
-  { id: "impuestos", title: "Impuestos", icon: Percent, tabs: [["impuestos", "Impuestos"]] },
-  { id: "vehiculos", title: "Vehículos", icon: Truck, tabs: [["vehiculos", "Vehículos"]] },
-  { id: "documentos", title: "Documentos", icon: Files, tabs: [["documentos", "Archivo de documentos"], ["expedientes", "Expedientes de proyecto"]] },
-  { id: "vencimientos", title: "Calendario y vencimientos", icon: CalendarDays, tabs: [["vencimientos", "Centro de Vencimientos"]] },
-  { id: "informes", title: "Informes financieros", icon: BarChart3, tabs: [["informes", "Informes"]] },
-];
-const BLD_GROUPS: Group[] = [
-  { id: "edificios", title: "Administración de edificios", icon: Building, tabs: [["edificios", "Administración de edificios"]] },
-  { id: "vencimientos", title: "Calendario y vencimientos", icon: CalendarDays, tabs: [["vencimientos", "Centro de Vencimientos"]] },
-];
-const SHARED_GROUPS: Group[] = [
-  { id: "seguridad", title: "Centro de seguridad", icon: LockKeyhole, tabs: [["seguridad", "Seguridad y auditoría"]] },
-  { id: "configuracion", title: "Configuración", icon: Settings2, tabs: [["configuracion", "Empresa y sistema"]] },
-];
-const ALL_GROUPS = [...DEV_GROUPS, ...BLD_GROUPS, ...SHARED_GROUPS];
-const groupOf = (section: string, list: Group[]) => list.find((g) => g.tabs.some(([id]) => id === section));
+// Menús, barra inferior y hoja "Más" se definen en ./capitel/nav-config.ts y se filtran con lib/access.ts.
 
 export default function Workspace({ section }: { section: string }) {
   return (
     <AuthProvider>
       <Provider>
-        {section === "ingreso" ? <Login /> : <Shell section={section} />}
+        {section === "ingreso" ? <Login /> : <Suspense fallback={<div className="e-loading">Preparando el espacio de trabajo…</div>}><Shell section={section} /></Suspense>}
       </Provider>
     </AuthProvider>
   );
@@ -116,7 +96,11 @@ function Shell({ section }: { section: string }) {
   const { state, ready, project, setProject, act, toast, notify } = useApp();
   const auth = useAuth();
   const signedIn = useSessionGuard();
-  const visibleTabs = (g: Group) => g.tabs.filter(([id]) => auth.canSection(id));
+  const viewer = useViewer();
+  const allowed = (sec: string) => sec === "mi-cuenta" || canOpenSection(viewer ?? null, sec);
+  const visibleTabs = (g: { tabs: [string, string][] }) => g.tabs.filter(([id]) => allowed(id));
+  const sp = useSearchParams();
+  const bldTab = sp.get("tab") ?? "resumen";
   // Exportación CSV e informes: permiso de descarga + reautenticación + registro de acceso
   useEffect(() => {
     setExportGate(async (name) => {
@@ -132,9 +116,22 @@ function Shell({ section }: { section: string }) {
     return () => setExportGate(null);
   }, [auth.perms, auth.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const buildingSpace = section === "edificios" || ((section === "vencimientos" || section === "notificaciones") && typeof window !== "undefined" && sessionStorage.getItem("capitel-espacio") === "edificios");
-  const groups = [...(buildingSpace ? BLD_GROUPS : DEV_GROUPS), ...SHARED_GROUPS];
-  const navGroups = groups.filter((g) => (g.id === "home" ? auth.canSection("resumen") : visibleTabs(g).length > 0));
+  const SHARED = ["vencimientos", "notificaciones", "seguridad", "configuracion", "mi-cuenta"];
+  const buildingSpace = section === "edificios" || (SHARED.includes(section) && typeof window !== "undefined" && sessionStorage.getItem("capitel-espacio") === "edificios");
+  const menu = visibleMenu(buildingSpace ? BLD_MENU : DEV_MENU, viewer ?? null);
+  const homeItem: NavItem | null = buildingSpace ? null : allowed("resumen") ? HOME_ITEM : null;
+  const canDev = allowed("resumen"), canBld = allowed("edificios");
+  const [sheet, setSheet] = useState(false);
+  const [record, setRecord] = useState<RecordRef | null>(null);
+  const [openSecs, setOpenSecs] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try { setOpenSecs(JSON.parse(localStorage.getItem("capitel-menu") ?? "{}")); } catch {}
+  }, []);
+  const toggleSec = (id: string, open: boolean) => {
+    const next = { ...openSecs, [id]: !open };
+    setOpenSecs(next);
+    try { localStorage.setItem("capitel-menu", JSON.stringify(next)); } catch {}
+  };
   const [mobile, setMobile] = useState(false),
     [overlay, setOverlay] = useState(""),
     [search, setSearch] = useState(""),
@@ -142,7 +139,7 @@ function Shell({ section }: { section: string }) {
   useEffect(() => {
     try {
       if (section === "edificios") sessionStorage.setItem("capitel-espacio", "edificios");
-      else if (section !== "vencimientos" && section !== "notificaciones" && section !== "seguridad" && section !== "configuracion") sessionStorage.setItem("capitel-espacio", "obra");
+      else if (!SHARED.includes(section)) sessionStorage.setItem("capitel-espacio", "obra");
     } catch {}
   }, [section]);
   // Los proyectos nuevos se abren en /proyecto/?id=… (página única en el sitio estático; el id se lee de la consulta).
@@ -161,10 +158,27 @@ function Shell({ section }: { section: string }) {
         setOverlay("search");
       }
     }
+    // (Escape en menús y hojas: ver useDismiss)
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, []);
   const projectHub = urlValid;
+  const abrir = sp.get("abrir");
+  useEffect(() => {
+    if (!ready || !signedIn || !abrir) return;
+    const ref = parseRecord(abrir);
+    if (!ref) return;
+    const fileKinds: Record<string, FileRef["type"]> = { customer: "customer", draft: "draft", request: "request", unit: "unit" };
+    if (fileKinds[ref.kind]) {
+      const f: FileRef = { type: fileKinds[ref.kind], id: ref.id };
+      if (viewer === undefined || canOpenFile(viewer, f)) setFile(f);
+      else setRecord({ kind: ref.kind, id: ref.id });
+    } else setRecord(ref);
+    // Se quita ?abrir de la dirección para que recargar o volver no reabra el registro
+    const rest = new URLSearchParams(sp.toString());
+    rest.delete("abrir");
+    router.replace(`${location.pathname}${rest.toString() ? "?" + rest.toString() : ""}`, { scroll: false });
+  }, [abrir, ready, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSection = projectHub || section === "resumen" || section === "proyecto";
   const router = useRouter();
   useEffect(() => {
@@ -193,7 +207,7 @@ function Shell({ section }: { section: string }) {
     for (const href of ["/resumen", "/luzzo", "/vencimientos", "/cobros", "/edificios"]) router.prefetch(href);
   }, [router]);
   const homeHref = hubHref(project);
-  const group = homeSection ? DEV_GROUPS[0] : groupOf(section, ALL_GROUPS);
+  const group = homeSection ? DEV_GROUPS[0] : groupOf(section);
   const lateCount = new Set(
     withView(null, () => paymentRows(state))
       .filter((r) => r.status === "Vencida" && (scope === "all" || r.project === scope))
@@ -209,7 +223,7 @@ function Shell({ section }: { section: string }) {
   const purchasePending = pending.filter((r) => (scope === "all" || r.project === scope) && r.type === "Compra").length;
   // Avisos del espacio activo (misma fuente que panel, notificaciones y Centro de Vencimientos).
   const space = buildingSpace ? "edificios" : "obra";
-  const dues = spaceCounts(state, space);
+  const dues = spaceCounts(state, space, { viewer, project: scope });
   const alertCount = dues.alerts;
   const pill = (n: number, label: string, cls = "") => (
     <small className={cls} title={label} aria-label={label}>
@@ -228,17 +242,30 @@ function Shell({ section }: { section: string }) {
             : id === "vencimientos" && dues.overdue
               ? pill(dues.overdue, `${dues.overdue} vencimientos atrasados (${buildingSpace ? "edificios · simulación" : "desarrolladora"})`, "danger-pill")
               : null;
-  const groupBadge = (g: Group) =>
+  const groupBadge = (g: { id: string }) =>
     g.id === "cobranzas" ? badge("cobros")
       : g.id === "comercial" ? badge("contratos")
         : g.id === "vencimientos" ? badge("vencimientos")
           : g.id === "gastos" && certPending + purchasePending
             ? pill(certPending + purchasePending, `${certPending} certificados y ${purchasePending} compras pendientes de aprobación`)
             : null;
+  // Página activa (menú lateral, barra inferior y hoja "Más" usan la misma regla)
+  const isActive = (i: NavItem) =>
+    i.tab ? section === "edificios" && bldTab === i.tab : i.id === "home" ? homeSection : i.id === "luzzo" ? section === "luzzo" : groupOf(section)?.id === i.id;
+  useDismiss(mobile, () => setMobile(false));
+  const closeMobile = () => { if (mobile) { leaveSheet(); setMobile(false); } };
+  const navLink = (i: NavItem) => (
+    <Link key={i.id} href={i.id === "home" ? homeHref : i.href} className={isActive(i) ? "active" : ""} aria-current={isActive(i) ? "page" : undefined} onClick={closeMobile}>
+      <i.icon size={17} aria-hidden />
+      <span>{i.title}</span>
+      {groupBadge(i)}
+    </Link>
+  );
+  const bottom = bottomItems(space, viewer ?? null, hubHref("luzzo"));
   const content =
     !ready || !signedIn ? (
       <div className="e-loading">{auth.ready && !auth.user ? "Verificando la sesión…" : "Preparando el espacio de trabajo…"}</div>
-    ) : !auth.canSection(section) ? (
+    ) : !allowed(section) ? (
       <AccessDenied what={section} />
     ) : urlProject && urlValid && !canProject(auth.user, urlProject) ? (
       <AccessDenied what={section} module={`proyecto ${pname(urlProject)}`} />
@@ -250,15 +277,16 @@ function Shell({ section }: { section: string }) {
             <div className="only-desktop"><CapitelHome /></div>
           </>
         )}
-        {section === "notificaciones" && <NotificationCenter page space={space} />}
+        {section === "notificaciones" && <NotificationCenter page space={space} scope={scope} />}
         {section === "presupuestos" && <BudgetView />}
         {section === "informes" && <ReportsView />}
         {section === "vehiculos" && <FleetView />}
         {section === "postventa" && <AftersalesView />}
         {section === "seguridad" && <SecurityCenter />}
-        {section === "vencimientos" && <DueCenter space={space} />}
+        {section === "vencimientos" && <DueCenter space={space} scope={scope} />}
         {section === "impuestos" && <TaxesView />}
-        {section === "edificios" && <BuildingsView />}
+        {section === "edificios" && <BuildingsView urlTab={sp.get("tab")} />}
+        {section === "mi-cuenta" && <MyAccount />}
         {section === "cuentas-corrientes" && <AccountsView />}
         {section === "configuracion" && <AdminView onReset={() => setOverlay("reset")} />}
         {section === "proyectos" && <Projects />}
@@ -281,78 +309,82 @@ function Shell({ section }: { section: string }) {
     );
   return (
     <div className={`enterprise-app cu-app ${buildingSpace ? "space-bld" : "space-dev"}`}>
-      <aside className={`e-sidebar ${mobile ? "open" : ""}`}>
-        <Link href="/resumen" className="e-brand" aria-label="Grupo Capitel Urbano · inicio">
+      <aside className={`e-sidebar cu-side ${mobile ? "open" : ""}`} aria-label="Menú lateral">
+        <Link href="/resumen/" className="e-brand cu-brand" aria-label="Grupo Capitel Urbano · Panel general" onClick={closeMobile}>
           <Logo />
         </Link>
-        <div className="cu-spaces" role="group" aria-label="Espacio de trabajo">
-          <Link href="/resumen" className={!buildingSpace ? "on" : ""} aria-current={!buildingSpace ? "page" : undefined} onClick={() => setMobile(false)}>
-            <HardHat size={14} /> Desarrolladora
-          </Link>
-          <Link href="/edificios" className={buildingSpace ? "on" : ""} aria-current={buildingSpace ? "page" : undefined} onClick={() => setMobile(false)}>
-            <Building size={14} /> Edificios
-          </Link>
-        </div>
-        {!buildingSpace && <ScopePicker scope={scope} onChoose={choose} />}
-        <nav aria-label="Menú principal">
-          {navGroups.map((g) => (
-            <Link
-              key={g.id}
-              aria-current={group?.id === g.id ? "page" : undefined}
-              className={group?.id === g.id ? "active" : ""}
-              href={g.id === "home" ? homeHref : `/${visibleTabs(g)[0][0]}`}
-              onClick={() => setMobile(false)}
-            >
-              <g.icon size={18} />
-              <span>{g.title}</span>
-              {groupBadge(g)}
+        {canDev && canBld && (
+          <div className="cu-spaces" role="group" aria-label="Espacio de trabajo">
+            <Link href="/resumen/" className={!buildingSpace ? "on" : ""} aria-current={!buildingSpace ? "true" : undefined} onClick={closeMobile}>
+              <HardHat size={15} /> Desarrolladora
             </Link>
-          ))}
+            <Link href="/edificios/?tab=resumen" className={buildingSpace ? "on" : ""} aria-current={buildingSpace ? "true" : undefined} onClick={closeMobile}>
+              <Building size={15} /> Edificios
+            </Link>
+          </div>
+        )}
+        {buildingSpace ? (
+          <p className="cu-sim-tag">Escenario futuro simulado · LUZZO aún no fue entregado</p>
+        ) : (
+          <ScopePicker scope={scope} onChoose={choose} />
+        )}
+        <nav className="cu-nav" aria-label="Menú principal">
+          {homeItem && navLink(homeItem)}
+          {menu.map((sec) => {
+            const hasActive = sec.items.some(isActive);
+            const open = hasActive || (openSecs[sec.id] ?? (sec.id === "operacion" || sec.id === "edificio"));
+            return (
+              <div className="cu-nav-sec" key={sec.id}>
+                <button type="button" className="cu-nav-h" aria-expanded={open} aria-controls={`nav-${sec.id}`} onClick={() => !hasActive && toggleSec(sec.id, open)} disabled={hasActive} title={hasActive ? "Contiene la página actual" : undefined}>
+                  <span>{sec.title}</span>
+                  <ChevronDown size={14} aria-hidden />
+                </button>
+                {open && <div id={`nav-${sec.id}`} className="cu-nav-items">{sec.items.map(navLink)}</div>}
+              </div>
+            );
+          })}
         </nav>
-        <div className="e-sidebar-bottom">
-          <button className="e-history" onClick={() => setOverlay("audit")}>
-            <History size={16} /> Historial de operaciones <small>{state.audit.length}</small>
-          </button>
-          <div className="e-profile demo">
-            <div>
+        <div className="cu-side-foot">
+          <div className="cu-me">
+            <span className="cu-me-avatar" aria-hidden><UserRound size={16} /></span>
+            <Link href="/mi-cuenta/" className="cu-me-name" onClick={closeMobile} aria-current={section === "mi-cuenta" ? "page" : undefined}>
               <b>{auth.user?.name ?? "Sin sesión"}</b>
-              <small>{auth.user ? roleLabel(auth.user.role) : ""} · sesión DEMO</small>
-            </div>
-            <button type="button" className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => auth.logout("Sesión cerrada.")}>
+              <small>{auth.user ? roleLabel(auth.user.role) : ""} · Mi cuenta</small>
+            </Link>
+            <button type="button" className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => { leaveSheet(); auth.logout("Sesión cerrada."); }}>
               <LogOut size={16} />
             </button>
           </div>
-          <div className="e-powered">
-            GRUPO CAPITEL URBANO<span> · </span>
-            <small>CENTRO DE GESTIÓN INTEGRAL</small>
-          </div>
+          <button className="cu-history" onClick={() => { closeMobile(); setOverlay("audit"); }}>
+            <History size={14} /> Historial de operaciones <small>{state.audit.length}</small>
+          </button>
         </div>
       </aside>
       {mobile && <button className="mobile-shade" aria-label="Cerrar menú" onClick={() => setMobile(false)} />}
       <div className="e-main">
         <header className="e-topbar">
           <div className="e-breadcrumb">
-            <button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobile(!mobile)}>
+            <button className="icon-button mobile-menu" aria-label={mobile ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobile} onClick={() => setMobile(!mobile)}>
               <Menu size={20} />
             </button>
             <span className="crumb-company">Capitel Urbano</span>
             <ChevronRight size={13} className="crumb-company" />
             <span className="crumb-scope">{buildingSpace ? "Edificios" : scope === "all" ? "Todos los proyectos" : pname(scope)}</span>
             <ChevronRight size={13} className="crumb-scope" />
-            <b>{group?.title ?? (section === "notificaciones" ? "Notificaciones" : "Panel general")}</b>
+            <b>{section === "edificios" ? (BLD_MENU.flatMap((x) => x.items).find((i) => i.tab === bldTab)?.title ?? "Edificio") : group?.title ?? "Panel general"}</b>
           </div>
           <div className="e-header-actions">
             <CurrencySwitch />
-            <button aria-label="Buscar en el espacio de trabajo" className="global-search" onClick={() => setOverlay("search")}>
+            <button aria-label="Buscar en el Centro de Gestión (Ctrl+K)" aria-haspopup="dialog" className="global-search" onClick={() => setOverlay("search")}>
               <Search size={15} />
-              <span>Buscar proyecto, cliente u operación</span>
+              <span>Buscar cliente, depto., contrato, proveedor…</span>
               <kbd>⌘ K</kbd>
             </button>
             <button className="e-demo-label" title="Demostración: los datos viven en este navegador y son de ejemplo" onClick={() => setOverlay("demo")}>
               <i />
               <span>Demo · datos de ejemplo · 15 nov 2026</span>
             </button>
-            <button className="icon-button" aria-label={`Abrir notificaciones (${alertCount})`} onClick={() => setOverlay("alerts")}>
+            <button className="icon-button" aria-label={`Abrir notificaciones (${alertCount})`} aria-haspopup="dialog" onClick={() => setOverlay("alerts")}>
               <Bell size={19} />
               {alertCount > 0 && <i className="notification-dot" />}
             </button>
@@ -380,18 +412,27 @@ function Shell({ section }: { section: string }) {
           </footer>
         </main>
       </div>
-      <nav className="cu-bottom-nav" aria-label="Navegación móvil">
-        <Link href="/resumen" className={section === "resumen" ? "on" : ""}><Home size={20} /><span>Inicio</span></Link>
-        <Link href="/vencimientos" className={section === "vencimientos" ? "on" : ""}>
-          <CalendarDays size={20} /><span>Vencimientos</span>
-          {dues.overdue > 0 && <i aria-label={`${dues.overdue} vencidos`}>{dues.overdue}</i>}
-        </Link>
-        <Link href="/cobros" className={section === "cobros" ? "on" : ""}><Receipt size={20} /><span>Cobros</span></Link>
-        <Link href={buildingSpace ? "/edificios" : "/luzzo"} className={section === "luzzo" || section === "edificios" ? "on" : ""}>
-          {buildingSpace ? <Building size={20} /> : <Building2 size={20} />}<span>{buildingSpace ? "Edificio" : "LUZZO"}</span>
-        </Link>
-        <button type="button" onClick={() => setMobile(true)}><MoreHorizontal size={20} /><span>Más</span></button>
+      <nav className="cu-bottom-nav" aria-label="Navegación móvil" style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }}>
+        {bottom.map((i) => (
+          <Link key={i.id} href={i.href} className={!sheet && isActive(i) ? "on" : ""} aria-current={isActive(i) ? "page" : undefined}>
+            <i.icon size={20} aria-hidden /><span>{i.title}</span>
+            {i.id === "vencimientos" && dues.overdue > 0 && <i aria-label={`${dues.overdue} vencidos`}>{dues.overdue}</i>}
+          </Link>
+        ))}
+        <button type="button" className={sheet ? "on" : ""} aria-haspopup="dialog" aria-expanded={sheet} onClick={() => setSheet(true)}><MoreHorizontal size={20} aria-hidden /><span>Más</span></button>
       </nav>
+      <MoreSheet
+        open={sheet}
+        onClose={() => setSheet(false)}
+        space={space}
+        menu={menu}
+        home={homeItem ? { ...homeItem, href: homeHref } : null}
+        viewer={viewer ?? null}
+        user={auth.user}
+        isActive={isActive}
+        onLogout={() => auth.logout("Sesión cerrada.")}
+        onHistory={() => setOverlay("audit")}
+      />
       <Drawer
         open={!!overlay}
         onClose={() => setOverlay("")}
@@ -407,26 +448,14 @@ function Shell({ section }: { section: string }) {
                   : "Notificaciones"
         }
       >
-        {overlay === "search" && (
-          <>
-            <SearchBox value={search} onChange={setSearch} placeholder="Cliente, departamento, n.º de contrato, empresa…" />
-            <SearchResults
-              query={search}
-              onPick={(f) => {
-                setOverlay("");
-                setSearch("");
-                if (f) setFile(f);
-              }}
-            />
-          </>
-        )}
+        {overlay === "search" && <GlobalSearch scope={scope} onClose={() => setOverlay("")} />}
         {overlay === "audit" && (
           <>
             <p className="drawer-intro">Registro de los cambios hechos en este navegador. Se guardan las últimas 100 operaciones.</p>
             <AuditTrail items={state.audit} />
           </>
         )}
-        {overlay === "alerts" && <NotificationCenter space={space} onPick={() => setOverlay("")} />}
+        {overlay === "alerts" && <NotificationCenter space={space} scope={scope} onPick={() => setOverlay("")} />}
         {overlay === "demo" && (
           <section className="acct-section demo-scope">
             <p className="drawer-intro">
@@ -492,7 +521,8 @@ function Shell({ section }: { section: string }) {
           </>
         )}
       </Drawer>
-      <FileHost file={file} setFile={setFile} />
+      <FileHost file={file && (viewer === undefined || canOpenFile(viewer, file)) ? file : null} setFile={setFile} />
+      <RecordHost record={record} onClose={() => setRecord(null)} />
       {toast && (
         <div className="e-toast" role="status">
           <ShieldCheck size={18} />

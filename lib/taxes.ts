@@ -13,6 +13,8 @@ export type TaxItem = {
   amount?: number;
   status: "Pendiente" | "Presentado y pagado";
   note: string;
+  /** Proyecto al que corresponde (impuestos del terreno de un proyecto); vacío = de la empresa. */
+  project?: string;
 };
 /** Ajustes editables de cualquier vencimiento: fecha, responsable, días de aviso, realizado. */
 export type DueMeta = { due?: string; owner?: string; lead?: number; done?: boolean };
@@ -24,7 +26,7 @@ export const seedTaxes: TaxState = {
     { id: "IMP-001", name: "IVA · liquidación mensual (octubre)", authority: "DNIT", period: "2026-10", due: "2026-11-19", amount: 96000000, status: "Pendiente", note: NOTE },
     { id: "IMP-002", name: "Retenciones a proveedores (octubre)", authority: "DNIT", period: "2026-10", due: "2026-11-19", amount: 14500000, status: "Pendiente", note: NOTE },
     { id: "IMP-003", name: "Aporte obrero-patronal (octubre)", authority: "IPS", period: "2026-10", due: "2026-11-30", amount: 38200000, status: "Pendiente", note: NOTE },
-    { id: "IMP-004", name: "Impuesto inmobiliario · terreno LUZZO", authority: "Municipalidad de Ciudad del Este", period: "2026", due: "2026-12-31", amount: 8700000, status: "Pendiente", note: NOTE },
+    { id: "IMP-004", name: "Impuesto inmobiliario · terreno LUZZO", authority: "Municipalidad de Ciudad del Este", period: "2026", due: "2026-12-31", amount: 8700000, status: "Pendiente", note: NOTE, project: "luzzo" },
     { id: "IMP-005", name: "IVA · liquidación mensual (septiembre)", authority: "DNIT", period: "2026-09", due: "2026-10-19", amount: 88000000, status: "Presentado y pagado", note: NOTE },
     { id: "IMP-006", name: "IRE · anticipo (ejemplo)", authority: "DNIT", period: "2026", due: "2026-11-12", amount: 52000000, status: "Pendiente", note: NOTE },
   ],

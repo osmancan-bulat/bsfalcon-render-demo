@@ -20,6 +20,7 @@ import { budgetReport } from "./falcon-reports.ts";
 import { dueItems, dayDiff, totalsByCurrency, type DueItem, type DueCategory } from "./vencimientos.ts";
 import { currencyView, setCurrencyView, curOf, type Currency } from "./currency.ts";
 import { units } from "./units.ts";
+import { canSeeDue, type Viewer } from "./access.ts";
 import { isDelivered } from "./aftersales.ts";
 
 /** Fecha del escenario de la demo (no es la fecha real de hoy). */
@@ -162,8 +163,13 @@ export const inSpace = (d: Pick<DueItem, "cat">, space: Space) => (dueKind(d) ==
  * Fuente única de vencimientos para el panel, la barra de menú, el centro de notificaciones y el Centro de
  * Vencimientos: ambas monedas (cada ítem en la suya) y solo los del espacio indicado.
  */
-export function spaceDues(s: EnterpriseState, space: Space, horizon = 120): DueItem[] {
-  return withView(null, () => dueItems(s, horizon)).filter((d) => inSpace(d, space));
+/** Filtro de quién mira: permisos del usuario (categoría y proyectos) y proyecto elegido en el selector. */
+export type DueScope = { viewer?: Viewer; project?: string };
+const inScopeDue = (d: DueItem, o: DueScope) =>
+  (o.viewer === undefined || canSeeDue(o.viewer, d)) && (!o.project || o.project === "all" || !d.project || d.project === o.project);
+
+export function spaceDues(s: EnterpriseState, space: Space, o: DueScope = {}, horizon = 120): DueItem[] {
+  return withView(null, () => dueItems(s, horizon)).filter((d) => inSpace(d, space) && inScopeDue(d, o));
 }
 
 /** Ventanas sin superposición (las mismas del Centro de Vencimientos): vencidos · hoy · días 1 a 7 · días 8 a 30. */
@@ -183,8 +189,8 @@ export const WINDOWS: { id: DueWindow; label: string; hint: string; bucket: stri
 ];
 
 /** Contadores de aviso por espacio (mismo criterio en todas las pantallas). */
-export function spaceCounts(s: EnterpriseState, space: Space) {
-  const xs = spaceDues(s, space).filter((d) => !d.done);
+export function spaceCounts(s: EnterpriseState, space: Space, o: DueScope = {}) {
+  const xs = spaceDues(s, space, o).filter((d) => !d.done);
   return {
     overdue: xs.filter((d) => inWindow(d, "vencidos")).length,
     today: xs.filter((d) => inWindow(d, "hoy")).length,
@@ -193,8 +199,8 @@ export function spaceCounts(s: EnterpriseState, space: Space) {
   };
 }
 
-export function dueBoard(s: EnterpriseState) {
-  const items = withView(null, () => dueItems(s, 120)).filter((d) => !d.done);
+export function dueBoard(s: EnterpriseState, o: DueScope = {}) {
+  const items = withView(null, () => dueItems(s, 120)).filter((d) => !d.done && inScopeDue(d, o));
   const company = items.filter((d) => inSpace(d, "obra"));
   const building = items.filter((d) => inSpace(d, "edificios"));
   const windows = Object.fromEntries(
