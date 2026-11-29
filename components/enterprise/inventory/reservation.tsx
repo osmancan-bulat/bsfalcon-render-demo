@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { Clock, Settings2 } from "lucide-react";
 import { useApp } from "../context";
+import { salesPolicyOf } from "@/lib/enterprise";
 import { Drawer } from "../shared";
 import { useAuthOptional } from "../../security/auth";
 import { useInventory } from "./common";
@@ -35,8 +36,9 @@ export function ReservationCreate({ unit: u, onDone, onCancel }: { unit: Unit; o
   const { acc } = useInventory(u.project);
   const listCur = (u.currency ?? "USD") as Currency;
   const dev = f.price ? priceDeviation(u.listPrice, listCur, Number(f.price), f.currency, (state.fx ?? DEFAULT_FX).PYG) : 0;
-  const warn = Math.abs(dev) > PRICE_WARN;
-  const blocked = Math.abs(dev) > PRICE_MANAGER && !acc.manager;
+  const pol = salesPolicyOf(state);
+  const warn = Math.abs(dev) * 100 > pol.warnPct;
+  const blocked = Math.abs(dev) * 100 > pol.managerPct && !acc.manager;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <form
@@ -84,7 +86,7 @@ export function ReservationCreate({ unit: u, onDone, onCancel }: { unit: Unit; o
         <div className={`callout ${blocked ? "danger" : ""}`} role="alert">
           <b>El precio conversado difiere {pct(dev)} del precio de lista.</b>{" "}
           {blocked
-            ? `Un desvío mayor a ${Math.round(PRICE_MANAGER * 100)} % solo lo registra un responsable (dirección o permiso de aprobación). Revise el monto o pida autorización.`
+            ? `Un desvío mayor a ${pol.managerPct} % solo lo registra un responsable (dirección o permiso de aprobación). Revise el monto o pida autorización.`
             : "Verifique que no sea un error de tipeo. Si es un precio especial acordado, confírmelo."}
           {!blocked && (
             <label className="check-row"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Confirmo que es un precio especial acordado</label>
@@ -222,9 +224,18 @@ export function InventorySettingsDrawer({ onClose }: { onClose: () => void }) {
   const s = inventorySettingsOf(state);
   const [hours, setHours] = useState(String(s.reservationHours));
   const [pk, setPk] = useState(s.parkingIndependentSale);
+  const pol = salesPolicyOf(state);
+  const [warnPct, setWarnPct] = useState(String(pol.warnPct));
+  const [mgrPct, setMgrPct] = useState(String(pol.managerPct));
+  const [days, setDays] = useState(String(pol.quoteDays));
   return (
     <Drawer open onClose={onClose} title="Políticas de inventario" eyebrow="Configuración de la empresa">
-      <form className="e-form" onSubmit={(e) => { e.preventDefault(); if (act({ type: "inventory-settings", settings: { reservationHours: Number(hours), parkingIndependentSale: pk } })) onClose(); }}>
+      <form className="e-form" onSubmit={(e) => {
+        e.preventDefault();
+        const changed = Number(warnPct) !== pol.warnPct || Number(mgrPct) !== pol.managerPct || Number(days) !== pol.quoteDays;
+        if (changed && !act({ type: "sales-policy", policy: { warnPct: Number(warnPct), managerPct: Number(mgrPct), quoteDays: Number(days) } })) return;
+        if (act({ type: "inventory-settings", settings: { reservationHours: Number(hours), parkingIndependentSale: pk } })) onClose();
+      }}>
         <p className="drawer-intro"><Settings2 size={14} /> Valores que define la empresa. Se aplican a las reservas nuevas; las existentes conservan su vencimiento.</p>
         <label>Duración por defecto de una reserva (horas)<input type="number" min={1} max={1440} value={hours} onChange={(e) => setHours(e.target.value)} required /></label>
         <label className="check-row">
@@ -233,6 +244,13 @@ export function InventorySettingsDrawer({ onClose }: { onClose: () => void }) {
         <p className="callout">
           Bloqueado: la venta de cocheras sin unidad se habilitará cuando la empresa confirme su política comercial y contable y esté terminado su flujo de venta (precio, contrato y cobro propios). Hoy las cocheras se reservan y venden junto con su unidad.
         </p>
+        <fieldset className="sl-fs">
+          <legend>Reglas de precio (demo, editables)</legend>
+          <p className="muted small">No son la política de la empresa: valores de ejemplo para la demostración. Se aplican a reservas, cotizaciones y ventas nuevas.</p>
+          <label>Aviso por desvío frente a la lista (%)<input type="number" min={1} max={99} value={warnPct} onChange={(e) => setWarnPct(e.target.value)} required /></label>
+          <label>Requiere un responsable desde (%)<input type="number" min={2} max={100} value={mgrPct} onChange={(e) => setMgrPct(e.target.value)} required /></label>
+          <label>Validez de las cotizaciones (días)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(e.target.value)} required /></label>
+        </fieldset>
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn primary">Guardar</button></div>
       </form>
     </Drawer>

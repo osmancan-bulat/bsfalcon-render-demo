@@ -14,8 +14,8 @@ test("One switch: dev options (and Turkish) exist only when the build sets NEXT_
   assert.match(cfg, /process\.env\.NEXT_PUBLIC_CAPITEL_DEV_OPTIONS === "1"/);
   const idx = fs.readFileSync("lib/i18n/index.ts", "utf8");
   assert.match(idx, /if \(!DEV_OPTIONS_ENABLED \|\| typeof window === "undefined"\) return "es";/, "Spanish unless dev options");
-  assert.match(fs.readFileSync("app/layout.tsx", "utf8"), /\{DEV_OPTIONS_ENABLED && <DomTranslator \/>\}/);
-  assert.match(fs.readFileSync("components/capitel/my-account.tsx", "utf8"), /\{DEV_OPTIONS_ENABLED && <DevOptions \/>\}/);
+  assert.match(fs.readFileSync("app/layout.tsx", "utf8"), /\{DEV_OPTIONS_ENABLED && <DevTranslatorMount \/>\}/);
+  assert.match(fs.readFileSync("components/capitel/my-account.tsx", "utf8"), /\{DEV_OPTIONS_ENABLED && <DevOptionsMount \/>\}/);
   for (const f of ["components/capitel/nav-config.ts", "components/login.tsx", "components/capitel/home.tsx"]) assert.doesNotMatch(fs.readFileSync(f, "utf8"), /DevOptions|setLang|Türkçe/, `${f} must not expose the language switch`);
 });
 
@@ -42,6 +42,14 @@ test("Translator never changes form values, storage or logic", () => {
   const src = fs.readFileSync("components/dev/dom-translator.tsx", "utf8");
   assert.match(src, /"INPUT"/); assert.match(src, /"TEXTAREA"/);
   assert.doesNotMatch(src, /localStorage\.setItem|\.value\s*=|act\(/);
+});
+
+test("Customer build never bundles the review tools: the flag is fixed at build time and tools load only through it", () => {
+  const cfg = fs.readFileSync("next.config.ts", "utf8");
+  assert.match(cfg, /NEXT_PUBLIC_CAPITEL_DEV_OPTIONS: process\.env\.NEXT_PUBLIC_CAPITEL_DEV_OPTIONS === "1" \? "1" : "0"/);
+  const mount = fs.readFileSync("components/dev/dev-mount.tsx", "utf8");
+  assert.equal((mount.match(/process\.env\.NEXT_PUBLIC_CAPITEL_DEV_OPTIONS === "1" \? dynamic\(/g) ?? []).length, 2);
+  for (const f of ["app/layout.tsx", "components/capitel/my-account.tsx"]) assert.doesNotMatch(fs.readFileSync(f, "utf8"), /from "@\/components\/dev\/(dom-translator|dev-options)"|from "\.\.\/dev\/(dom-translator|dev-options)"/, f);
 });
 
 console.log(`${checks} i18n checks passed.`);

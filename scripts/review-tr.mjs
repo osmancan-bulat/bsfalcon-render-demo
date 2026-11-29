@@ -2,6 +2,7 @@
 // —separada de out/ y de la compilación de Render, que nunca las incluye— y la sirve en http://127.0.0.1:3280.
 // Uso:  node scripts/review-tr.mjs           (compila si no existe out-review y sirve)
 //       node scripts/review-tr.mjs --build   (recompila siempre, p. ej. después de cambios)
+//       node scripts/review-tr.mjs --build --build-only   (solo compila)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -26,6 +27,7 @@ if (process.argv.includes("--build") || !fs.existsSync(path.join(root, "index.ht
   if (backup) fs.renameSync(backup, "out");
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
+if (process.argv.includes("--build-only")) process.exit(0);
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon", ".txt": "text/plain" };
 http
   .createServer((req, res) => {

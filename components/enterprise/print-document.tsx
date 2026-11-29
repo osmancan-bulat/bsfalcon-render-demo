@@ -27,6 +27,7 @@ import { currencyView, setCurrencyView, CURRENCY_LABEL, type Currency } from "@/
 import { money, date } from "@/lib/data";
 import { unitById, unitPlace, unitShort } from "@/lib/units";
 import ReportBody from "./report-body";
+import { salesDocument } from "../sales/sales-docs";
 import { REPORT_TITLES, periodLabel, type ReportKind } from "@/lib/reports";
 
 type Params = {
@@ -57,8 +58,10 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
 
   // Belge para birimi: müşteri belgeleri sözleşmenin kendi para biriminde, hakediş / barter / iş belgeleri TL,
   // raporlar seçili görünümde. Tutarlar dönüştürülmez.
-  const docCur: Currency =
-    ["contrato", "plan", "estado"].includes(p.tur)
+  const sd = ["cotizacion", "contrato", "adenda"].includes(p.tur) ? salesDocument(state, p.tur, p.id) : null;
+  const docCur: Currency = sd
+    ? sd.cur
+    : ["contrato", "plan", "estado"].includes(p.tur)
       ? contractCurrency(state, p.id)
       : p.tur === "recibo"
         ? contractCurrency(state, (state.receipts.find((x) => x.id === p.id)?.installmentId ?? "").replace(/-[^-]+$/, ""))
@@ -68,7 +71,10 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
   setCurrencyView(docCur);
   let body: ReactNode = null;
   let title = "Documento";
-  if (p.tur === "contrato" || p.tur === "plan" || p.tur === "estado") {
+  if (sd) {
+    title = sd.title;
+    body = sd.body;
+  } else if (p.tur === "plan" || p.tur === "estado") {
     const contract = contractList(state).find((c) => c.id === p.id);
     const c = [
       ...customerList(state),
@@ -79,104 +85,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
       const acc = contract.account ?? accountOf(state, c, []);
       const parts = depositSchedule(c, contract.signedAt);
       const rows = contract.account ? acc.rows : [];
-      if (p.tur === "contrato") {
-        title = "Resumen del contrato de compraventa";
-        body = (
-          <>
-            <DocMeta
-              items={[
-                ["N.º de contrato", contract.number],
-                ["Estado", contract.status],
-                [
-                  "Fecha de firma",
-                  contract.signedAt ? date(contract.signedAt) : "Pendiente de firma",
-                ],
-                ["Proyecto", pname(c.project)],
-              ]}
-            />
-            <h3>Taraflar</h3>
-            <table className="doc-kv">
-              <tbody>
-                <tr>
-                  <th>Vendedor</th>
-                  <td>Grupo Capitel Urbano S.A. (registro de demostración)</td>
-                </tr>
-                <tr>
-                  <th>Comprador</th>
-                  <td>{c.name} (cliente ficticio)</td>
-                </tr>
-              </tbody>
-            </table>
-            <h3>Unidades</h3>
-            <table className="doc-kv">
-              <tbody>
-                <tr>
-                  <th>Unidad</th>
-                  <td>
-                    {pname(c.project)} · {unitPlace(c.id)} (código {c.unit}) ·{" "}
-                    {contract.type} · {contract.facade} orientación
-                  </td>
-                </tr>
-                <tr>
-                  <th>Alan</th>
-                  <td>Superficie {m2(contract.gross ?? 0)} m²</td>
-                </tr>
-                <tr>
-                  <th>Precio de venta</th>
-                  <td>
-                    <b>{money(c.price)}</b>
-                    {contract.listPrice
-                      ? `(precio de lista ${money(contract.listPrice)}, descuento ${money(contract.discount)})`
-                      : ""}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <h3>Condiciones de pago</h3>
-            <table className="doc-kv">
-              <tbody>
-                <tr>
-                  <th>Plan</th>
-                  <td>{contract.planLabel}</td>
-                </tr>
-                <tr>
-                  <th>Anticipo</th>
-                  <td>
-                    {parts.map((d, n) => (
-                      <div key={n}>
-                        {money(d.amount)} · vence {date(d.due)}
-                        {d.remaining === 0 ? "· cobrado" : ""}
-                      </div>
-                    ))}
-                  </td>
-                </tr>
-                {contract.account && (
-                  <tr>
-                    <th>Saldo ({date(SNAPSHOT)})</th>
-                    <td>
-                      Cobrado {money(acc.collected)} · saldo{" "}
-                      {money(acc.balance)}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-            <p className="doc-small">
-              El calendario detallado figura en el plan de pagos adjunto. Este resumen no es el texto legal del contrato.
-            </p>
-            <div className="doc-signatures">
-              <div>
-                <span>Por el vendedor</span>
-                <i />
-              </div>
-              <div>
-                <span>Comprador</span>
-                <i />
-              </div>
-            </div>
-          </>
-        );
-      } else if (p.tur === "plan") {
+      if (p.tur === "plan") {
         title = "Plan de pagos";
         body = (
           <>
@@ -395,7 +304,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
               ["Fecha del documento", date(SNAPSHOT)],
             ]}
           />
-          <h3>Taraflar</h3>
+          <h3>Partes</h3>
           <table className="doc-kv">
             <tbody>
               <tr>
@@ -488,7 +397,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
               ["Precio del contrato", money(wc.value)],
             ]}
           />
-          <h3>Taraflar</h3>
+          <h3>Partes</h3>
           <table className="doc-kv">
             <tbody>
               <tr>

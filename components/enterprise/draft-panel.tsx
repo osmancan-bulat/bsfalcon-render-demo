@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Printer, Send, PenLine, X, ShieldCheck } from "lucide-react";
 import { useApp } from "./context";
+import { useSalesAccess } from "../sales/common";
 import { unitPlace } from "@/lib/units";
 import { Drawer, Badge } from "./shared";
 import { contractNumber, pname } from "@/lib/enterprise";
@@ -26,7 +27,9 @@ export default function DraftPanel({
   const { state, act } = useApp();
   const d = state.drafts.find((x) => x.id === id);
   const meta = state.contractMeta[id];
-  const [mode, setMode] = useState<"" | "sign" | "cancel">("");
+  const [mode, setMode] = useState<"" | "sign" | "cancel" | "approve" | "reject">("");
+  const sales = useSalesAccess();
+  const w = state.contractWorkflow?.[id];
   const [paid, setPaid] = useState(
     String(d?.plan?.deposits[0]?.amount ?? d?.depositExpected ?? 0),
   );
@@ -120,29 +123,61 @@ export default function DraftPanel({
         </div>
       </div>
 
+      {(w?.seller || w?.approvedBy || w?.priceReason || w?.deviation !== undefined) && (
+        <dl className="inv-facts sl-wf">
+          {w?.seller && <div><dt>Vendedor</dt><dd>{w.seller}</dd></div>}
+          {w?.deviation !== undefined && <div><dt>Desvío frente a la lista</dt><dd>{w.deviation === null ? "Sin comparar (moneda distinta)" : `${w.deviation > 0 ? "+" : ""}${Math.round(w.deviation * 1000) / 10} %`}</dd></div>}
+          {w?.priceReason && <div><dt>Motivo del precio</dt><dd>{w.priceReason}</dd></div>}
+          {w?.approvedBy && <div><dt>Aprobado por</dt><dd>{w.approvedBy}</dd></div>}
+        </dl>
+      )}
       {mode === "" && (
         <div className="draft-cta">
-          {meta.status === "Borrador" && (
-            <button
-              className="btn"
-              onClick={() =>
-                act({
-                  type: "contract-status",
-                  id: d.id,
-                  status: "Pendiente de firma",
-                })
-              }
-            >
+          {meta.status === "Borrador" && sales.salesEdit && (
+            <button className="btn" onClick={() => act({ type: "contract-submit", id: d.id })}>
+              <Send size={15} /> Enviar a aprobación
+            </button>
+          )}
+          {(meta.status === "Borrador" || meta.status === "Pendiente de aprobación") && sales.approve && (
+            <button className="btn" onClick={() => setMode("approve")}>
+              <ShieldCheck size={15} /> Aprobar
+            </button>
+          )}
+          {meta.status === "Pendiente de aprobación" && sales.approve && (
+            <button className="btn" onClick={() => setMode("reject")}>Devolver para corregir</button>
+          )}
+          {meta.status === "Pendiente de aprobación" && !sales.approve && <span className="muted small">Esperando la aprobación de un responsable.</span>}
+          {meta.status === "Aprobado" && sales.salesEdit && (
+            <button className="btn" onClick={() => act({ type: "contract-status", id: d.id, status: "Pendiente de firma" })}>
               <Send size={15} /> Enviar a firma
             </button>
           )}
-          <button className="btn danger" onClick={() => setMode("cancel")}>
-            <X size={15} /> Anular borrador
-          </button>
-          <button className="btn primary" onClick={() => setMode("sign")}>
-            <PenLine size={15} /> Registrar firma
-          </button>
+          {sales.salesEdit && (
+            <button className="btn danger" onClick={() => setMode("cancel")}>
+              <X size={15} /> Anular
+            </button>
+          )}
+          {(meta.status === "Pendiente de firma" ? sales.salesEdit : sales.approve) && (
+            <button className="btn primary" onClick={() => setMode("sign")}>
+              <PenLine size={15} /> {meta.status === "Pendiente de firma" ? "Registrar firma" : "Registrar firma (vía directa)"}
+            </button>
+          )}
         </div>
+      )}
+      {mode === "approve" && (
+        <form className="inline-form confirm-box" onSubmit={(e) => { e.preventDefault(); if (act({ type: "contract-approve", id: d.id, note: reason, confirmed: true })) { setMode(""); setReason(""); } }}>
+          <h3><ShieldCheck size={16} /> Aprobar el contrato</h3>
+          <label className="form-label">Nota (opcional)<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={160} /></label>
+          <label className="sl-check"><input type="checkbox" required /> Revisé cliente, precio, plan de pagos y cocheras.</label>
+          <div className="form-actions"><button type="button" className="btn" onClick={() => setMode("")}>Cancelar</button><button className="btn primary">Aprobar</button></div>
+        </form>
+      )}
+      {mode === "reject" && (
+        <form className="inline-form confirm-box" onSubmit={(e) => { e.preventDefault(); if (act({ type: "contract-reject", id: d.id, reason })) { setMode(""); setReason(""); } }}>
+          <h3>Devolver para corregir</h3>
+          <label className="form-label">Qué debe corregirse<input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={160} /></label>
+          <div className="form-actions"><button type="button" className="btn" onClick={() => setMode("")}>Cancelar</button><button className="btn primary">Devolver a borrador</button></div>
+        </form>
       )}
 
       {mode === "sign" && (
@@ -152,7 +187,7 @@ export default function DraftPanel({
             e.preventDefault();
             if (
               validPaid &&
-              act({ type: "contract-sign", id: d.id, depositPaid: paidN })
+              act({ type: "contract-sign", id: d.id, depositPaid: paidN, confirmed: true })
             )
               onSigned(d.id);
           }}
@@ -175,7 +210,7 @@ export default function DraftPanel({
           </label>
           <ul className="confirm-list">
             <li>
-              Contrato <b>Activo</b> olur;{" "}
+              El contrato pasa a <b>Firmado</b>;{" "}
               {sch
                 ? `${d.plan!.count} cuotas${d.plan!.interim.length ? ` y ${d.plan!.interim.length} pagos intermedios` : ""}`
                 : "plan de pagos"}{" "}
@@ -189,10 +224,11 @@ export default function DraftPanel({
               .
             </li>
             <li>
-              Esta acción no se puede deshacer; un contrato activo solo se cierra mediante
+              Esta acción no se puede deshacer; un contrato firmado solo se cierra mediante
               un proceso de rescisión.
             </li>
           </ul>
+          <label className="sl-check"><input type="checkbox" required /> El contrato está firmado por ambas partes. Registrar la firma no es una firma electrónica.</label>
           {!validPaid && (
             <p className="form-error">
               El anticipo debe estar entre 0 y {money(d.depositExpected ?? 0)} .

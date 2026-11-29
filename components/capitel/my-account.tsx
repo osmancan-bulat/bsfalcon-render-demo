@@ -8,7 +8,7 @@ import { MODULES, roleLabel, otpauthUri, newTotpSecret, passwordProblem } from "
 import { pname } from "@/lib/enterprise";
 import { date } from "@/lib/data";
 import { DEV_OPTIONS_ENABLED } from "@/lib/dev-config";
-import DevOptions from "../dev/dev-options";
+import { DevOptionsMount } from "../dev/dev-mount";
 
 const LEVEL: Record<string, string> = { edit: "Ver y registrar", view: "Solo ver", none: "Sin acceso" };
 
@@ -105,7 +105,7 @@ export default function MyAccount() {
           </ul>
         </section>
       </div>
-      {DEV_OPTIONS_ENABLED && <DevOptions />}
+      {DEV_OPTIONS_ENABLED && <DevOptionsMount />}
     </div>
   );
 }

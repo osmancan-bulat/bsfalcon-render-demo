@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DEV_OPTIONS_ENABLED } from "@/lib/dev-config";
-import DomTranslator from "@/components/dev/dom-translator";
+import { DevTranslatorMount } from "@/components/dev/dev-mount";
 import "./theme.css";
 import "./globals.css";
 import "./enterprise.css";
@@ -17,6 +17,7 @@ import "./capitel-ui.css";
 import "./capitel-login.css";
 import "./capitel-panel.css";
 import "./inventory.css";
+import "./sales.css";
 import "./capitel-nav.css";
 import "./capitel-project.css";
 import Pwa from "@/components/capitel/pwa";
@@ -49,7 +50,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         {children}
         <Pwa />
-        {DEV_OPTIONS_ENABLED && <DomTranslator />}
+        {DEV_OPTIONS_ENABLED && <DevTranslatorMount />}
       </body>
     </html>
   );

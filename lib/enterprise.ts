@@ -555,7 +555,7 @@ export type Action =
   | { type: "lead-note"; id: string; text: string; kind?: ClientNote["kind"]; nextContact?: string; actor?: Actor }
   | { type: "lead-close"; id: string; reason: string; actor?: Actor }
   | { type: "lead-convert"; id: string; clientId?: string; client?: Partial<Client>; confirmDuplicate?: boolean; actor?: Actor }
-  | { type: "quote-create"; quote: Pick<Quote, "clientId" | "unitId" | "currency" | "price" | "plan" | "notes"> & { leadId?: string; validUntil?: string; parkings?: string[] }; priceConfirmed?: boolean; actor?: Actor }
+  | { type: "quote-create"; quote: Pick<Quote, "unitId" | "currency" | "price" | "plan" | "notes"> & { clientId?: string; leadId?: string; validUntil?: string; parkings?: string[] }; client?: Partial<Client>; confirmDuplicate?: boolean; priceConfirmed?: boolean; actor?: Actor }
   | { type: "quote-approve"; id: string; actor?: Actor }
   | { type: "quote-cancel"; id: string; reason: string; actor?: Actor }
   | { type: "adenda-create"; contractId: string; adendaType: AdendaType; reason: string; change: Adenda["change"] & { clientId?: string }; actor?: Actor }
@@ -2327,7 +2327,7 @@ export function applyAction(
     if (!u || !pr) throw Error("Unidad no válida.");
     scopeCheck(pr.id);
     if (unitTaken(s, u.id)) throw Error("La unidad ya está vendida o tiene un contrato en curso.");
-    if (!clientsNow().some((x) => x.id === q.clientId)) throw Error("Elija el cliente de la cotización.");
+    if (q.clientId ? !clientsNow().some((x) => x.id === q.clientId) : !action.client) throw Error("Elija el cliente de la cotización.");
     if (!CURRENCIES.includes(q.currency)) throw Error("Moneda no válida.");
     buildSchedule(q.price, q.plan, q.currency);
     const dev = dealDeviation(s, u.id, q.price, q.currency);
@@ -2338,9 +2338,10 @@ export function applyAction(
     const validUntil = q.validUntil && isoDay(q.validUntil) ? q.validUntil : plusDays(SNAPSHOT, pol.quoteDays);
     if (validUntil < SNAPSHOT) throw Error("La validez de la cotización no puede ser anterior a hoy.");
     const quotes = quotesOf(s);
+    const clientId = q.clientId ?? newClient(action.client!, { confirm: action.confirmDuplicate }).id;
     const rec: Quote = {
       id: nextId("COT", quotes.map((x) => x.id)),
-      clientId: q.clientId,
+      clientId,
       ...(q.leadId ? { leadId: q.leadId } : {}),
       project: u.project,
       unitId: u.id,

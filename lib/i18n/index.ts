@@ -7,9 +7,10 @@
 import { DEV_OPTIONS_ENABLED } from "../dev-config.ts";
 import { TR as TR_BASE, TR_PATTERNS as P_BASE, TR_MONTHS, FULL_MONTHS } from "./tr.ts";
 import { TR_MODULES, TR_PATTERNS_MODULES } from "./tr-modules.ts";
+import { TR_SALES, TR_PATTERNS_SALES } from "./tr-sales.ts";
 
-const TR: Record<string, string> = { ...TR_BASE, ...TR_MODULES };
-const TR_PATTERNS = [...P_BASE, ...TR_PATTERNS_MODULES];
+const TR: Record<string, string> = { ...TR_BASE, ...TR_MODULES, ...TR_SALES };
+const TR_PATTERNS = [...TR_PATTERNS_SALES, ...P_BASE, ...TR_PATTERNS_MODULES];
 
 export type Lang = "es" | "tr";
 export const LANG_KEY = "capitel-dev-lang";

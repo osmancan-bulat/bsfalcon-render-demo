@@ -1,4 +1,6 @@
 "use client";
+import SalesCenter from "./sales/sales-center";
+import ClientsView from "./sales/clients-view";
 import Link from "next/link";
 import { useState, useEffect, Suspense } from "react";
 import {
@@ -59,14 +61,13 @@ import ScopePicker from "./enterprise/scope-picker";
 import ReportsView from "./enterprise/reports-view";
 import AdminView from "./enterprise/admin";
 import Projects from "./views/Projects";
-import Sales from "./views/Sales";
 import SiteProgress from "./views/SiteProgress";
 import Operations from "./views/Operations";
 import Documents from "./views/Documents";
 import Finance from "./enterprise/finance";
 import ArchiveView from "./enterprise/archive";
 import UnitsView from "./enterprise/inventory/inventory-view";
-import { CustomersPage, PaymentsPage, ContractsPage } from "./views/Pages";
+import { PaymentsPage, ContractsPage } from "./views/Pages";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileHost, type FileRef } from "./enterprise/finder";
 import GlobalSearch from "./capitel/global-search";
@@ -292,12 +293,12 @@ function Shell({ section }: { section: string }) {
         {section === "cuentas-corrientes" && <AccountsView />}
         {section === "configuracion" && <AdminView onReset={() => setOverlay("reset")} />}
         {section === "proyectos" && <Projects />}
-        {section === "ventas" && <Sales />}
+        {section === "ventas" && <SalesCenter />}
         {section === "caja" && <Finance />}
         {section === "avance-de-obra" && <SiteProgress />}
         {["certificaciones", "compras", "proveedores"].includes(section) && <Operations mode={section} />}
         {section === "unidades" && <UnitsView />}
-        {section === "clientes" && <CustomersPage />}
+        {section === "clientes" && <ClientsView />}
         {section === "cobros" && <PaymentsPage />}
         {section === "contratos" && <ContractsPage />}
         {section === "documentos" && <ArchiveView />}

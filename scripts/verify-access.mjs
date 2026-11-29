@@ -164,7 +164,7 @@ test("Direct URL access, Mi cuenta and 404: same central rule everywhere", () =>
 });
 
 test("Exports: every CSV passes the download gate, and the sales CSV hides collections without permission", () => {
-  const files = ["components/enterprise/finance.tsx", "components/enterprise/payments-tab.tsx", "components/enterprise/reports-view.tsx", "components/enterprise/request-panel.tsx", "components/views/Documents.tsx", "components/views/Operations.tsx", "components/views/Sales.tsx", "components/views/SiteProgress.tsx"];
+  const files = ["components/enterprise/finance.tsx", "components/enterprise/payments-tab.tsx", "components/enterprise/reports-view.tsx", "components/enterprise/request-panel.tsx", "components/views/Documents.tsx", "components/views/Operations.tsx", "components/sales/clients-view.tsx", "components/views/SiteProgress.tsx"];
   for (const f of files) {
     const src = fs.readFileSync(f, "utf8");
     assert(!/new Blob\(/.test(src) && /csvDownload\(/.test(src), `${f} uses the guarded csvDownload`);
@@ -173,8 +173,8 @@ test("Exports: every CSV passes the download gate, and the sales CSV hides colle
   assert(/if \(exportGate && !\(await exportGate\(name\)\)\) return;/.test(exp), "gate before any file is produced");
   const ws = fs.readFileSync("components/workspace.tsx", "utf8");
   assert(/flags\.download/.test(ws) && /requireReauth/.test(ws) && /logDoc\(name, "Exportación CSV", "denied"/.test(ws), "download permission + re-auth + audit log");
-  const sales = fs.readFileSync("components/views/Sales.tsx", "utf8");
-  assert(/canCollections\s*\?\s*\["Cliente", "Proyecto", "Unidad", "Precio del contrato", "Cobrado", "Saldo por cobrar"\]/.test(sales));
+  const sales = fs.readFileSync("components/sales/clients-view.tsx", "utf8");
+  assert(/\.\.\.\(acc\.money \? \["Saldo USD", "Saldo PYG"\] : \[\]\)/.test(sales), "balances only with collections permission");
   assert(!/Konut|Tahsil|Kalan alacak/.test(sales));
 });
 

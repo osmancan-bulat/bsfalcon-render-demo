@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Pencil, Plus, Clock, Archive, FileText, ShieldCheck } from "lucide-react";
 import { useApp } from "../context";
 import { Drawer } from "../shared";
-import NewSaleForm from "../sale-form";
+import SaleWizard from "../../sales/sale-wizard";
 import MediaViewer, { MediaImg } from "../../capitel/media-viewer";
 import { useViewer } from "../../security/use-viewer";
 import { useInventory, StatusTag, money, DeliveredIcon, OverdueIcon, type InvItem } from "./common";
@@ -62,10 +62,9 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
             Se convierte la reserva <b>{res.id}</b> ({res.customer.name}). Si la venta no se guarda, la reserva sigue activa sin cambios.
           </p>
         )}
-        <NewSaleForm
-          unitId={u.id}
-          reservationId={convert ?? undefined}
-          prefill={convert && res ? { name: res.customer.name, price: res.price, currency: res.currency } : undefined}
+        <SaleWizard
+          start={convert ? { reservationId: convert } : { unitId: u.id }}
+          onCancel={() => { setMode("view"); setConvert(null); }}
           onDone={(_, draft) => {
             setMode("view");
             setConvert(null);

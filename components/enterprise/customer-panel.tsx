@@ -20,6 +20,9 @@ import RecordDocuments from "./record-documents";
 import { unitById } from "@/lib/units";
 import { ADVISORS } from "@/lib/names";
 import { useApp } from "./context";
+import { AdendaForm, RescissionRequest, AdendaDecision, RescissionPanel } from "../sales/contract-actions";
+import { adendasOf, rescissionsOf } from "@/lib/enterprise";
+import { SlStatus } from "../sales/common";
 import { unitPlace, unitShort } from "@/lib/units";
 import { Drawer, Badge, AuditTrail, Progress } from "./shared";
 import {
@@ -70,7 +73,7 @@ export default function CustomerPanel({
     receipt?: string;
   } | null>(null);
   const [reschedule, setReschedule] = useState("");
-  const [panel, setPanel] = useState<"" | "transfer" | "edit">("");
+  const [panel, setPanel] = useState<"" | "transfer" | "edit" | "adenda" | "rescission">("");
   const auth = useAuthOptional();
   // Müşteri kişisel bilgileri hassas içeriktir: yetki + yeniden doğrulama + erişim kaydı (DEMO · tarayıcı içi)
   const openPersonal = async () => {
@@ -350,6 +353,7 @@ export default function CustomerPanel({
                                 type: "reschedule",
                                 id: r.installmentId!,
                                 date: String(f.get("date")),
+                                reason: String(f.get("reason") ?? ""),
                               })
                             )
                               setReschedule("");
@@ -363,6 +367,7 @@ export default function CustomerPanel({
                             defaultValue={r.due < SNAPSHOT ? SNAPSHOT : r.due}
                             required
                           />
+                          <input aria-label="Motivo del cambio" name="reason" placeholder="Motivo (queda como adenda)" required maxLength={120} />
                           <button className="btn compact" type="submit">
                             Guardar
                           </button>
@@ -586,67 +591,16 @@ export default function CustomerPanel({
             >
               <PenLine size={14} /> Datos del cliente
             </button>
-            <button
-              className="btn compact ghost"
-              onClick={() => setPanel(panel === "transfer" ? "" : "transfer")}
-            >
-              <ArrowRightLeft size={14} /> Cesión
+            <button className="btn compact ghost" onClick={() => setPanel(panel === "adenda" ? "" : "adenda")}>
+              <ArrowRightLeft size={14} /> Adenda
+            </button>
+            <button className="btn compact ghost" onClick={() => setPanel(panel === "rescission" ? "" : "rescission")}>
+              Rescisión
             </button>
           </div>
-          {panel === "transfer" && (
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                if (
-                  act({
-                    type: "contract-transfer",
-                    id: c.id,
-                    name: String(f.get("name")),
-                    note: String(f.get("note")),
-                  })
-                )
-                  setPanel("");
-              }}
-            >
-              <h3>Cesión del contrato</h3>
-              <p className="muted">
-                El saldo y el plan de pagos pasan al cesionario sin cambios. Use solo nombres ficticios.
-              </p>
-              <div className="form-grid">
-                <label>
-                  Devralan
-                  <input
-                    name="name"
-                    required
-                    maxLength={80}
-                    placeholder="Nombre y apellido del cesionario"
-                  />
-                </label>
-                <label>
-                  Nota
-                  <input
-                    name="note"
-                    maxLength={120}
-                    placeholder="Ej.: escritura de cesión"
-                  />
-                </label>
-              </div>
-              <div className="form-actions">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setPanel("")}
-                >
-                  Cancelar
-                </button>
-                <button className="btn primary" type="submit">
-                  Registrar cesión
-                </button>
-              </div>
-            </form>
-          )}
+          <ContractChanges id={c.id} />
+          {panel === "adenda" && <AdendaForm contractId={c.id} onDone={() => setPanel("")} />}
+          {panel === "rescission" && <RescissionRequest contractId={c.id} onDone={() => setPanel("")} />}
           {panel === "edit" && (
             <form
               className="inline-form"
@@ -674,10 +628,11 @@ export default function CustomerPanel({
               <p className="muted">Ingrese solo datos ficticios.</p>
               <div className="form-grid">
                 <label>
-                  Ad soyad
+                  Comprador (cambia solo con una adenda)
                   <input
                     name="name"
                     defaultValue={c.name}
+                    readOnly
                     required
                     maxLength={80}
                   />
@@ -905,5 +860,40 @@ function ReceiptForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Adendas y rescisión del contrato: estado, pedido y decisión. */
+function ContractChanges({ id }: { id: string }) {
+  const { state } = useApp();
+  const [openA, setOpenA] = useState<string | null>(null);
+  const [openR, setOpenR] = useState<string | null>(null);
+  const ads = adendasOf(state, id);
+  const rs = rescissionsOf(state).filter((r) => r.contractId === id);
+  if (!ads.length && !rs.length) return null;
+  return (
+    <div className="sl-changes">
+      <h3>Adendas y rescisión</h3>
+      <ul>
+        {ads.map((a) => (
+          <li key={a.id}>
+            <button type="button" className="sl-linkrow" onClick={() => setOpenA(a.id)}>
+              <span><b>{a.id}</b> · {a.type} · {a.before} → {a.after}</span>
+              <SlStatus s={a.status} />
+            </button>
+          </li>
+        ))}
+        {rs.map((r) => (
+          <li key={r.id}>
+            <button type="button" className="sl-linkrow" onClick={() => setOpenR(r.id)}>
+              <span><b>{r.id}</b> · Rescisión · {r.reason}</span>
+              <SlStatus s={r.status} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {openA && <AdendaDecision id={openA} onClose={() => setOpenA(null)} />}
+      {openR && <RescissionPanel id={openR} onClose={() => setOpenR(null)} />}
+    </div>
   );
 }
