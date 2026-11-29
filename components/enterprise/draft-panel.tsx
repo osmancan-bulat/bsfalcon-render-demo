@@ -97,7 +97,7 @@ export default function DraftPanel({
             <small>Primer vencimiento {d.plan ? date(d.plan.firstDue) : "—"}</small>
           </div>
           <div>
-            <span>Finansal etki</span>
+            <span>Impacto financiero</span>
             <b className="num">No</b>
             <small>Cuenta por cobrar y caja se generan con la firma</small>
           </div>

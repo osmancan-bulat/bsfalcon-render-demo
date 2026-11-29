@@ -299,7 +299,7 @@ export default function Operations({ mode = "certificaciones" }: { mode?: string
                   <th className="numeric">Monto</th>
                   <th>Vencimiento · pago</th>
                   <th>Estado</th>
-                  {purchase && <th>Teslim</th>}
+                  {purchase && <th>Entrega</th>}
                   <th />
                 </tr>
               </thead>
@@ -338,7 +338,7 @@ export default function Operations({ mode = "certificaciones" }: { mode?: string
                           ? paidDate(state, r.id)
                             ? `Pagado ${date(paidDate(state, r.id)!)}`
                             : "Sin fecha de pago registrada"
-                          : "Planlanan vade"}
+                          : "Vencimiento previsto"}
                       </small>
                     </td>
                     <td>
@@ -353,7 +353,7 @@ export default function Operations({ mode = "certificaciones" }: { mode?: string
                         >
                           {state.delivered.includes(r.id)
                             ? "Recibido"
-                            : "Bekleniyor"}
+                            : "En espera"}
                         </Badge>
                       </td>
                     )}
@@ -526,7 +526,7 @@ export default function Operations({ mode = "certificaciones" }: { mode?: string
                 <div className="firm-work" key={w.id}>
                   <div className="flex-between">
                     <b>{w.name}</b>
-                    <strong>%{w.progress}</strong>
+                    <strong>{w.progress} %</strong>
                   </div>
                   <p>{pname(w.project)}</p>
                   <Progress value={w.progress} />

@@ -53,7 +53,7 @@ export default function CompanyOverview() {
         </div>
         <nav className="quick-actions" aria-label="Acciones rápidas">
           <Link className="btn" href="/informes">
-            <BarChart3 size={15} /> Raporlama
+            <BarChart3 size={15} /> Informes
           </Link>
           <Link
             className="btn"
@@ -74,7 +74,7 @@ export default function CompanyOverview() {
         <div className="status-tile">
           <span>Cobrado</span>
           <strong className="num">{compact(fin.collected)}</strong>
-          <small>Cobranza %{Math.round(fin.collectionRate * 100)}</small>
+          <small>Cobranza {Math.round(fin.collectionRate * 100)} %</small>
         </div>
         <div className="status-tile">
           <span>Saldo por cobrar</span>
@@ -159,7 +159,7 @@ export default function CompanyOverview() {
                   <dt>Cobrado</dt>
                   <dd className="num">
                     {compact(f.collected)}
-                    <small>%{Math.round(f.collectionRate * 100)}</small>
+                    <small>{Math.round(f.collectionRate * 100)} %</small>
                   </dd>
                 </div>
                 <div>

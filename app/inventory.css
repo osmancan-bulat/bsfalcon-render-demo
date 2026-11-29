@@ -215,3 +215,13 @@
   .inv-filters-grid { grid-template-columns: 1fr; }
   .inv-tabs-end .btn { padding: 6px 8px; }
 }
+
+/* Opciones de desarrollador (solo compilaciones de prueba) */
+.dev-options { margin-top: 16px; display: grid; gap: 10px; }
+.dev-lang { display: flex; gap: 8px; flex-wrap: wrap; }
+.dev-missing { display: grid; gap: 6px; }
+.dev-missing textarea { width: 100%; font: 12px/1.4 ui-monospace, monospace; }
+/* Turco (revisión): textos más largos no deben desbordar */
+html[data-review-lang="tr"] .inv-tabs button[role="tab"], html[data-review-lang="tr"] .inv-seg button { white-space: nowrap; }
+html[data-review-lang="tr"] .inv-unit small, html[data-review-lang="tr"] .inv-unit-st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+html[data-review-lang="tr"] h1, html[data-review-lang="tr"] h2, html[data-review-lang="tr"] h3, html[data-review-lang="tr"] .btn, html[data-review-lang="tr"] dt, html[data-review-lang="tr"] th { overflow-wrap: anywhere; hyphens: auto; }

@@ -341,7 +341,7 @@ export default function ArchiveView() {
               <thead>
                 <tr>
                   <th>Documento</th>
-                  <th>Taraf</th>
+                  <th>Parte</th>
                   <th>Tipo</th>
                   <th>Fecha</th>
                   <th aria-label="Ver" />

@@ -41,7 +41,7 @@ export default function ReportsView() {
     <div className="reports">
       <header className="page-head">
         <div>
-          <h1>Raporlama</h1>
+          <h1>Informes</h1>
           <p>
             Todos los informes se calculan en vivo desde los registros; cuando cambia un cobro,
             un pago o un contrato, los informes cambian.
@@ -51,7 +51,7 @@ export default function ReportsView() {
 
       <section className="rp-filters" aria-label="Filtros del informe">
         <label>
-          Kapsam
+          Alcance
           <select value={project} onChange={(e) => setProject(e.target.value)}>
             <option value="all">Todos los proyectos (empresa)</option>
             {projects.map((p) => (

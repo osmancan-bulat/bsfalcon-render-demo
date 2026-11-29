@@ -148,7 +148,7 @@ export default function NewSaleForm({
               onChange={(e) => setName(e.target.value)}
               required
               maxLength={80}
-              placeholder="Ad Soyad"
+              placeholder="Nombre y apellido"
             />
           </label>
           <label>

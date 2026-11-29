@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!cur) return;
       const why = sessionExpired(cur, storeRef.current.settings);
       const u = storeRef.current.users.find((x) => x.id === cur.userId);
-      if (why) endWith(why, "Süre doldu");
+      if (why) endWith(why, "Sesión vencida");
       else if (!u || !u.active) endWith("La cuenta fue desactivada; sesión cerrada.", "Cuenta desactivada");
     };
     const ev = ["pointerdown", "keydown", "scroll", "touchstart"];
@@ -485,7 +485,7 @@ function ReauthDialog({ user, label, onDone }: { user: User; label: string; onDo
 
 export function useAuth() {
   const c = useContext(AuthContext);
-  if (!c) throw Error("AuthProvider gerekli");
+  if (!c) throw Error("AuthProvider requerido");
   return c;
 }
 /** Fuera de AuthProvider (pruebas, páginas antiguas) devuelve null. */

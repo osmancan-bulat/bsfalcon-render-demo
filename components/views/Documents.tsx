@@ -90,14 +90,14 @@ export default function Documents() {
           icon={<Files size={20} />}
         />
         <Kpi
-          label="Kontrol bekleyen"
+          label="Control pendiente"
           value={String(all.filter((d) => d.status !== "Listo").length)}
           sub="Con responsable y fecha de control"
           icon={<Clock size={20} />}
           tone="amber"
         />
         <Kpi
-          label="Tamamlanan kontrol"
+          label="Controles completados"
           value={String(all.filter((d) => d.status === "Listo").length)}
           sub="Expedientes controlados"
           icon={<CheckCheck size={20} />}
@@ -119,7 +119,7 @@ export default function Documents() {
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="all">Tüm durumlar</option>
+              <option value="all">Todos los estados</option>
               {["Pendiente de revisión", "En revisión", "Borrador", "Listo"].map(
                 (t) => (
                   <option key={t}>{t}</option>
@@ -259,7 +259,7 @@ export default function Documents() {
             >
               <div className="form-grid">
                 <label>
-                  Kontrol durumu
+                  Estado del control
                   <select name="status" defaultValue={d.status}>
                     {["Borrador", "Pendiente de revisión", "En revisión", "Listo"].map(
                       (t) => (
@@ -269,7 +269,7 @@ export default function Documents() {
                   </select>
                 </label>
                 <label>
-                  Kontrol tarihi
+                  Fecha del control
                   <input
                     name="date"
                     type="date"
@@ -278,7 +278,7 @@ export default function Documents() {
                   />
                 </label>
                 <label className="full">
-                  Sorumlu
+                  Responsable
                   <input
                     name="owner"
                     defaultValue={d.owner}
@@ -294,9 +294,9 @@ export default function Documents() {
                   onClick={() =>
                     csvDownload(
                       [
-                        ["Belge", d.name],
+                        ["Documento", d.name],
                         ["Proyecto", pname(d.project)],
-                        ["Sorumlu", d.owner],
+                        ["Responsable", d.owner],
                         ["Fecha", d.date],
                         ["Estado", d.status],
                         ["Nota", "Hoja de control de ejemplo."],
@@ -307,7 +307,7 @@ export default function Documents() {
                 >
                   <Download size={15} /> Hoja de control
                 </button>
-                <button className="btn primary">Kontrolü kaydet</button>
+                <button className="btn primary">Guardar control</button>
               </div>
             </form>
             <h3 className="subheading">Historial de control</h3>
@@ -338,7 +338,7 @@ export default function Documents() {
             <label className="full">
               Proyecto
               <select name="project" defaultValue={project}>
-                <option value="all">Tüm projeler</option>
+                <option value="all">Todos los proyectos</option>
                 {projects.map((p) => (
                   <option value={p.id} key={p.id}>
                     {p.name}

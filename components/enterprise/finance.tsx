@@ -240,7 +240,7 @@ export default function Finance() {
             </div>
             <div>
               <small>Uso del presupuesto</small>
-              <strong>%{Math.round((s.cost / s.budget) * 100)}</strong>
+              <strong>{Math.round((s.cost / s.budget) * 100)} %</strong>
             </div>
             <div className="budget-remaining">
               <span>Presupuesto restante</span>

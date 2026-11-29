@@ -7,6 +7,8 @@ import { useAuth, isTourUser } from "../security/auth";
 import { MODULES, roleLabel, otpauthUri, newTotpSecret, passwordProblem } from "@/lib/security";
 import { pname } from "@/lib/enterprise";
 import { date } from "@/lib/data";
+import { DEV_OPTIONS_ENABLED } from "@/lib/dev-config";
+import DevOptions from "../dev/dev-options";
 
 const LEVEL: Record<string, string> = { edit: "Ver y registrar", view: "Solo ver", none: "Sin acceso" };
 
@@ -103,6 +105,7 @@ export default function MyAccount() {
           </ul>
         </section>
       </div>
+      {DEV_OPTIONS_ENABLED && <DevOptions />}
     </div>
   );
 }

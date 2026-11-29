@@ -14,7 +14,7 @@ import {
 } from "@/lib/reports";
 import { money, date } from "@/lib/data";
 
-const pct = (n: number) => `%${(Math.round(n * 1000) / 10).toLocaleString("es-PY")}`;
+const pct = (n: number) => `${(Math.round(n * 1000) / 10).toLocaleString("es-PY")} %`;
 const monthName = (m: string) =>
   new Date(m + "-15T12:00:00").toLocaleDateString("es-PY", { month: "long", year: "numeric" });
 
@@ -173,7 +173,7 @@ export default function ReportBody({ s, kind, f }: { s: EnterpriseState; kind: R
         />
         <Table
           title="Por tipología"
-          head={["Proyecto", "Tipología", "Stok", "Vendidas", "Disponible", "Doluluk", "Precio de venta", "Venta promedio", "Cobranza"]}
+          head={["Proyecto", "Tipología", "Stock", "Vendidas", "Disponible", "Ocupación", "Precio de venta", "Venta promedio", "Cobranza"]}
           numeric={[2, 3, 4, 6, 7, 8]}
           rows={b.byType.map((r) => [
             r.name,
@@ -272,7 +272,7 @@ export default function ReportBody({ s, kind, f }: { s: EnterpriseState; kind: R
             money(r.amount),
             r.offsets.length ? r.offsets.map((o) => `${o.requestId} ${money(o.amount)} (${date(o.date)})`).join(", ") : "—",
             money(r.remaining),
-            `%${r.progress} · ${r.transfer}`,
+            `${r.progress} % · ${r.transfer}`,
           ])}
         />
       </>

@@ -184,7 +184,7 @@ export default function RemindersView() {
         />
       </div>
       <Panel
-        title="Takip listesi"
+        title="Lista de seguimiento"
         subtitle="Se actualiza automáticamente con los registros"
       >
         <div className="e-toolbar">
@@ -294,7 +294,7 @@ export default function RemindersView() {
                               act({ type: "reminder-done", id: r.id })
                             }
                           >
-                            {r.done ? "Reabrir" : "Tamamla"}
+                            {r.done ? "Reabrir" : "Completar"}
                           </button>
                         ) : r.customerId ? (
                           <button
@@ -401,7 +401,7 @@ export default function RemindersView() {
             <label className="full">
               Responsable
               <select name="owner" defaultValue="">
-                <option value="">Belirtilmedi</option>
+                <option value="">Sin indicar</option>
                 {OWNERS.map((o) => (
                   <option key={o}>{o}</option>
                 ))}

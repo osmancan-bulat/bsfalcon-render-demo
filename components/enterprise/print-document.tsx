@@ -432,7 +432,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
               <tr>
                 <th>Plazo</th>
                 <td>
-                  {date(b.start)} – {date(b.end)} · tamamlanma %{b.progress}
+                  {date(b.start)} – {date(b.end)} · tamamlanma {b.progress} %
                 </td>
               </tr>
               <tr>
@@ -507,7 +507,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
             rows={wc.packages.map((w) => [
               w.name,
               money(w.value),
-              `%${w.progress}`,
+              `${w.progress} %`,
               w.material,
             ])}
             empty="Sin paquetes de obra."
@@ -601,7 +601,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
               ["Fecha del informe", date(SNAPSHOT)],
               ["Ubicación", pr.location],
               ["Entrega prevista", pr.delivery || "No publicada"],
-              ["Avance de obra", `%${s.progress}`],
+              ["Avance de obra", `${s.progress} %`],
             ]}
           />
           <div className="doc-kpis">

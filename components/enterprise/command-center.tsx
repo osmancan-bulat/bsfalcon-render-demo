@@ -573,7 +573,7 @@ export function ContractTable({
                 <td className="cc-ratio">
                   {a ? (
                     <>
-                      <span className="num">%{ratio}</span>
+                      <span className="num">{ratio} %</span>
                       <Progress value={ratio} />
                     </>
                   ) : (

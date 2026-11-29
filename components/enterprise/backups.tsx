@@ -113,7 +113,7 @@ export default function Backups() {
   }
   return (
     <Panel
-      title="Yedekler"
+      title="Respaldos"
       subtitle="Respaldo y restauración de los registros de este navegador. No es un respaldo central ni en la nube."
     >
       <div className="bk-body">

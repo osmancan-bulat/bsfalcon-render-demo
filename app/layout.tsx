@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { DEV_OPTIONS_ENABLED } from "@/lib/dev-config";
+import DomTranslator from "@/components/dev/dom-translator";
 import "./theme.css";
 import "./globals.css";
 import "./enterprise.css";
@@ -47,6 +49,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         {children}
         <Pwa />
+        {DEV_OPTIONS_ENABLED && <DomTranslator />}
       </body>
     </html>
   );

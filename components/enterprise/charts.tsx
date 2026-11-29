@@ -90,7 +90,7 @@ export function CashChart({
               rx="4"
               fill="#d4ddd4"
             >
-              <title>{money(v.planned)} planlanan</title>
+              <title>{money(v.planned)} programado</title>
             </rect>
             <rect
               x={137 + i * 140}
@@ -126,7 +126,7 @@ export function Ring({ value, label }: { value: number; label: string }) {
       }}
     >
       <div>
-        <strong>%{value}</strong>
+        <strong>{value} %</strong>
         <small>{label}</small>
       </div>
     </div>

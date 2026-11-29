@@ -183,7 +183,7 @@ export default function RequestPanel({
               </div>
               {isPurchase && (
                 <div>
-                  <dt>Malzeme teslimi</dt>
+                  <dt>Entrega de materiales</dt>
                   <dd>
                     <Badge tone={delivered ? "green" : "amber"}>
                       {delivered ? "Recibido" : "Recepción pendiente"}

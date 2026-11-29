@@ -107,7 +107,7 @@ export default function Projects() {
                   <dt>Cobrado</dt>
                   <dd className="num">
                     {compact(fin.collected)}
-                    {fin.contracted > 0 && <small> %{Math.round(fin.collectionRate * 100)}</small>}
+                    {fin.contracted > 0 && <small> {Math.round(fin.collectionRate * 100)} %</small>}
                   </dd>
                 </div>
                 <div>
@@ -122,7 +122,7 @@ export default function Projects() {
               <section className="pf-section" aria-label="Avance de obra (ejemplo)">
                 <div className="pf-section-head">
                   <span>Avance de obra (ejemplo)</span>
-                  <b className="num">{prog.value === null ? "—" : `%${prog.value}`}</b>
+                  <b className="num">{prog.value === null ? "—" : `${prog.value} %`}</b>
                 </div>
                 {prog.value !== null ? (
                   <>

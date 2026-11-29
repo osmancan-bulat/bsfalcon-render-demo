@@ -208,7 +208,7 @@ export function ContractsPage() {
                       <td>
                         <small className="cc-plan">
                           {w.packages
-                            .map((p) => `${p.name} (%${p.progress})`)
+                            .map((p) => `${p.name} (${p.progress} %)`)
                             .join(", ")}
                         </small>
                       </td>
@@ -417,7 +417,7 @@ export function CustomersPage() {
                         </small>
                       </td>
                       <td className="cc-ratio">
-                        <span className="num">%{ratio}</span>
+                        <span className="num">{ratio} %</span>
                         <Progress value={ratio} />
                       </td>
                       <td className="numeric">

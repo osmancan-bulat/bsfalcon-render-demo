@@ -73,7 +73,7 @@ export default function SiteProgress() {
                     "Contratista",
                     "Peso",
                     "Avance",
-                    "Malzeme",
+                    "Materiales",
                   ],
                   ...work.map((w) => [
                     w.name,
@@ -88,14 +88,14 @@ export default function SiteProgress() {
               )
             }
           >
-            <Download size={16} /> Saha raporu
+            <Download size={16} /> Informe de obra
           </button>
         }
       />
       <div className="e-kpis">
         <Kpi
           label="Avance de la cartera"
-          value={`%${s.progress}`}
+          value={`${s.progress} %`}
           sub="Ponderado por presupuesto de cada proyecto"
           progress={s.progress}
           icon={<HardHat size={19} />}
@@ -149,8 +149,8 @@ export default function SiteProgress() {
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="all">Todos los paquetes</option>
-              <option value="active">Devam eden</option>
-              <option value="complete">Tamamlanan</option>
+              <option value="active">En curso</option>
+              <option value="complete">Completados</option>
               <option value="planned">Sin iniciar</option>
             </select>
           </div>
@@ -184,7 +184,7 @@ export default function SiteProgress() {
                       <div>
                         <div className="flex-between">
                           <b>{w.name}</b>
-                          <strong>%{w.progress}</strong>
+                          <strong>{w.progress} %</strong>
                         </div>
                         <p>
                           {w.company} · peso {w.weight} %
@@ -318,7 +318,7 @@ export default function SiteProgress() {
                 <input value={w.company} readOnly />
               </label>
               <label className="full">
-                Malzeme durumu
+                Estado de materiales
                 <input
                   name="material"
                   defaultValue={w.material}

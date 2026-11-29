@@ -334,16 +334,23 @@ test("Mobile navigation and PWA: bottom bar links to real routes, manifest and s
 
 test("No leftover text from other companies or Turkish in the interface sources", () => {
   const files = ["app", "components", "lib"].flatMap((d) => fs.readdirSync(d, { recursive: true }).filter((f) => /\.(tsx|ts)$/.test(f)).map((f) => path.join(d, f)));
-  const bad = /(By Güzel|Guzel|Güzel|EDIFICA|Edifica|Falcon Yapı|CEYCON|Alanya|Antalya|lofty|alion|vtower|nergis|cengilli|agva)/;
+  const bad = /(By Güzel|Guzel|Güzel|EDIFICA|Edifica|Falcon Yapı|CEYCON|Alanya|Antalya|lofty|alion|vtower|v tower|business one|nergis|cengilli|agva)/i;
   // Letras turcas y palabras turcas frecuentes que no llevan letras especiales (Tahsil, Konut, Vade, Gecikmeli…)
+  // Palabras turcas sin letras especiales encontradas en revisiones anteriores (etiquetas, títulos, opciones)
+  const trWords = /\b(planlanan|Planlanan|Bekleniyor|raporu|Raporlama|Tamamla|Tamamlanan|Yedekler|Sorumlu|Teslim|Taraf|Doluluk|Stok|Belge|Belirtilmedi|Devam eden|Finansal|Malzeme|Kontrol|gerekli|Ad Soyad|Takip)\b/;
   const tr = /[ğışİŞĞ]|["'>`]\s*(Tahsil|Konut|Taksit|Vade |Gecik|Kalan alacak|Tutar|Proje |Durum|Daire)\b|\b(dahil|zemin|bodrum)\b|"2\+1"/;
+  // Única excepción: el diccionario de revisión interna (turco) y su selector, que solo existen con las opciones de
+  // desarrollador habilitadas en la compilación (lib/dev-config). La demo publicada no los incluye.
+  const REVIEW_ONLY = new Set([path.join("lib", "i18n", "tr.ts"), path.join("lib", "i18n", "tr-modules.ts"), path.join("components", "dev", "dev-options.tsx")]);
   for (const f of files) {
+    if (REVIEW_ONLY.has(f)) continue;
     const lines = fs.readFileSync(f, "utf8").split(/\r?\n/);
     lines.forEach((l, i) => {
       if (/^\s*(\/\/|\*|\/\*)/.test(l)) return; // comentarios de código
       l = l.replace(/\s\/\/ .*$/, "");
       assert(!bad.test(l), `${f}:${i + 1} ${l.trim().slice(0, 80)}`);
       assert(!tr.test(l), `${f}:${i + 1} ${l.trim().slice(0, 80)}`);
+      assert(!trWords.test(l.replace(/"[a-z0-9-]+"/g, "\"\"")), `${f}:${i + 1} ${l.trim().slice(0, 80)}`); // las claves internas de almacenamiento no se muestran
     });
   }
 });

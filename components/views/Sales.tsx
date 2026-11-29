@@ -621,7 +621,7 @@ function UnitFacts({ id }: { id: string }) {
   return (
     <dl className="cc-unit-facts">
       <div>
-        <dt>Tip</dt>
+        <dt>Tipo</dt>
         <dd>{u.type}</dd>
       </div>
       <div>

@@ -152,7 +152,7 @@ export default function AdminView({ onReset }: { onReset: () => void }) {
           </div>
           <ul className="confirm-list">
             <li>Los nombres de personas y empresas son ficticios; no son clientes, empleados ni proveedores reales.</li>
-            <li>Los precios de lista y la muestra de unidades de Lofty y V Tower son de ejemplo; la estructura de ALION y Business One proviene de fuentes públicas.</li>
+            <li>Los precios de lista, la distribución por piso y las ventas de LUZZO son de ejemplo; los datos publicados del proyecto (niveles, unidades, tipologías, cocheras) provienen de las fuentes oficiales de Grupo Capitel Urbano.</li>
             <li>No hay integración con SMS, correo, bancos, contabilidad, CRM ni facturación electrónica (SIFEN).</li>
             <li>Los documentos se generan desde los registros y no tienen validez legal ni fiscal.</li>
           </ul>
