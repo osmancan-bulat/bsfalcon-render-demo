@@ -360,4 +360,15 @@ test("Demo reset restores buildings, taxes, vehicles and sales to the initial sc
   assert.equal(financialReport(s, { project: "all" }).contracted, financialReport(seed(), { project: "all" }).contracted);
 });
 
+test("Login: one-tap owner entry, roles apart, confirmed demo reset limited to this demo's local records", () => {
+  const src = fs.readFileSync("components/login.tsx", "utf8");
+  assert(src.includes('start("admin")'), "owner one-tap entry");
+  assert(/view === "roles"/.test(src), "other roles in a separate panel");
+  assert(src.includes('const DEMO_PREFIX = "capitel-"'), "reset limited to capitel- records");
+  assert(/startsWith\(DEMO_PREFIX\)/.test(src) && !/localStorage\.clear\(\)/.test(src), "no global storage wipe");
+  assert(src.includes("Sí, restablecer") && src.includes("Cancelar"), "reset asks for confirmation");
+  assert(/!auth\.tourAllowed && !auth\.user && <DemoReset/.test(src), "reset offered only when accounts closed the presentation mode");
+  for (const k of ["capitel-seguridad-v1", "capitel-sesion-v1", "capitel-enterprise-v1"]) assert(k.startsWith("capitel-"));
+});
+
 console.log(`${checks} Capitel Urbano suites passed.`);

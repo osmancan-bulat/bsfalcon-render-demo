@@ -17,6 +17,7 @@ import {
   KeyRound,
   Landmark,
   LogOut,
+  RotateCcw,
   ScanEye,
   ShieldCheck,
   Tag,
@@ -102,6 +103,7 @@ export default function Login() {
         </div>
         <footer className="cl-foot">
           <DemoNotice />
+          {auth.ready && !auth.tourAllowed && !auth.user && <DemoReset />}
           <p className="cl-legal">© Grupo Capitel Urbano S.A. · Ciudad del Este, Paraguay</p>
         </footer>
       </section>
@@ -129,6 +131,52 @@ function DemoNotice() {
         </p>
       </div>
     </details>
+  );
+}
+
+/** Registros locales de esta demo: todos usan el prefijo "capitel-" en este sitio. */
+const DEMO_PREFIX = "capitel-";
+const RESET_ITEMS = [
+  "Usuarios, contraseñas (su resumen), verificación en dos pasos e historial de ingresos",
+  "Sesión abierta",
+  "Cambios hechos en los datos de ejemplo (ventas, cobros, edificios, etc.) y sus respaldos locales",
+  "Preferencias de vista: proyecto, moneda y espacio de trabajo",
+];
+
+/** Restablecer la demo: solo borra los registros locales de esta demo en este navegador, previa confirmación. */
+function DemoReset() {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const reset = () => {
+    setBusy(true);
+    for (const store of [localStorage, sessionStorage]) {
+      try {
+        Object.keys(store).filter((k) => k.startsWith(DEMO_PREFIX)).forEach((k) => store.removeItem(k));
+      } catch {
+        /* almacenamiento no disponible */
+      }
+    }
+    location.replace("/");
+  };
+  if (!open)
+    return (
+      <button type="button" className="cl-reset-link" onClick={() => setOpen(true)}>
+        <RotateCcw size={14} /> ¿Olvidó la contraseña de la demo? Restablecer la demo
+      </button>
+    );
+  return (
+    <div className="cl-reset" role="alertdialog" aria-labelledby="cl-reset-title" aria-describedby="cl-reset-desc">
+      <h2 id="cl-reset-title"><RotateCcw size={16} /> Restablecer la demo en este navegador</h2>
+      <p id="cl-reset-desc">Se borrarán solo los registros locales de esta demo guardados en este navegador:</p>
+      <ul>
+        {RESET_ITEMS.map((t) => <li key={t}>{t}</li>)}
+      </ul>
+      <p>La demo vuelve a su estado inicial con el modo de presentación. No afecta otros sitios ni otros dispositivos y no se puede deshacer.</p>
+      <div className="cl-reset-actions">
+        <button type="button" className="cl-reset-cancel" onClick={() => setOpen(false)} disabled={busy}>Cancelar</button>
+        <button type="button" className="cl-reset-ok" onClick={reset} disabled={busy}>{busy ? "Restableciendo…" : "Sí, restablecer"}</button>
+      </div>
+    </div>
   );
 }
 
