@@ -183,4 +183,34 @@ test("Six roles: tabs, blocks and totals follow the central permissions (no indi
   assert(/x\.sell && <Link/.test(src) && /x\.collect && <Link/.test(src) && /x\.editProfile && <button/.test(src), "buttons gated");
 });
 
+test("Parking: every space belongs to exactly one unit and cannot be assigned twice", () => {
+  const { s: s0, id } = newProject();
+  const s = applyAction(s0, { type: "block-create", project: id, block: "B", floors: 2, perFloor: 3, startFloor: 1, unitType: "2 dormitorios", gross: 81, listPrice: 120000, facade: "Frente", parking: true });
+  for (const pid of ["luzzo", id]) {
+    const codes = units.filter((u) => u.project === pid && u.parking).map((u) => u.parking);
+    assert.equal(new Set(codes).size, codes.length, `${pid}: unique parking codes`);
+  }
+  const all = units.filter((u) => u.parking).map((u) => `${u.project}:${u.parking}`);
+  assert.equal(new Set(all).size, all.length);
+  // La cochera sigue a su unidad: no hay acción que la reasigne y una unidad vendida no se edita
+  const sold = units.find((u) => u.project === "luzzo" && u.parking && s.contracts.concat([]).length >= 0 && seedState.contracts.some((c) => c.id === u.id));
+  if (sold) assert.throws(() => applyAction(s, { type: "unit-update", id: sold.id, patch: { type: sold.type, gross: sold.gross, listPrice: sold.listPrice, facade: sold.facade } }), /no puede editarse/);
+  const inv = projectInventory(s, id);
+  assert.equal(inv.parking.total, 18);
+  assert.equal(inv.parking.linked + inv.parking.byStatus["Disponible"], inv.parking.total);
+});
+
+test("Browser storage full: images are not added and the user gets a clear message; records warn before loss", () => {
+  const media = fs.readFileSync("lib/media.ts", "utf8");
+  assert(/t\.onabort = \(\) => \{ d\.close\(\); reject\(Error\(STORAGE_FULL\)\)/.test(media), "abort (quota) handled");
+  assert(/catch \{\s*d\.close\(\);\s*return reject\(Error\(STORAGE_FULL\)\)/.test(media), "synchronous quota error handled");
+  assert(/No se perdió ningún dato/.test(media));
+  const editor = fs.readFileSync("components/capitel/project-editor.tsx", "utf8");
+  // La imagen se guarda antes de agregarla al perfil; si falla, el perfil no cambia
+  assert(/await putMedia\(key, f\);\s*out\.push/.test(editor));
+  assert(/for \(const k of removedKeys\) await deleteMedia\(k\)/.test(editor) && editor.indexOf("deleteMedia(k)") > editor.indexOf('act({ type: "profile-set"'), "files removed only after a successful save");
+  const ctx = fs.readFileSync("components/enterprise/context.tsx", "utf8");
+  assert(/se perderá al recargar/.test(ctx), "record save failure is explained");
+});
+
 console.log(`${checks} project suites passed.`);

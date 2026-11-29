@@ -19,13 +19,23 @@ function db(): Promise<IDBDatabase> {
     r.onerror = () => reject(Error("No se pudo abrir el almacenamiento de imágenes del navegador."));
   });
 }
+/** Mensaje único cuando el navegador no tiene espacio: nada se pierde, la imagen simplemente no se agrega. */
+export const STORAGE_FULL = "No hay espacio suficiente en este navegador para guardar la imagen. No se perdió ningún dato: la imagen no se agregó. Libere espacio (quite imágenes o restablezca la demo) e intente de nuevo.";
 export async function putMedia(key: string, blob: Blob) {
   const d = await db();
   await new Promise<void>((resolve, reject) => {
-    const t = d.transaction("media", "readwrite");
-    t.objectStore("media").put(blob, key);
+    let t: IDBTransaction;
+    try {
+      t = d.transaction("media", "readwrite");
+      t.objectStore("media").put(blob, key);
+    } catch {
+      d.close();
+      return reject(Error(STORAGE_FULL));
+    }
     t.oncomplete = () => { d.close(); resolve(); };
-    t.onerror = () => { d.close(); reject(Error("No se pudo guardar la imagen: espacio del navegador insuficiente.")); };
+    // La cuota llena suele abortar la transacción (QuotaExceededError)
+    t.onerror = () => { d.close(); reject(Error(STORAGE_FULL)); };
+    t.onabort = () => { d.close(); reject(Error(STORAGE_FULL)); };
   });
 }
 export async function getMedia(key: string): Promise<Blob | null> {

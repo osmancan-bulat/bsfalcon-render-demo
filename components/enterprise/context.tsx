@@ -153,7 +153,7 @@ export function Provider({ children }: { children: ReactNode }) {
         localStorage.setItem("capitel-enterprise-v1", JSON.stringify(next));
       } catch {
         notify(
-          "La operación se guardó en esta sesión; el almacenamiento del navegador no está disponible.",
+          "Atención: el navegador no tiene espacio para guardar este cambio. Sigue visible en esta sesión, pero se perderá al recargar la página. Libere espacio (por ejemplo, quite imágenes del proyecto) y repita la operación.",
         );
         return true;
       }
