@@ -1,6 +1,6 @@
 "use client";
 // Presupuesto por proyecto y rubro (guaraníes). Inicial, vigente (con revisiones aprobadas), comprometido, costo real,
-// pagado, pendiente de pago, restante y estimado al terminar. Cada costo se imputa a un rubro y cuenta una sola vez.
+// pagado, pendiente de pago, disponible y estimado al terminar. Cada costo se imputa a un rubro y cuenta una sola vez.
 // No muestra caja ni ingresos de ventas: se puede abrir con permiso de presupuesto (p. ej. Arquitecto).
 import { useMemo, useState } from "react";
 import { Plus, TriangleAlert, ArrowUpRight } from "lucide-react";
@@ -13,6 +13,7 @@ import { date } from "@/lib/data";
 import { csvDownload } from "@/lib/export";
 import { fmt, useSalesAccess } from "../sales/common";
 import { useAuthOptional } from "../security/auth";
+import Attachments from "./attachments";
 
 const gs = (n: number) => fmt(n, "PYG");
 const num = (v: string) => Math.round(Number(v.replace(/\./g, "").replace(",", ".")) || 0);
@@ -39,10 +40,11 @@ export default function ProjectBudget() {
   const [adding, setAdding] = useState(false);
   const [expense, setExpense] = useState(false);
   const t = rows.reduce(
-    (a, r) => ({ initial: a.initial + r.initial, current: a.current + r.current, committed: a.committed + r.committed, actual: a.actual + r.actual, paid: a.paid + r.paid, unpaid: a.unpaid + r.unpaid, remaining: a.remaining + r.remaining, forecast: a.forecast + r.forecast, pending: a.pending + r.pending }),
-    { initial: 0, current: 0, committed: 0, actual: 0, paid: 0, unpaid: 0, remaining: 0, forecast: 0, pending: 0 },
+    (a, r) => ({ initial: a.initial + r.initial, current: a.current + r.current, open: a.open + r.openCommitments, actual: a.actual + r.actual, paid: a.paid + r.paid, unpaid: a.unpaid + r.unpaid, remaining: a.remaining + r.remaining, forecast: a.forecast + r.forecast, pending: a.pending + r.pending }),
+    { initial: 0, current: 0, open: 0, actual: 0, paid: 0, unpaid: 0, remaining: 0, forecast: 0, pending: 0 },
   );
-  const over = rows.filter((r) => r.over);
+  const minimum = rows.some((r) => r.forecastIsMinimum);
+  const atRisk = rows.filter((r) => r.risk);
   return (
     <section className="sl-page">
       <header className="sl-page-head">
@@ -52,7 +54,7 @@ export default function ProjectBudget() {
         </div>
         <div className="sl-inline">
           {(!project || project === "all") && mine.length > 1 && <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Proyecto">{mine.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-          <button className="btn" onClick={() => csvDownload([["Rubro", "Inicial", "Vigente", "Comprometido", "Costo real", "Pagado", "Pendiente de pago", "Restante", "Estimado al terminar"], ...rows.map((r) => [r.name, r.initial, r.current, r.committed, r.actual, r.paid, r.unpaid, r.remaining, r.forecast])], `presupuesto-${pid}.csv`)}>CSV</button>
+          <button className="btn" onClick={() => csvDownload([["Rubro", "Inicial", "Vigente", "Compromisos abiertos", "Costo real ejecutado", "Pagado", "Pendiente de pago", "Disponible", "Estimación de lo que falta", "Estimado al terminar", "Estimado es mínimo", "Alerta"], ...rows.map((r) => [r.name, r.initial, r.current, r.openCommitments, r.actual, r.paid, r.unpaid, r.remaining, r.etc ?? "", r.forecast, r.forecastIsMinimum ? "Sí" : "No", r.risk])], `presupuesto-${pid}.csv`)}>CSV</button>
           {edit && <button className="btn" onClick={() => setExpense(true)}>Registrar gasto</button>}
           {edit && <button className="btn primary" onClick={() => setAdding(true)}><Plus size={15} /> Rubro</button>}
         </div>
@@ -60,29 +62,31 @@ export default function ProjectBudget() {
       <div className="sl-summary">
         <dl className="inv-money bg-tot">
           <div><dt>Presupuesto vigente · {pname(pid)}</dt><dd>{gs(t.current)}</dd><small>inicial {gs(t.initial)}</small></div>
-          <div><dt>Costo real</dt><dd>{gs(t.actual)}</dd><small>{t.current ? Math.round((t.actual / t.current) * 100) : 0} % del vigente</small></div>
+          <div><dt>Costo real ejecutado</dt><dd>{gs(t.actual)}</dd><small>{t.current ? Math.round((t.actual / t.current) * 100) : 0} % del vigente</small></div>
+          <div><dt>Compromisos abiertos</dt><dd>{gs(t.open)}</dd><small>compras aprobadas sin recibir</small></div>
           <div><dt>Pagado</dt><dd>{gs(t.paid)}</dd></div>
           <div className={t.unpaid ? "pending" : ""}><dt>Pendiente de pago</dt><dd>{gs(t.unpaid)}</dd></div>
-          <div><dt>Restante</dt><dd>{gs(t.remaining)}</dd></div>
-          <div className={t.forecast > t.current ? "pending" : ""}><dt>Estimado al terminar</dt><dd>{gs(t.forecast)}</dd></div>
+          <div className={t.remaining < 0 ? "pending" : ""}><dt>Saldo disponible</dt><dd>{gs(t.remaining)}</dd></div>
+          <div className={t.forecast > t.current ? "pending" : ""}><dt>Estimado al terminar</dt><dd>{minimum ? `≥ ${gs(t.forecast)}` : gs(t.forecast)}</dd>{minimum && <small>mínimo: faltan estimaciones</small>}</div>
         </dl>
-        <p className="sl-sum-note">Costo real = costo anterior (ejemplo) + costos aprobados. Pagar un costo no lo vuelve a sumar. En aprobación: {gs(t.pending)} (aún no comprometido). Estimado al terminar = el mayor entre vigente y real + en aprobación (regla simple de la demo).</p>
+        <p className="sl-sum-note">Cada costo cuenta una vez: la compra aprobada es compromiso abierto; al recibirla, certificarla o pagarla pasa a costo real; pagar no la vuelve a sumar. Disponible = vigente − real − compromisos abiertos. Estimado al terminar = real + compromisos abiertos + estimación de lo que falta; sin estimación cargada se muestra como mínimo (≥). En aprobación: {gs(t.pending)} (aún no comprometido).</p>
       </div>
-      {over.length > 0 && <p className="callout warn"><TriangleAlert size={15} /> {over.length} rubro(s) superan o superarán su presupuesto vigente: {over.map((r) => r.name).join(", ")}.</p>}
+      {atRisk.length > 0 && <p className="callout warn"><TriangleAlert size={15} /> {atRisk.length} rubro(s) en riesgo: {atRisk.map((r) => `${r.name} (${r.risk === "Excedido" ? "excedido" : "puede excederse"})`).join(", ")}.</p>}
       {rows.length ? (
         <div className="sl-table-wrap">
           <table className="sl-table bg-table">
-            <thead><tr><th>Rubro</th><th className="r">Vigente</th><th className="r">Comprometido</th><th className="r">Costo real</th><th className="r">Pagado</th><th className="r">Pendiente</th><th className="r">Restante</th><th /></tr></thead>
+            <thead><tr><th>Rubro</th><th className="r">Vigente</th><th className="r">Compromisos abiertos</th><th className="r">Costo real</th><th className="r">Pagado</th><th className="r">Pendiente</th><th className="r">Saldo disponible</th><th className="r">Estimado final</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className={r.over ? "bg-over" : ""} tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => e.key === "Enter" && setOpen(r.id)}>
-                  <td data-label="Rubro"><b>{r.name}</b>{r.revisions.length ? <small className="muted"> · {r.revisions.length} revisión(es)</small> : null}<div className="bg-bar"><i style={{ width: `${Math.min(100, r.current ? (r.actual / r.current) * 100 : 0)}%` }} /></div></td>
+                <tr key={r.id} className={r.risk === "Excedido" ? "bg-over" : r.risk ? "bg-risk" : ""} tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => e.key === "Enter" && setOpen(r.id)}>
+                  <td data-label="Rubro"><b>{r.name}</b>{r.risk && <small className={`bg-flag ${r.risk === "Excedido" ? "x" : ""}`}>{r.risk === "Excedido" ? "Excedido" : "En riesgo"}</small>}{r.revisions.length ? <small className="muted"> · {r.revisions.length} revisión(es)</small> : null}<div className="bg-bar"><i style={{ width: `${Math.min(100, r.current ? (r.actual / r.current) * 100 : 0)}%` }} /></div></td>
                   <td className="r" data-label="Vigente">{gs(r.current)}</td>
-                  <td className="r" data-label="Comprometido">{gs(r.committed)}</td>
+                  <td className="r" data-label="Compromisos">{gs(r.openCommitments)}</td>
                   <td className="r" data-label="Costo real">{gs(r.actual)}</td>
                   <td className="r" data-label="Pagado">{gs(r.paid)}</td>
                   <td className="r" data-label="Pendiente">{gs(r.unpaid)}</td>
-                  <td className={`r ${r.remaining < 0 ? "ovd" : ""}`} data-label="Restante">{gs(r.remaining)}</td>
+                  <td className={`r ${r.remaining < 0 ? "ovd" : ""}`} data-label="Saldo disponible">{gs(r.remaining)}</td>
+                  <td className="r" data-label="Estimado final">{r.forecastIsMinimum ? `≥ ${gs(r.forecast)}` : gs(r.forecast)}</td>
                   <td><ArrowUpRight size={14} aria-hidden /></td>
                 </tr>
               ))}
@@ -115,7 +119,11 @@ function LineDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const r = budgetRows(state).find((x) => x.id === id);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [etc, setEtc] = useState("");
+  const [etcNote, setEtcNote] = useState("");
+  const [att, setAtt] = useState<string | null>(null);
   if (!r) return null;
+  const etcRec = state.budgetEtc?.[r.id];
   const reqs = allCur(() => requestList(state)).filter((q) => r.requests.includes(q.id));
   const lines = budgetLinesRaw(state).filter((l) => l.project === r.project && !l.archived);
   return (
@@ -124,12 +132,22 @@ function LineDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <dl className="inv-money">
           <div><dt>Inicial</dt><dd>{gs(r.initial)}</dd></div>
           <div><dt>Vigente</dt><dd>{gs(r.current)}</dd></div>
-          <div><dt>Comprometido</dt><dd>{gs(r.committed)}</dd></div>
-          <div><dt>Costo real</dt><dd>{gs(r.actual)}</dd>{r.prior ? <small>{`incluye costo anterior ${gs(r.prior)} (ejemplo)`}</small> : null}</div>
+          <div><dt>Compromisos abiertos</dt><dd>{gs(r.openCommitments)}</dd></div>
+          <div><dt>Costo real ejecutado</dt><dd>{gs(r.actual)}</dd>{r.prior ? <small>{`incluye costo anterior ${gs(r.prior)} (ejemplo)`}</small> : null}</div>
           <div><dt>Pagado</dt><dd>{gs(r.paid)}</dd></div>
-          <div className={r.remaining < 0 ? "pending" : ""}><dt>Restante</dt><dd>{gs(r.remaining)}</dd></div>
-          <div className={r.forecast > r.current ? "pending" : ""}><dt>Estimado al terminar</dt><dd>{gs(r.forecast)}</dd></div>
+          <div className={r.unpaid ? "pending" : ""}><dt>Pendiente de pago</dt><dd>{gs(r.unpaid)}</dd></div>
+          <div className={r.remaining < 0 ? "pending" : ""}><dt>Saldo disponible</dt><dd>{gs(r.remaining)}</dd></div>
+          <div><dt>Estimación de lo que falta</dt><dd>{r.etc == null ? "Sin estimación" : gs(r.etc)}</dd>{etcRec && <small>{`${etcRec.note} · ${etcRec.by} · ${date(etcRec.date)}`}</small>}</div>
+          <div className={r.forecast > r.current ? "pending" : ""}><dt>Estimado al terminar</dt><dd>{r.forecastIsMinimum ? `≥ ${gs(r.forecast)}` : gs(r.forecast)}</dd>{r.forecastIsMinimum && <small>mínimo: falta la estimación de lo que resta</small>}</div>
         </dl>
+        {r.risk && <p className="callout warn"><TriangleAlert size={15} /> {r.risk === "Excedido" ? "El costo real y los compromisos ya superan el presupuesto vigente." : "El estimado al terminar supera el presupuesto vigente."}</p>}
+        {edit && acc.approve && (
+          <form className="sl-noteform" onSubmit={(e) => { e.preventDefault(); if (act({ type: "budget-etc", id: r.id, amount: num(etc), note: etcNote })) { setEtc(""); setEtcNote(""); } }}>
+            <input inputMode="numeric" value={etc} onChange={(e) => setEtc(e.target.value)} placeholder="Estimación de lo que falta (₲)" aria-label="Estimación de lo que falta" />
+            <input value={etcNote} onChange={(e) => setEtcNote(e.target.value)} placeholder="Base de la estimación (cómputo, cotización…)" aria-label="Base de la estimación" />
+            <button className="btn small primary" disabled={!etc || !etcNote.trim()}>Guardar estimación</button>
+          </form>
+        )}
         <h3>Costos imputados ({reqs.length})</h3>
         {reqs.length ? (
           <ul className="sl-ops fc-mov">
@@ -138,12 +156,14 @@ function LineDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <div className="fc-mrow">
                   <span className="sl-op-main"><b>{q.id} · {q.type}</b><small>{q.company} · {q.name} · {date(q.due)} · {requestStatus(state, q)}</small></span>
                   <span className="sl-op-amt">{gs(q.amount)}</span>
+                  <button type="button" className="btn small ghost" aria-expanded={att === q.id} onClick={() => setAtt(att === q.id ? null : q.id)}>Comprobantes</button>
                   {edit && (
                     <select aria-label={`Rubro de ${q.id}`} value={lineOfRequest(state, q)} onChange={(e) => act({ type: "budget-assign", requestId: q.id, lineId: e.target.value })}>
                       {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                     </select>
                   )}
                 </div>
+                {att === q.id && <Attachments record={q.id} module="presupuesto" project={r.project} />}
               </li>
             ))}
           </ul>
@@ -182,21 +202,24 @@ function ExpenseForm({ project, onDone }: { project: string; onDone: () => void 
   const { state, act } = useApp();
   const auth = useAuthOptional();
   const seesCash = !auth || auth.can("finans", "view");
+  const acc = useSalesAccess();
+  const [payNow, setPayNow] = useState(false);
   const lines = budgetLinesRaw(state).filter((l) => l.project === project && !l.archived);
   const accs = accountsOf(state).filter((a) => a.currency === "PYG" && !a.archived);
   const [f, setF] = useState({ category: EXPENSE_CATEGORIES[0] as string, company: "", name: "", amount: "", day: SNAPSHOT, line: "", account: "" });
   return (
-    <form className="sl-grid" onSubmit={(e) => { e.preventDefault(); if (act({ type: "expense", record: { project, category: f.category, company: f.company, name: f.name, amount: num(f.amount), date: f.day }, ...(f.line ? { budgetLine: f.line } : {}), ...(f.account ? { account: f.account } : {}) })) onDone(); }}>
+    <form className="sl-grid" onSubmit={(e) => { e.preventDefault(); if (act({ type: "expense", record: { project, category: f.category, company: f.company, name: f.name, amount: num(f.amount), date: f.day }, payNow: acc.approve && payNow, ...(f.line ? { budgetLine: f.line } : {}), ...(payNow && f.account ? { account: f.account } : {}) })) onDone(); }}>
       <label className="span2">Descripción<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ej.: hormigón elaborado · 24 m³" /></label>
       <label>Categoría<select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
       <label>Rubro<select value={f.line} onChange={(e) => setF({ ...f, line: e.target.value })}><option value="">Sugerido automáticamente</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
       <label>Proveedor<input required value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></label>
       <label>Monto (₲)<input required inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
-      <label>Fecha de pago<input type="date" required max={SNAPSHOT} value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
-      {seesCash ? (
+      <label>{payNow ? "Fecha de pago" : "Fecha del gasto"}<input type="date" required max={SNAPSHOT} value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
+      {acc.approve && <label className="sl-check span2"><input type="checkbox" checked={payNow} onChange={(e) => setPayNow(e.target.checked)} /> Ya está pagado: aprobar y registrar el pago ahora (sale de caja)</label>}
+      {!payNow ? <p className="muted small span2">El gasto queda pendiente de aprobación. No es un pago: no sale dinero de caja hasta que se apruebe y se registre el pago.</p> : seesCash ? (
         <label>Cuenta de pago<select value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Cuenta por defecto (₲)</option>{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       ) : <p className="muted small span2">Se paga desde la cuenta por defecto en guaraníes que define Administración y Finanzas.</p>}
-      <div className="sl-wizard-foot span2"><button type="button" className="btn ghost" onClick={onDone}>Cancelar</button><button className="btn primary">Registrar gasto pagado</button></div>
+      <div className="sl-wizard-foot span2"><button type="button" className="btn ghost" onClick={onDone}>Cancelar</button><button className="btn primary">{payNow ? "Registrar gasto pagado" : "Enviar a aprobación"}</button></div>
     </form>
   );
 }

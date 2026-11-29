@@ -164,7 +164,7 @@ export default function MobileHome() {
               <label>Proveedor<input value={expense.company} onChange={(e) => setExpense({ ...expense, company: e.target.value })} required /></label>
               <label>Monto (₲)<input inputMode="numeric" value={expense.amount} onChange={(e) => setExpense({ ...expense, amount: e.target.value })} required /></label>
               <button className="btn primary" type="submit"><Check size={15} /> Guardar gasto</button>
-              <small>Se registra pagado en la fecha de la demo, en Caja y en el presupuesto de LUZZO.</small>
+              <small>Queda pendiente de aprobación en el presupuesto de LUZZO; no sale de caja hasta que se apruebe y se pague.</small>
             </form>
           )}
         </section>

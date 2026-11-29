@@ -168,10 +168,10 @@ export type FleetAction =
   | { type: "vehicle-update"; id: string; patch: Partial<Omit<Vehicle, "id" | "km">> }
   | { type: "vehicle-km"; id: string; km: number; date: string }
   | { type: "vehicle-obligation-add"; record: Omit<Obligation, "id" | "status"> }
-  | { type: "vehicle-obligation-complete"; id: string; date: string; paid: number; nextDue: string; note?: string; reference?: string }
-  | { type: "vehicle-fuel"; record: Omit<FuelLog, "id"> }
+  | { type: "vehicle-obligation-complete"; id: string; date: string; paid: number; nextDue: string; note?: string; reference?: string; account?: string }
+  | { type: "vehicle-fuel"; record: Omit<FuelLog, "id">; account?: string }
   | { type: "vehicle-service"; record: Omit<ServiceRecord, "id"> }
-  | { type: "vehicle-service-close"; id: string; cost: number; date: string }
+  | { type: "vehicle-service-close"; id: string; cost: number; date: string; account?: string }
   | { type: "vehicle-doc"; record: Omit<VehicleDoc, "id"> };
 
 const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));

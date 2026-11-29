@@ -2,6 +2,7 @@
 // Todo sale de los motores existentes (financialReport, summary, paymentRows, dueItems, budgetReport, salesReport):
 // el panel no tiene cifras propias. Cada resumen se calcula en UNA moneda; USD y PYG nunca se suman.
 // La "fecha de la demo" es la fecha fija del escenario (SNAPSHOT), no la fecha real de hoy.
+import { isCompanyPayable } from "./vencimientos.ts";
 import {
   SNAPSHOT,
   MONTH_START,
@@ -271,7 +272,8 @@ export function dueBoard(s: EnterpriseState, o: DueScope = {}) {
     WINDOWS.map((w) => {
       const xs = company.filter((d) => inWindow(d, w.id));
       const cobros = xs.filter((d) => dueKind(d) === "cobro");
-      const pagos = xs.filter((d) => dueKind(d) !== "cobro");
+      // Pagos = deudas y gastos estimados con monto; los recordatorios y los contratos sin firmar no son dinero.
+      const pagos = xs.filter((d) => isCompanyPayable(d));
       return [w.id, { items: xs, cobros, pagos, cobroTotals: totalsByCurrency(cobros), pagoTotals: totalsByCurrency(pagos) }];
     }),
   ) as Record<DueWindow, { items: DueItem[]; cobros: DueItem[]; pagos: DueItem[]; cobroTotals: Partial<Record<Currency, number>>; pagoTotals: Partial<Record<Currency, number>> }>;

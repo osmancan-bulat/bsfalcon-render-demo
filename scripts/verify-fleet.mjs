@@ -90,7 +90,8 @@ test("Fuel, service and documents: costs, consumption and service status are con
   s = applyAction(s, { type: "vehicle-service", record: { vehicleId: "VEH-01", date: "2026-11-15", kind: "Avería", km: 48300, cost: 0, provider: "Taller (ejemplo)", description: "Falla de batería", status: "Abierto" } });
   assert.equal(s.fleet.vehicles.find((v) => v.id === "VEH-01").status, "En taller");
   const sid = s.fleet.services.at(-1).id;
-  s = applyAction(s, { type: "vehicle-service-close", id: sid, cost: 950000, date: "2026-11-16" });
+  s = applyAction(s, { type: "vehicle-service-close", id: sid, cost: 950000, date: "2026-11-15" });
+  assert.throws(() => applyAction(s, { type: "vehicle-fuel", record: { vehicleId: "VEH-02", date: "2026-11-20", liters: 10, amount: 80000, km: 127100 } }), /futura/, "a future-dated vehicle payment is rejected");
   assert.equal(s.fleet.vehicles.find((v) => v.id === "VEH-01").status, "Activo");
   assert.equal(vehicleSummary(s.fleet, "VEH-01").serviceCost, 950000);
   s = applyAction(s, { type: "vehicle-doc", record: { vehicleId: "VEH-01", title: "Póliza 2026–2027 (demostración)", kind: "Póliza", date: "2026-11-15", expiry: "2027-11-15" } });
@@ -98,12 +99,14 @@ test("Fuel, service and documents: costs, consumption and service status are con
   assert.throws(() => applyAction(s, { type: "vehicle-doc", record: { vehicleId: "VEH-01", title: "x", kind: "Póliza", date: "2026-11-15", expiry: "2026-01-01" } }));
 });
 
-test("Fleet records never change sales, collection or cash figures; reset restores the seed", () => {
+test("Fleet payments never change sales or collections; cash (PYG) drops once by what was paid; reset restores the seed", () => {
   let s = seed();
   const before = summary(s);
   s = applyAction(s, { type: "vehicle-fuel", record: { vehicleId: "VEH-04", date: "2026-11-15", liters: 50, amount: 397000, km: 211800, station: "x" } });
   s = applyAction(s, { type: "vehicle-obligation-complete", id: "OBL-001", date: "2026-11-15", paid: 180000, nextDue: "2027-11-08" });
-  assert.deepEqual(summary(s), before);
+  const after = summary(s);
+  assert.deepEqual({ ...after, cash: 0 }, { ...before, cash: 0 }, "only cash changes");
+  assert.equal(after.cash, before.cash - 397000 - 180000);
   s = applyAction(s, { type: "reset" });
   assert.deepEqual(s.fleet, seedFleet);
 });

@@ -174,7 +174,7 @@ function CompleteForm({ ob, v, onDone }: { ob: Obligation; v?: Vehicle; onDone: 
         crea el recordatorio de la misma obligación con el nuevo vencimiento.
       </p>
       <div className="form-grid">
-        <label>Fecha de pago<input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></label>
+        <label>Fecha de pago<input type="date" max={FLEET_SNAPSHOT} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></label>
         <label>Monto pagado (₲)<input type="number" min={0} step="0.01" value={f.paid} onChange={(e) => setF({ ...f, paid: e.target.value })} required /></label>
         <label>Nuevo vencimiento<input type="date" value={f.nextDue} onChange={(e) => setF({ ...f, nextDue: e.target.value })} required /></label>
         <label>Póliza / comprobante<input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder="Referencia de ejemplo" /></label>

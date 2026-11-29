@@ -118,6 +118,7 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (type === "period-reopen" || type === "treasury-policy") return { module: "finans", level: "edit", admin: true };
   if (type === "budget-revise") return { module: "presupuesto", level: "edit", approve: true };
   if (type === "budget-line-create" || type === "budget-assign") return { module: "presupuesto", level: "edit" };
+  if (type === "budget-etc") return { module: "presupuesto", level: "edit", approve: true };
   if (type === "sales-policy") return { module: "yonetim", level: "edit", admin: true };
   if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer", "reservation-create", "reservation-extend", "reservation-cancel", "reservation-release"].includes(type)) return { module: "satis", level: "edit" };
   if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };

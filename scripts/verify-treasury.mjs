@@ -10,6 +10,11 @@ import { setCurrencyView } from "../lib/currency.ts";
 import { resetCatalogCache, syncCatalog } from "../lib/catalog.ts";
 import { projectInventory } from "../lib/panel.ts";
 import { checkAction } from "../lib/security.ts";
+import { dueBoard } from "../lib/panel.ts";
+import { cashForecast, dailyProjection } from "../lib/forecast.ts";
+import { dueItems, dueNature } from "../lib/vencimientos.ts";
+import { attachmentError } from "../lib/treasury.ts";
+import fs from "node:fs";
 
 let checks = 0;
 const test = (name, fn) => {
@@ -149,16 +154,16 @@ test("Budget lines: initial = project budget, actual = report (spent + committed
   const rep = budgetReport(s, "luzzo");
   setCurrencyView(null);
   assert.equal(rows.reduce((a, r) => a + r.initial, 0), rep.budget);
-  assert.equal(Math.round(rows.reduce((a, r) => a + r.actual, 0)), Math.round(rep.spent + rep.committed));
+  assert.equal(Math.round(rows.reduce((a, r) => a + r.actual + r.openCommitments, 0)), Math.round(rep.spent + rep.committed));
   const pend = requestList(s).find((r) => r.project === "luzzo" && !s.approved.includes(r.id) && !s.paidOrders.includes(r.id) && r.status !== "Aprobado" && (r.currency ?? "PYG") === "PYG");
   const line = rows.find((r) => r.requests.includes(pend.id));
   s = applyAction(s, { type: "approve", id: pend.id });
   const afterApprove = budgetRows(s, "luzzo").find((r) => r.id === line.id);
-  assert.equal(afterApprove.actual, line.actual + pend.amount, "approval = cost incurred once");
+  assert.equal(afterApprove.actual + afterApprove.openCommitments, line.actual + line.openCommitments + pend.amount, "approval = cost recognized once");
   s = applyAction(s, { type: "pay-order", id: pend.id, account: "CTA-03" });
   const afterPay = budgetRows(s, "luzzo").find((r) => r.id === line.id);
-  assert.equal(afterPay.actual, afterApprove.actual, "paying does not add cost again");
-  assert.equal(afterPay.unpaid, afterApprove.unpaid - pend.amount);
+  assert.equal(afterPay.actual + afterPay.openCommitments, afterApprove.actual + afterApprove.openCommitments, "paying does not add cost again");
+
   s = applyAction(s, { type: "expense", record: { project: "luzzo", category: "Mano de obra", company: "Cuadrilla", name: "Jornales", amount: 5000000, date: "2026-11-15" }, budgetLine: "RB-04", account: "CTA-03" });
   assert.equal(budgetRows(s, "luzzo").find((r) => r.id === "RB-04").actual, rows.find((r) => r.id === "RB-04").actual + 5000000);
 });
@@ -184,6 +189,143 @@ test("Six roles: treasury for owner/finance, budget for architect, nothing for s
   assert(can("architect", "budget-line-create") && !can("architect", "budget-revise"), "architect proposes lines, does not approve revisions");
   assert(can("admin", "budget-revise") && can("admin", "period-reopen") && !can("finance", "period-reopen"));
   for (const r of ["sales", "buildings", "viewer"]) assert(!can(r, "budget-line-create"), r);
+});
+
+test("Panel overdue company payments = cash overdue payables, per currency (same source and same rules)", () => {
+  const s = seed();
+  const panel = dueBoard(s).windows.vencidos.pagoTotals;
+  for (const f of cashForecast(s)) assert.equal(Math.round(f.overdueOut), Math.round(panel[f.currency] ?? 0), f.currency);
+  const kinds = new Set(dueItems(s).map((d) => `${d.cat}:${dueNature(d)}`));
+  assert(kinds.has("Proveedores:Deuda") && [...kinds].some((k) => k.endsWith(":Recordatorio")), "debts and plain reminders are told apart");
+});
+
+test("Tax and vehicle payments leave the chosen account exactly once; reminders without amount are not money", () => {
+  let s = seed();
+  const b0 = accountBalance(s, "CTA-03");
+  s = applyAction(s, { type: "tax-done", id: "IMP-001", account: "CTA-03", actor: FIN });
+  assert.equal(accountBalance(s, "CTA-03"), b0 - 96000000);
+  assert.throws(() => applyAction(s, { type: "tax-done", id: "IMP-001", account: "CTA-03", actor: FIN }), /ya figura/);
+  assert.throws(() => applyAction(s, { type: "tax-done", id: "IMP-002", account: "CTA-01", actor: FIN }), /moneda/);
+  s = applyAction(s, { type: "vehicle-obligation-complete", id: "OBL-001", date: "2026-11-15", paid: 180000, nextDue: "2027-11-08", account: "CTA-03" });
+  assert.equal(accountBalance(s, "CTA-03"), b0 - 96000000 - 180000);
+  for (const c of ["USD", "PYG"]) assert.equal(Math.round(byCur(s, c)), Math.round(panelCash(s, c)), c);
+  s = applyAction(s, { type: "reminder", record: { id: "REC-X", project: "luzzo", title: "Llamar al escribano", due: "2026-11-20", done: false } });
+  const fl = dailyProjection(s, "PYG");
+  assert(!fl.causes.some((c) => /escribano/.test(c.label)), "a reminder is never a payment");
+});
+
+test("Direct construction expenses wait for approval; registering is not paying; only a manager records them as paid", () => {
+  let s = seed();
+  const ARQ = { id: "a", name: "Arquitecto", manager: false, role: "architect" };
+  const cash0 = byCur(s, "PYG");
+  s = applyAction(s, { type: "expense", record: { project: "luzzo", category: "Materiales", company: "Corralón", name: "Cemento", amount: 2000000, date: "2026-11-15" }, actor: ARQ });
+  const g = s.requests.at(-1);
+  assert.equal(g.status, "Pendiente de aprobación");
+  assert.equal(byCur(s, "PYG"), cash0, "no cash movement yet");
+  assert.throws(() => applyAction(s, { type: "expense", record: { project: "luzzo", category: "Materiales", company: "X", name: "Y", amount: 1, date: "2026-11-15" }, payNow: true, actor: ARQ }), /responsable/);
+  s = applyAction(s, { type: "approve", id: g.id });
+  s = applyAction(s, { type: "pay-order", id: g.id, account: "CTA-03" });
+  assert.equal(byCur(s, "PYG"), cash0 - 2000000);
+  assert.throws(() => applyAction(s, { type: "pay-order", id: g.id, account: "CTA-03" }), /aprobación previa/, "cannot be paid twice");
+});
+
+test("Cross-currency transfer keeps source, target, rate and bank fee apart; reversal fixes both accounts and the fee", () => {
+  let s = seed();
+  const u0 = accountBalance(s, "CTA-01"), p0 = accountBalance(s, "CTA-03");
+  s = op(s, { type: "Transferencia", account: "CTA-01", toAccount: "CTA-03", amount: 1000, toAmount: 7300000, fee: 15 });
+  assert.equal(accountBalance(s, "CTA-01"), u0 - 1015);
+  assert.equal(accountBalance(s, "CTA-03"), p0 + 7300000);
+  const mv = cashMovements(s).filter((m) => m.opId === s.cashOps.at(-1).id);
+  assert.deepEqual(mv.map((m) => m.type).sort(), ["Gasto bancario", "Transferencia", "Transferencia"]);
+  s = applyAction(s, { type: "cash-op-reverse", id: s.cashOps.at(-1).id, reason: "Error de cuenta", actor: FIN });
+  assert.equal(accountBalance(s, "CTA-01"), u0);
+  assert.equal(accountBalance(s, "CTA-03"), p0);
+});
+
+test("Closing keeps period balances and history; later reversals in an open month do not change them", () => {
+  let s = op(seed(), { type: "Otro egreso", account: "CTA-01", amount: 100, date: "2026-11-02", description: "x" });
+  const opId = s.cashOps.at(-1).id;
+  s = applyAction(s, { type: "period-close", month: "2026-10", actor: FIN });
+  const oct = s.closedPeriods.find((p) => p.month === "2026-10").balances["CTA-01"];
+  s = applyAction(s, { type: "cash-op-reverse", id: opId, reason: "duplicado", actor: FIN });
+  assert.equal(s.closedPeriods.find((p) => p.month === "2026-10").balances["CTA-01"], oct);
+  s = applyAction(s, { type: "period-reopen", month: "2026-10", reason: "ajuste", actor: BOSS });
+  s = applyAction(s, { type: "period-close", month: "2026-10", actor: FIN });
+  assert.deepEqual(s.periodLog.map((e) => e.action), ["Cierre", "Reapertura", "Cierre"]);
+  assert.throws(() => applyAction(s, { type: "period-close", month: "2027-01", actor: FIN }), /iniciados/);
+});
+
+test("Reconciliation history keeps every attempt, unmatched items and differences, and never creates cash movements", () => {
+  let s = seed();
+  const n0 = cashMovements(s).length;
+  const sys = accountBalance(s, "CTA-01");
+  s = applyAction(s, { type: "reconcile", account: "CTA-01", month: "2026-11", statement: sys - 40, matched: [], note: "1er intento", actor: FIN });
+  s = applyAction(s, { type: "reconcile", account: "CTA-01", month: "2026-11", statement: sys, matched: [], note: "2do intento", actor: FIN });
+  assert.equal(s.reconciliations.length, 2);
+  assert(s.reconciliations[0].unmatched.length > 0);
+  assert.equal(cashMovements(s).length, n0);
+});
+
+test("Budget split: open purchase commitments are not executed cost; reception executes it once; estimates to complete need a manager", () => {
+  let s = seed();
+  s = applyAction(s, { type: "request", record: { id: "OC-950", project: "luzzo", company: "Ascensores SA", name: "Ascensor · equipo", type: "Compra", amount: 900000000, due: "2026-12-20", status: "Pendiente de aprobación" } });
+  s = applyAction(s, { type: "budget-assign", requestId: "OC-950", lineId: "RB-08" });
+  s = applyAction(s, { type: "approve", id: "OC-950" });
+  let l = budgetRows(s, "luzzo").find((r) => r.id === "RB-08");
+  assert.equal(l.openCommitments, 900000000);
+  assert.equal(l.actual, 0);
+  assert.equal(l.remaining, l.current - 900000000);
+  assert(l.forecastIsMinimum, "without an estimate the final cost is only a minimum");
+  s = applyAction(s, { type: "deliver", id: "OC-950" });
+  l = budgetRows(s, "luzzo").find((r) => r.id === "RB-08");
+  assert.equal(l.openCommitments, 0);
+  assert.equal(l.actual, 900000000);
+  assert.equal(l.unpaid, 900000000);
+  assert.throws(() => applyAction(s, { type: "budget-etc", id: "RB-08", amount: 1000000000, note: "instalación", actor: FIN }), /responsable/);
+  s = applyAction(s, { type: "budget-etc", id: "RB-08", amount: 1000000000, note: "Instalación y puesta en marcha (cotización)", actor: BOSS });
+  l = budgetRows(s, "luzzo").find((r) => r.id === "RB-08");
+  assert.equal(l.forecast, 1900000000);
+  assert.equal(l.risk, "Riesgo");
+});
+
+test("Daily projection: overdue receivables are not assumed collected; deficit date, causes and delayed-collections scenario", () => {
+  const s = seed();
+  const p = dailyProjection(s, "PYG");
+  assert(p.deficit, "the demo has a PYG deficit");
+  assert(p.causes.length > 0 && p.causes.every((c) => c.kind === "out"));
+  assert(p.series.every((x, i) => x.delayed <= x.base + 0.01 || i === 0));
+  const u = dailyProjection(s, "USD");
+  const overdueUSD = cashForecast(s).find((f) => f.currency === "USD").overdueIn;
+  assert(overdueUSD > 0);
+  assert.equal(u.series[0].base, u.start, "nothing overdue is added on day 0");
+});
+
+test("Tax payment: closed period, unauthorized roles and a second payment are rejected; budget estimates need a manager", () => {
+  let s = applyAction(seed(), { type: "period-close", month: "2026-10", actor: FIN });
+  assert.throws(() => applyAction(s, { type: "tax-done", id: "IMP-001", date: "2026-10-20", account: "CTA-03", actor: FIN }), /cerrado/);
+  for (const r of ["sales", "buildings", "viewer"]) assert(checkAction({ role: r }, "tax-done"), `${r} cannot pay taxes`);
+  for (const r of ["sales", "viewer", "architect"]) assert(checkAction({ role: r }, "cash-op-reverse"), `${r} cannot reverse`);
+  const b0 = accountBalance(s, "CTA-03");
+  assert.throws(() => applyAction(s, { type: "tax-done", id: "IMP-001", date: "2026-12-20", account: "CTA-03", actor: FIN }), /futura/, "a future-dated payment would never reach the balance");
+  s = applyAction(s, { type: "tax-done", id: "IMP-001", date: "2026-11-10", account: "CTA-03", actor: FIN });
+  assert.throws(() => applyAction(s, { type: "tax-done", id: "IMP-001", account: "CTA-04", actor: FIN }));
+  assert.equal(accountBalance(s, "CTA-03"), b0 - 96000000);
+  assert.equal(s.companyPayments.filter((p) => p.ref === "IMP-001").length, 1);
+});
+
+test("Attachments: only PDF/JPG/PNG up to 5 MB; a storage failure saves nothing and says so; the UI says files stay in this browser", () => {
+  assert.equal(attachmentError("application/pdf", 1000), null);
+  assert.equal(attachmentError("image/png", 5 * 1024 * 1024), null);
+  assert.match(attachmentError("application/x-msdownload", 10), /PDF/);
+  assert.match(attachmentError("image/jpeg", 5 * 1024 * 1024 + 1), /5 MB/);
+  assert.match(attachmentError("image/jpeg", 0), /5 MB/);
+  const ui = fs.readFileSync("components/treasury/attachments.tsx", "utf8");
+  assert.match(ui, /try \{\s*await saveArchive/);
+  assert.match(ui, /No se guardó nada/);
+  assert.match(ui, /solo en este navegador/);
+  assert.match(ui, /sensitiveDocs/, "viewing needs the sensitive-documents permission");
+  const ctx = fs.readFileSync("components/enterprise/context.tsx", "utf8");
+  assert(ctx.indexOf("localStorage.setItem") > -1 && ctx.indexOf("localStorage.setItem") < ctx.indexOf("setState(next"), "state is saved before it is shown: no half operation on storage failure");
 });
 
 console.log(`${checks} treasury checks passed.`);

@@ -59,6 +59,22 @@ const DEFAULTS: Record<DueCategory, { owner: string; lead: number }> = {
   Recordatorios: { owner: "Dirección", lead: 1 },
 };
 
+/**
+ * Naturaleza financiera de un vencimiento. Solo "Deuda" (aprobada) y "Estimado" (monto informado, aún no liquidado)
+ * entran en los pagos previstos de caja; un "Recordatorio" no es dinero. "Cobro condicional" (contrato sin firmar) no se
+ * proyecta como ingreso. Los vencimientos del edificio pertenecen a otra administración.
+ */
+export type DueNature = "Cobro" | "Cobro condicional" | "Deuda" | "Estimado" | "Recordatorio" | "Edificio";
+export function dueNature(d: Pick<DueItem, "cat" | "amount">): DueNature {
+  if (d.cat === "Cuotas de clientes") return "Cobro";
+  if (d.cat === "Contratos") return "Cobro condicional";
+  if (d.cat === "Proveedores") return "Deuda";
+  if (d.cat === "Impuestos" || d.cat.startsWith("Vehículos")) return d.amount ? "Estimado" : "Recordatorio";
+  if (d.cat === "Recordatorios") return "Recordatorio";
+  return "Edificio";
+}
+export const isCompanyPayable = (d: Pick<DueItem, "cat" | "amount">) => dueNature(d) === "Deuda" || dueNature(d) === "Estimado";
+
 export const dayDiff = (iso: string, from = SNAPSHOT) =>
   Math.round((Date.parse(iso + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000);
 export function bucketOfDue(d: Pick<DueItem, "due">, today = SNAPSHOT): DueBucket {

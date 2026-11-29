@@ -7,7 +7,8 @@ import { AlertTriangle, Check, Plus } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
 import { Badge, Panel } from "../enterprise/shared";
-import { SNAPSHOT } from "@/lib/enterprise";
+import { SNAPSHOT, accountsOf } from "@/lib/enterprise";
+import Attachments from "../treasury/attachments";
 import { date, moneyIn } from "@/lib/data";
 import { seedTaxes } from "@/lib/taxes";
 import { dayDiff } from "@/lib/vencimientos";
@@ -16,6 +17,10 @@ export default function TaxesView() {
   const { state, act } = useApp();
   const auth = useAuthOptional();
   const editable = !auth || auth.can("impuesto", "edit");
+  const [pay, setPay] = useState<string | null>(null);
+  const [amt, setAmt] = useState("");
+  const [payDate, setPayDate] = useState(SNAPSHOT);
+  const [acct, setAcct] = useState("");
   const t = state.taxes ?? seedTaxes;
   const items = [...t.items].map((x) => ({ ...x, due: t.meta[`IMP:${x.id}`]?.due ?? x.due, owner: t.meta[`IMP:${x.id}`]?.owner ?? "Administración y Finanzas" })).sort((a, b) => a.due.localeCompare(b.due));
   const pending = items.filter((x) => x.status === "Pendiente");
@@ -52,7 +57,17 @@ export default function TaxesView() {
                       <td data-label="Responsable">{x.owner}</td>
                       <td data-label="Estimado" className="numeric">{x.amount ? moneyIn(x.amount, "PYG") : "—"}</td>
                       <td data-label="Estado"><Badge tone={x.status === "Pendiente" ? (d < 0 ? "red" : "amber") : "green"}>{x.status}</Badge></td>
-                      <td>{editable && x.status === "Pendiente" && <button className="btn small" onClick={() => act({ type: "tax-done", id: x.id })}><Check size={13} /> Presentado</button>}</td>
+                      <td>{editable && x.status === "Pendiente" && <button className="btn small" onClick={() => { setPay(x.id); setAmt(String(x.amount ?? "")); }}><Check size={13} /> Pagar</button>}
+                        {pay === x.id && (
+                          <form className="sl-noteform tx-pay" onSubmit={(e) => { e.preventDefault(); if (act({ type: "tax-done", id: x.id, amount: Number(amt.replace(/\./g, "")) || 0, date: payDate, ...(acct ? { account: acct } : {}) })) setPay(null); }}>
+                            <input inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Monto pagado (₲)" placeholder="Monto pagado (₲)" />
+                            <input type="date" max={SNAPSHOT} value={payDate} onChange={(e) => setPayDate(e.target.value)} aria-label="Fecha de pago" />
+                            <select value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Cuenta de pago"><option value="">Cuenta por defecto (₲)</option>{accountsOf(state).filter((a) => a.currency === "PYG" && !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                            <button className="btn small primary">Registrar pago</button>
+                          </form>
+                        )}
+                        {x.status !== "Pendiente" && <details className="tx-att"><summary>Comprobantes</summary><Attachments record={x.id} module="impuesto" kind="Comprobante de pago" /></details>}
+                      </td>
                     </tr>
                   );
                 })}

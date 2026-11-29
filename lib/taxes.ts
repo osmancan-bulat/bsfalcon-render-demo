@@ -35,7 +35,7 @@ export const seedTaxes: TaxState = {
 
 export type TaxAction =
   | { type: "tax-create"; record: Omit<TaxItem, "id" | "status" | "note"> & { note?: string } }
-  | { type: "tax-done"; id: string }
+  | { type: "tax-done"; id: string; amount?: number; date?: string; account?: string; actor?: unknown }
   | { type: "due-meta"; id: string; meta: DueMeta };
 
 const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));

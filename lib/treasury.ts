@@ -32,6 +32,8 @@ export type CashOp = {
   /** Transferencia: cuenta de destino y monto acreditado (en su moneda). Con monedas distintas, ambos montos son explícitos. */
   toAccount?: string;
   toAmount?: number;
+  /** Transferencia: comisión bancaria cobrada en la cuenta de origen (se registra como gasto aparte). */
+  fee?: number;
   /** Sentido del ajuste de arqueo. */
   direction?: "in" | "out";
   project?: string;
@@ -44,8 +46,11 @@ export type CashOp = {
 };
 
 export type CashCount = { id: string; account: string; date: string; system: number; counted: number; difference: number; note: string; by: string; adjustment?: string };
-export type Reconciliation = { id: string; account: string; month: string; statement: number; system: number; difference: number; matched: string[]; note: string; by: string; at: string };
-export type PeriodClose = { month: string; by: string; at: string; reopened?: { by: string; at: string; reason: string } };
+export type Reconciliation = { id: string; account: string; month: string; statement: number; system: number; difference: number; matched: string[]; unmatched: string[]; note: string; by: string; at: string };
+export type PeriodClose = { month: string; by: string; at: string; reopened?: { by: string; at: string; reason: string }; balances?: Record<string, number> };
+export type PeriodEvent = { month: string; action: "Cierre" | "Reapertura"; by: string; at: string; reason?: string; balances?: Record<string, number> };
+/** Pago de una obligación de la empresa (impuesto o vehículo) desde una cuenta: un movimiento de caja por pago. */
+export type CompanyPayment = { id: string; source: "Impuesto" | "Vehículo · obligación" | "Vehículo · combustible" | "Vehículo · taller"; ref: string; label: string; project?: string; date: string; amount: number; account: string; by: string };
 
 /** Cuentas iniciales de la demo (nombres de ejemplo; la empresa define las reales). Aperturas al 1/11/2026. */
 export const OPENING_DATE = "2026-11-01";
@@ -61,3 +66,12 @@ export type TreasuryPolicy = { minBalanceUSD: number; minBalancePYG: number };
 export const DEFAULT_TREASURY_POLICY: TreasuryPolicy = { minBalanceUSD: 50000, minBalancePYG: 300000000 };
 
 export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** Comprobantes adjuntos (demo, solo en este navegador): PDF, JPG o PNG hasta 5 MB. Devuelve el motivo del rechazo o null. */
+export const ATTACH_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+export const ATTACH_MAX = 5 * 1024 * 1024;
+export function attachmentError(mime: string, size: number): string | null {
+  if (!ATTACH_TYPES.includes(mime)) return "Solo PDF, JPG o PNG.";
+  if (!(size > 0) || size > ATTACH_MAX) return "El archivo debe pesar hasta 5 MB.";
+  return null;
+}

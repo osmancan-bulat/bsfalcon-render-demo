@@ -10,7 +10,7 @@ import { useAuthOptional } from "../security/auth";
 import { Badge, Panel, Drawer, Empty } from "../enterprise/shared";
 import { SNAPSHOT } from "@/lib/enterprise";
 import { date, moneyIn } from "@/lib/data";
-import { DUE_BUCKETS, DUE_CATEGORIES, bucketOfDue, dayDiff, dueSummary, totalsByCurrency, type DueBucket, type DueItem } from "@/lib/vencimientos";
+import { dueNature, DUE_BUCKETS, DUE_CATEGORIES, bucketOfDue, dayDiff, dueSummary, totalsByCurrency, type DueBucket, type DueItem } from "@/lib/vencimientos";
 import { spaceDues, inSpace, type Space } from "@/lib/panel";
 import { useViewer } from "../security/use-viewer";
 import { canSeeDue } from "@/lib/access";
@@ -103,7 +103,7 @@ export default function DueCenter({ space = "obra", scope = "all" }: { space?: S
                     <tr key={x.id} className={!x.done && d < 0 ? "late" : ""}>
                       <td data-label="Vence"><b>{date(x.due)}</b><small>{x.done ? "realizado" : d < 0 ? `${-d} días de atraso` : d === 0 ? "hoy" : `en ${d} días`}</small></td>
                       <td data-label="Vencimiento"><Link href={x.href} className="e-text-link">{x.title} <ExternalLink size={12} /></Link><small>{x.detail}</small></td>
-                      <td data-label="Categoría"><Badge tone={x.cat === "Impuestos" ? "amber" : x.cat.startsWith("Vehículos") ? "info" : x.cat === "Cuotas de clientes" ? "green" : "neutral"}>{x.cat}</Badge></td>
+                      <td data-label="Categoría"><Badge tone={x.cat === "Impuestos" ? "amber" : x.cat.startsWith("Vehículos") ? "info" : x.cat === "Cuotas de clientes" ? "green" : "neutral"}>{x.cat}</Badge><small className={`dc-nat n-${dueNature(x).replace(/\s/g, "-").toLowerCase()}`}>{dueNature(x) === "Deuda" ? "Deuda" : dueNature(x) === "Estimado" ? "Gasto estimado" : dueNature(x) === "Recordatorio" ? "Solo recordatorio" : dueNature(x) === "Cobro condicional" ? "Cobro sin firmar" : dueNature(x) === "Cobro" ? "Por cobrar" : "Edificio"}</small></td>
                       <td data-label="Responsable">{x.owner}{x.edited && <small>ajustado</small>}</td>
                       <td data-label="Aviso">{x.lead} días antes</td>
                       <td data-label="Monto" className="numeric">{x.amount && x.currency ? moneyIn(x.amount, x.currency) : "—"}</td>
