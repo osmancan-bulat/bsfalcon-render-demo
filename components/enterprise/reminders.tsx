@@ -226,7 +226,7 @@ export default function RemindersView() {
             }}
           >
             <option value="upcoming">Este mes y vencidos</option>
-            <option value="late">Gecikenler</option>
+            <option value="late">Con atraso</option>
             <option value="all">Todos los pendientes</option>
             <option value="done">Recordatorios completados</option>
           </select>

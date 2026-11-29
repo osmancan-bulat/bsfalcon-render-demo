@@ -595,7 +595,7 @@ export function ContractTable({
                   <Badge
                     tone={a && a.overdue > 0 ? "red" : CONTRACT_TONE[c.status]}
                   >
-                    {a && a.overdue > 0 ? "Gecikmeli" : c.status}
+                    {a && a.overdue > 0 ? "Con atraso" : c.status}
                   </Badge>
                 </td>
                 <td

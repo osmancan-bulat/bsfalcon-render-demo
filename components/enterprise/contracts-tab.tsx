@@ -13,7 +13,7 @@ import { money } from "@/lib/data";
 const STATUSES = [
   "Todos",
   "Activo",
-  "Gecikmeli",
+  "Con atraso",
   "Borrador / firma",
   "Finalizado",
   "Anulado",
@@ -42,7 +42,7 @@ export default function ContractsTab({
   const match = (c: ContractView) =>
     status === "Todos"
       ? c.status !== "Anulado" && !drafts.some((d) => d.id === c.id) // taslaklar üstteki imza şeridinde
-      : status === "Gecikmeli"
+      : status === "Con atraso"
         ? (c.account?.overdue ?? 0) > 0
         : status === "Borrador / firma"
           ? c.status === "Borrador" || c.status === "Pendiente de firma"

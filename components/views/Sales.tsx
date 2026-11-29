@@ -48,7 +48,11 @@ import {
 } from "@/lib/enterprise";
 import { money, moneyIn, compact, date } from "@/lib/data";
 import { csvDownload } from "@/lib/export";
+import { useAuthOptional } from "../security/auth";
 export default function Sales() {
+  const auth = useAuthOptional();
+  // Montos cobrados y saldos solo con permiso de cobranzas (misma regla en pantalla y en la exportación)
+  const canCollections = !auth || auth.can("tahsilat", "view");
   const { state, project, act } = useApp();
   const [tab, setTab] = useState("Clientes"),
     [q, setQ] = useState(""),
@@ -137,14 +141,9 @@ export default function Sales() {
   function exportList() {
     csvDownload(
       [
-        [
-          "Cliente",
-          "Proyecto",
-          "Konut",
-          "Contrato",
-          "Tahsil edilen",
-          "Kalan alacak",
-        ],
+        canCollections
+          ? ["Cliente", "Proyecto", "Unidad", "Precio del contrato", "Cobrado", "Saldo por cobrar"]
+          : ["Cliente", "Proyecto", "Unidad", "Precio del contrato"],
         ...cs.map((c) => {
           const paid =
             c.deposit +
@@ -156,14 +155,7 @@ export default function Sales() {
                 ),
               )
               .reduce((a, r) => a + r.amount, 0);
-          return [
-            c.name,
-            pname(c.project),
-            c.unit,
-            c.price,
-            paid,
-            c.price - paid,
-          ];
+          return canCollections ? [c.name, pname(c.project), c.unit, c.price, paid, c.price - paid] : [c.name, pname(c.project), c.unit, c.price];
         }),
       ],
       "capitel-ventas.csv",
@@ -290,7 +282,7 @@ export default function Sales() {
                   {tab === "Clientes" ? "Al día" : "Próximas cuotas"}
                 </option>
                 {tab !== "Clientes" && (
-                  <option value="paid">Tahsil edildi</option>
+                  <option value="paid">Pagadas</option>
                 )}
               </select>
               {tab === "Clientes" && (
@@ -320,7 +312,7 @@ export default function Sales() {
                   ) : (
                     <tr>
                       <th>Cliente / unidad</th>
-                      <th>Vade tarihi</th>
+                      <th>Vencimiento</th>
                       <th>Monto de la cuota</th>
                       <th className="numeric">Saldo</th>
                       <th>Estado</th>
@@ -417,7 +409,7 @@ export default function Sales() {
                               <Status
                                 status={
                                   remain === 0
-                                    ? "Tahsil edildi"
+                                    ? "Pagada"
                                     : remain < i.amount
                                       ? "Pago parcial"
                                       : i.due < SNAPSHOT
@@ -561,7 +553,7 @@ export default function Sales() {
         title={
           contract
             ? "Nuevo contrato de compraventa"
-            : `${pname(unitProject?.id ?? "")} · Konut ${unit?.split("-")[1]}`
+            : `${pname(unitProject?.id ?? "")} · Depto. ${unit?.split("-")[1]}`
         }
         eyebrow="INVENTARIO"
       >
