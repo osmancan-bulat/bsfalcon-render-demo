@@ -54,7 +54,7 @@ import {
 } from "./demo-seed.ts";
 import { applyBuilding, seedBuildings, type BuildingAction, type BuildingState } from "./buildings.ts";
 import { applyTax, seedTaxes, type TaxAction, type TaxState } from "./taxes.ts";
-import { markAdministration } from "./aftersales.ts";
+import { markAdministration, isDelivered } from "./aftersales.ts";
 import { validateProfile, type ProjectProfile } from "./project-profile.ts";
 import {
   DEMO_NOW,
@@ -78,13 +78,39 @@ import {
 } from "./inventory-model.ts";
 import { actionRequirement, type ModuleId } from "./security.ts";
 import { applyFleetAction, seedFleet, type FleetAction, type FleetState } from "./fleet.ts";
-import { CURRENCIES, curOf, inView, DEFAULT_FX, type Currency, type FxTable } from "./currency.ts";
+import { CURRENCIES, curOf, inView, DEFAULT_FX, currencyView, setCurrencyView, type Currency, type FxTable } from "./currency.ts";
+import {
+  DEFAULT_SALES_POLICY,
+  SEED_LEADS,
+  findDuplicates,
+  nextId,
+  quoteStatus,
+  docKey,
+  type Client,
+  type ClientNote,
+  type Lead,
+  type Quote,
+  type Adenda,
+  type AdendaType,
+  type Rescission,
+  type RestructureRow,
+  type ContractSnapshot,
+  type SalesPolicy,
+} from "./sales-model.ts";
 import { applyAftersales, seedAftersales, type AftersalesAction, type AftersalesState } from "./aftersales.ts";
 /** Ay başı: bu tarihten önceki tahsilatlar demo açılış kasasına dahildir. */
 export const MONTH_START = "2026-11-01";
 export { projects, customers, installments, workItems, documents, SNAPSHOT };
 export type ContractStatus =
-  "Borrador" | "Pendiente de firma" | "Activo" | "Finalizado" | "Anulado";
+  | "Borrador"
+  | "Pendiente de aprobación"
+  | "Aprobado"
+  | "Pendiente de firma"
+  | "Activo"
+  | "Finalizado"
+  | "Anulado";
+/** Estados de un contrato todavía no firmado (bloquean la unidad; no son venta ni cuenta por cobrar). */
+export const DRAFT_STATUSES: ContractStatus[] = ["Borrador", "Pendiente de aprobación", "Aprobado", "Pendiente de firma"];
 export type ContractEvent = { date: string; status: string; note: string };
 export type ContractMeta = {
   status: ContractStatus;
@@ -267,6 +293,38 @@ export type EnterpriseState = {
   inventorySettings?: InventorySettings;
   /** Revisión del estado guardado (protege contra sobrescribir cambios de otra pestaña). */
   rev?: number;
+  /** Ficha maestra de clientes (si falta, se genera desde las ventas existentes sin fusionar personas). */
+  clients?: Client[];
+  /** Cliente de cada contrato, borrador o contrato anulado (clave: id del contrato = unidad). */
+  contractClient?: Record<string, string>;
+  /** Interesados (seguimiento comercial simple). */
+  leads?: Lead[];
+  quotes?: Quote[];
+  adendas?: Adenda[];
+  rescissions?: Rescission[];
+  /** Contenido del contrato al firmarse: el documento firmado no cambia con adendas posteriores. */
+  contractSnapshots?: Record<string, ContractSnapshot>;
+  /** Cambios aprobados por adenda sobre el contrato firmado. */
+  contractEdits?: Record<string, { name?: string; price?: number }>;
+  /** Reestructuraciones aprobadas del saldo: cuotas reemplazadas (sin cobros) y cuotas nuevas. */
+  restructures?: Record<string, { replace: string[]; rows: RestructureRow[] }>;
+  /** Reglas comerciales de la demo (umbrales de precio, vigencia de cotizaciones). */
+  salesPolicy?: SalesPolicy;
+  /** Datos comerciales de cada contrato: vendedor, aprobación, desvío de precio, condiciones y notas. */
+  contractWorkflow?: Record<string, ContractWorkflow>;
+};
+export type ContractWorkflow = {
+  seller?: string;
+  sellerId?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  /** Desvío frente a la lista (fracción); null si no se pudo comparar (monedas distintas sin tipo de cambio definido). */
+  deviation?: number | null;
+  priceReason?: string;
+  terms?: string;
+  notes?: string;
+  quoteId?: string;
+  reservationId?: string;
 };
 export type WorkItem = {
   id: string;
@@ -455,7 +513,7 @@ export type Action =
       id: string;
       patch: EnterpriseState["customerEdits"][string];
     }
-  | { type: "reschedule"; id: string; date: string }
+  | { type: "reschedule"; id: string; date: string; reason?: string; actor?: Actor }
   | { type: "work"; id: string; patch: EnterpriseState["workEdits"][string] }
   | {
       type: "document";
@@ -465,9 +523,47 @@ export type Action =
   | { type: "note"; text: string; project: string }
   | { type: "delete-note"; id: string }
   | { type: "reserve" | "release"; id: string; actor?: Actor }
-  | { type: "contract"; record: Customer; status?: "Borrador" | "Pendiente de firma"; reservationId?: string }
-  | { type: "contract-status"; id: string; status: "Pendiente de firma" }
-  | { type: "contract-sign"; id: string; depositPaid: number }
+  | {
+      type: "contract";
+      record: Customer;
+      status?: "Borrador" | "Pendiente de aprobación" | "Pendiente de firma";
+      reservationId?: string;
+      /** Cliente existente o datos de un cliente nuevo (se crea la ficha). */
+      clientId?: string;
+      client?: Partial<Client>;
+      quoteId?: string;
+      /** El desvío de precio fue revisado y es un precio especial acordado. */
+      priceConfirmed?: boolean;
+      /** Motivo si el precio difiere del de la reserva. */
+      priceReason?: string;
+      /** Un responsable confirma expresamente registrar la venta ya firmada. */
+      confirmSigned?: boolean;
+      terms?: string;
+      notes?: string;
+      parkings?: string[];
+      actor?: Actor;
+    }
+  | { type: "contract-status"; id: string; status: "Pendiente de firma"; actor?: Actor }
+  | { type: "contract-sign"; id: string; depositPaid: number; confirmed?: boolean; actor?: Actor }
+  | { type: "contract-submit"; id: string; note?: string; actor?: Actor }
+  | { type: "contract-approve"; id: string; note?: string; confirmed?: boolean; actor?: Actor }
+  | { type: "contract-reject"; id: string; reason: string; actor?: Actor }
+  | { type: "client-create"; client: Partial<Client>; confirmDuplicate?: boolean; actor?: Actor }
+  | { type: "client-update"; id: string; patch: Partial<Client>; actor?: Actor }
+  | { type: "client-note"; id: string; text: string; kind?: ClientNote["kind"]; actor?: Actor }
+  | { type: "lead-create"; lead: Omit<Lead, "id" | "status" | "created" | "history" | "seller"> & { seller?: string }; actor?: Actor }
+  | { type: "lead-note"; id: string; text: string; kind?: ClientNote["kind"]; nextContact?: string; actor?: Actor }
+  | { type: "lead-close"; id: string; reason: string; actor?: Actor }
+  | { type: "lead-convert"; id: string; clientId?: string; client?: Partial<Client>; confirmDuplicate?: boolean; actor?: Actor }
+  | { type: "quote-create"; quote: Pick<Quote, "clientId" | "unitId" | "currency" | "price" | "plan" | "notes"> & { leadId?: string; validUntil?: string; parkings?: string[] }; priceConfirmed?: boolean; actor?: Actor }
+  | { type: "quote-approve"; id: string; actor?: Actor }
+  | { type: "quote-cancel"; id: string; reason: string; actor?: Actor }
+  | { type: "adenda-create"; contractId: string; adendaType: AdendaType; reason: string; change: Adenda["change"] & { clientId?: string }; actor?: Actor }
+  | { type: "adenda-decide"; id: string; approve: boolean; note?: string; document?: string; actor?: Actor }
+  | { type: "rescission-create"; contractId: string; reason: string; actor?: Actor }
+  | { type: "rescission-decide"; id: string; approve: boolean; note: string; actor?: Actor }
+  | { type: "rescission-refund"; id: string; amount: number; date: string; reference: string; actor?: Actor }
+  | { type: "sales-policy"; policy: SalesPolicy; actor?: Actor }
   | { type: "contract-cancel"; id: string; reason: string }
   | { type: "contract-transfer"; id: string; name: string; note: string }
   | {
@@ -542,11 +638,25 @@ export const customerList = (s: EnterpriseState) => {
   syncCatalog(s);
   return customerListRaw(s);
 };
-const allCustomersRaw = (s: EnterpriseState) =>
+/** Contratos rescindidos (aprobados): dejan de ser venta y cuenta por cobrar; sus cobros se conservan. */
+export const rescindedIds = (s: EnterpriseState) =>
+  new Set(
+    (s.rescissions ?? [])
+      .filter((r) => r.status === "Aprobada · devolución pendiente" || r.status === "Cerrada")
+      .map((r) => r.contractId),
+  );
+/** Todos los contratos firmados, incluso rescindidos (para historial y moneda). */
+const signedAllRaw = (s: EnterpriseState) =>
   [...baseCustomers(s.basePricing), ...s.contracts].map((c) => ({
     ...c,
     ...s.customerEdits[c.id],
+    ...(s.contractEdits?.[c.id] ?? {}),
   }));
+const allCustomersRaw = (s: EnterpriseState) => {
+  const gone = rescindedIds(s);
+  return gone.size ? signedAllRaw(s).filter((c) => !gone.has(c.id)) : signedAllRaw(s);
+};
+export const signedContractById = (s: EnterpriseState, id: string) => signedAllRaw(s).find((c) => c.id === id);
 /** Etkin para birimi görünümündeki müşteriler (finansal hesapların tamamı bunu kullanır). */
 const customerListRaw = (s: EnterpriseState) => allCustomersRaw(s).filter((c) => inView(curOf(c)));
 /** Para biriminden bağımsız tüm satışlar: stok ve daire durumu için (fiziksel bölüm para biriminden bağımsızdır). */
@@ -556,9 +666,12 @@ export const allCustomers = (s: EnterpriseState) => {
 };
 /** Sözleşmenin para birimi (taslaklar dahil). */
 export const contractCurrency = (s: EnterpriseState, id: string): Currency =>
-  curOf([...allCustomersRaw(s), ...s.drafts, ...s.cancelled].find((c) => c.id === id));
+  curOf([...signedAllRaw(s), ...s.drafts, ...s.cancelled].find((c) => c.id === id));
 /** Etkin görünümdeki imzalı sözleşmeler (kayıt sözleşmeleri; örnek müşteriler customerList ile filtrelenir). */
-export const contractsInView = (s: EnterpriseState) => s.contracts.filter((c) => inView(curOf(c)));
+export const contractsInView = (s: EnterpriseState) => {
+  const gone = rescindedIds(s);
+  return s.contracts.filter((c) => inView(curOf(c)) && !gone.has(c.id));
+};
 /** Etkin görünümdeki taslak / imza bekleyen sözleşmeler. */
 export const draftsInView = (s: EnterpriseState) => (s.drafts ?? []).filter((d) => inView(curOf(d)));
 const scheduleCache = new WeakMap<Customer, Installment[]>();
@@ -581,6 +694,7 @@ function planRows(c: Customer): Installment[] {
 export function installmentList(s: EnterpriseState): Installment[] {
   syncCatalog(s);
   const curs = new Map(allCustomersRaw(s).map((c) => [c.id, curOf(c)]));
+  const replaced = new Set(Object.values(s.restructures ?? {}).flatMap((r) => r.replace));
   return [
     ...baseInstallments(s.basePricing),
     ...s.contracts.flatMap((c) =>
@@ -595,7 +709,15 @@ export function installmentList(s: EnterpriseState): Installment[] {
           })),
     ),
   ]
-    .filter((i) => inView(curs.get(i.customerId) ?? "USD"))
+    .filter((i) => curs.has(i.customerId) && inView(curs.get(i.customerId)!))
+    .flatMap((i) => (replaced.has(i.id) ? [] : [i]))
+    .concat(
+      Object.entries(s.restructures ?? {})
+        .filter(([cid]) => curs.has(cid) && inView(curs.get(cid)!))
+        .flatMap(([cid, r]) =>
+          r.rows.map((x) => ({ id: x.id, customerId: cid, project: cid.split("-")[0], due: x.due, amount: x.amount, kind: "Cuota" as const, label: x.label })),
+        ),
+    )
     .map((i) => ({ ...i, due: s.dueEdits[i.id] ?? i.due }));
 }
 /** Kaydedilmiş gerçek ödeme tarihi; yoksa undefined (vade tarihi ödeme tarihi yerine kullanılmaz). */
@@ -650,7 +772,9 @@ export const unitTaken = (s: EnterpriseState, id: string) =>
   isLandownerUnit(s, id) ||
   allCustomersRaw(s).some((c) => c.id === id) ||
   s.barters.some((b) => b.unitId === id) ||
-  (s.drafts ?? []).some((d) => d.id === id);
+  (s.drafts ?? []).some((d) => d.id === id) ||
+  // Rescisión con cobros: la unidad no vuelve a la venta hasta cerrar la devolución.
+  (s.rescissions ?? []).some((r) => r.contractId === id && r.status === "Aprobada · devolución pendiente");
 export const workList = (s: EnterpriseState) =>
   [...(workItems as WorkItem[]), ...(s.workCustom ?? [])].map((w) => ({
     ...w,
@@ -677,7 +801,7 @@ export function progressInfo(s: EnterpriseState, id: string) {
   };
 }
 /** Usuario que opera (lo agrega la sesión; el motor lo usa para reglas de propiedad de reservas). */
-export type Actor = { id: string; name: string; manager: boolean };
+export type Actor = { id: string; name: string; manager: boolean; role?: string; projects?: string[] };
 export const inventorySettingsOf = (s: EnterpriseState): InventorySettings => ({ ...DEFAULT_INVENTORY_SETTINGS, ...(s.inventorySettings ?? {}) });
 
 const SEED_RES_PEOPLE = [
@@ -883,6 +1007,21 @@ export function summary(s: EnterpriseState, project = "all") {
         a + (c.depositDate && c.depositDate < MONTH_START ? later : c.deposit)
       );
     }, 0);
+  // Cobros de contratos rescindidos: siguen en caja hasta que se registre la devolución (que no se estima).
+  const rescCash = r2(
+    (s.rescissions ?? [])
+      .filter((r) => (r.status === "Aprobada · devolución pendiente" || r.status === "Cerrada") && inScope(r.project) && inView(r.snapshot.currency))
+      .reduce((a, r) => {
+        const c = s.contracts.find((x) => x.id === r.contractId) ?? baseCustomers(s.basePricing).find((x) => x.id === r.contractId);
+        const later = s.depositPayments.filter((d) => d.customerId === r.contractId && !d.reversal).reduce((x, d) => x + d.amount, 0);
+        const dep = c ? (c.depositDate && c.depositDate < MONTH_START ? later : c.deposit) : 0;
+        const nov = activeReceipts(s)
+          .filter((x) => x.installmentId.startsWith(r.contractId + "-") && x.date.startsWith("2026-11"))
+          .reduce((x, y) => x + y.amount, 0);
+        const refund = r.refund && r.refund.date >= MONTH_START ? r.refund.amount : 0;
+        return a + dep + nov - refund;
+      }, 0),
+  );
   return {
     sold: cs.length,
     barterCount: s.barters.filter((b) => inScope(b.project)).length,
@@ -919,7 +1058,7 @@ export function summary(s: EnterpriseState, project = "all") {
     /** Yönetici görünümü: vadesi geçmiş taksit + ara ödeme + peşinat. */
     overdueTotal: r2(overdueInstallments + depositOverdue),
     opening,
-    cash: r2(opening + received - reversedThisMonth + deposits - paid),
+    cash: r2(opening + received - reversedThisMonth + deposits - paid + rescCash),
     pending: requests.filter((r) => requestStatus(s, r) === "Pendiente de aprobación")
       .length,
     progress: (() => {
@@ -933,6 +1072,159 @@ export function summary(s: EnterpriseState, project = "all") {
     })(),
   };
 }
+/* ------------------------------------------------------------------ */
+/* Clientes (ficha maestra), cartera comercial y reglas de precio      */
+/* ------------------------------------------------------------------ */
+/**
+ * Fichas generadas a partir de las ventas existentes: una ficha por contrato, sin fusionar personas por el nombre.
+ * Se usa al migrar datos guardados (y para el escenario inicial); los contratos, cobros y montos no se modifican.
+ */
+export function deriveClients(s: EnterpriseState): { clients: Client[]; contractClient: Record<string, string> } {
+  const rows = [...baseCustomers(s.basePricing), ...s.contracts, ...(s.drafts ?? []), ...(s.cancelled ?? [])];
+  const seen = new Set<string>();
+  const clients: Client[] = [];
+  const map: Record<string, string> = {};
+  for (const c of rows) {
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    const e = s.customerEdits[c.id];
+    const meta = s.contractMeta[c.id];
+    const created = meta?.signedAt ?? meta?.created ?? SNAPSHOT;
+    const cl: Client = {
+      id: `CLI-${String(clients.length + 1).padStart(4, "0")}`,
+      kind: "Persona",
+      name: (e?.name || c.name).trim(),
+      ...(e?.phone ? { phone: e.phone } : {}),
+      ...(e?.email ? { email: e.email } : {}),
+      seller: e?.owner || "Equipo de ventas",
+      ...(e?.note ? { notes: e.note } : {}),
+      interactions: [],
+      created,
+      updated: created,
+      migrated: true,
+    };
+    clients.push(cl);
+    map[c.id] = cl.id;
+  }
+  return { clients, contractClient: map };
+}
+const derivedCache = new WeakMap<EnterpriseState, ReturnType<typeof deriveClients>>();
+const derived = (s: EnterpriseState) => {
+  let d = derivedCache.get(s);
+  if (!d) derivedCache.set(s, (d = deriveClients(s)));
+  return d;
+};
+export const clientsOf = (s: EnterpriseState): Client[] => s.clients ?? derived(s).clients;
+export const contractClientOf = (s: EnterpriseState): Record<string, string> => s.contractClient ?? derived(s).contractClient;
+export const clientById = (s: EnterpriseState, id: string) => clientsOf(s).find((c) => c.id === id);
+export const clientOfContract = (s: EnterpriseState, contractId: string) => {
+  const cid = contractClientOf(s)[contractId];
+  return cid ? clientById(s, cid) : undefined;
+};
+export const salesPolicyOf = (s: EnterpriseState): SalesPolicy => ({ ...DEFAULT_SALES_POLICY, ...(s.salesPolicy ?? {}) });
+export const leadsOf = (s: EnterpriseState): Lead[] => s.leads ?? SEED_LEADS;
+export const quotesOf = (s: EnterpriseState): Quote[] => s.quotes ?? [];
+export const adendasOf = (s: EnterpriseState, contractId?: string) =>
+  (s.adendas ?? []).filter((a) => !contractId || a.contractId === contractId);
+export const rescissionsOf = (s: EnterpriseState) => s.rescissions ?? [];
+export const contractStatusOf = (s: EnterpriseState, id: string): ContractStatus | "Rescindido" =>
+  rescindedIds(s).has(id) ? "Rescindido" : (s.contractMeta[id]?.status ?? (signedAllRaw(s).some((c) => c.id === id) ? "Activo" : "Borrador"));
+
+/**
+ * Desvío del precio frente a la lista. Si las monedas son distintas solo se compara con un tipo de cambio definido por
+ * la empresa (Configuración); si no hay, devuelve null y la operación requiere aprobación de un responsable.
+ */
+export function dealDeviation(s: EnterpriseState, unitId: string, price: number, cur: Currency): number | null {
+  const u = unitById(unitId);
+  if (!u) return null;
+  const listCur = (u.currency ?? "USD") as Currency;
+  if (listCur !== cur && !s.fx?.by) return null;
+  return priceDeviation(u.listPrice, listCur, price, cur, (s.fx ?? DEFAULT_FX).PYG);
+}
+
+/** Cálculos con todas las monedas (la ficha del cliente muestra USD y PYG por separado, nunca sumados). */
+function allCurrencies<T>(fn: () => T): T {
+  const prev = currencyView();
+  setCurrencyView(null);
+  try {
+    return fn();
+  } finally {
+    setCurrencyView(prev);
+  }
+}
+
+export type PortfolioContract = {
+  id: string;
+  number: string;
+  project: string;
+  unit: string;
+  status: ContractStatus | "Rescindido";
+  currency: Currency;
+  price: number;
+  buyer: string;
+  parkings: string[];
+  account?: Account;
+  rescission?: Rescission;
+  adendas: Adenda[];
+};
+/** Cartera de un cliente: todos sus contratos (firmados, en curso, anulados y rescindidos) y totales por moneda. */
+export function clientPortfolio(s: EnterpriseState, clientId: string) {
+  return allCurrencies(() => {
+    const map = contractClientOf(s);
+    const ids = Object.keys(map).filter((k) => map[k] === clientId);
+    const all = installmentList(s);
+    const signed = new Map(signedAllRaw(s).map((c) => [c.id, c]));
+    const active = new Map(allCustomersRaw(s).map((c) => [c.id, c]));
+    const contracts: PortfolioContract[] = [];
+    for (const id of ids) {
+      const c = signed.get(id) ?? (s.drafts ?? []).find((d) => d.id === id) ?? (s.cancelled ?? []).find((d) => d.id === id);
+      if (!c) continue;
+      const act = active.get(id);
+      contracts.push({
+        id,
+        number: contractNumber(id),
+        project: c.project,
+        unit: c.unit,
+        status: contractStatusOf(s, id),
+        currency: curOf(c),
+        price: c.price,
+        buyer: c.name,
+        parkings: contractParkingCodes(s, id),
+        account: act ? accountOf(s, act, all) : undefined,
+        rescission: rescissionsOf(s).find((r) => r.contractId === id && r.status !== "Rechazada"),
+        adendas: adendasOf(s, id),
+      });
+    }
+    const totals = CURRENCIES.map((cur) => {
+      const xs = contracts.filter((c) => c.currency === cur && c.account);
+      return {
+        currency: cur,
+        contracts: xs.length,
+        price: r2(xs.reduce((a, c) => a + c.price, 0)),
+        collected: r2(xs.reduce((a, c) => a + c.account!.collected, 0)),
+        balance: r2(xs.reduce((a, c) => a + c.account!.balance, 0)),
+        overdue: r2(xs.reduce((a, c) => a + c.account!.overdue + depositSchedule(c.account!.customer, contractSignedAt(s, c.account!.customer)).filter((p) => p.due < SNAPSHOT).reduce((x, p) => x + p.remaining, 0), 0)),
+        next: xs
+          .map((c) => c.account!.next)
+          .filter((n): n is NonNullable<typeof n> => !!n)
+          .sort((a, b) => a.due.localeCompare(b.due))[0],
+      };
+    }).filter((t) => t.contracts > 0);
+    const receipts = activeReceipts(s)
+      .filter((r) => ids.some((id) => r.installmentId.startsWith(id + "-")))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return { contracts, totals, receipts };
+  });
+}
+
+/** Cobrado y saldo de un contrato firmado (en su moneda), aunque la vista muestre otra moneda. */
+export function contractMoney(s: EnterpriseState, id: string) {
+  return allCurrencies(() => {
+    const c = allCustomersRaw(s).find((x) => x.id === id);
+    return c ? accountOf(s, c) : undefined;
+  });
+}
+
 const id = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
@@ -964,6 +1256,99 @@ export function applyAction(
     syncCatalog(fresh);
     return fresh;
   }
+  // Ficha maestra de clientes: los datos anteriores se migran (una ficha por contrato) antes de la primera operación.
+  if (!s.clients || !s.contractClient) {
+    const d = derived(s);
+    s = { ...s, clients: s.clients ?? d.clients, contractClient: s.contractClient ?? d.contractClient };
+    next = { ...s };
+  }
+  const who = actor?.name ?? "Sistema";
+  const isMgr = !actor || actor.manager;
+  const scopeCheck = (proj: string) => {
+    if (actor?.projects?.length && !actor.projects.includes(proj)) throw Error("Su usuario no tiene acceso a este proyecto.");
+  };
+  const needMgr = (what: string) => {
+    if (!isMgr) throw Error(`${what} requiere un responsable (dirección o permiso de aprobación).`);
+  };
+  const clientsNow = () => next.clients ?? clientsOf(s);
+  const mapNow = () => next.contractClient ?? contractClientOf(s);
+  const opt = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  const newClient = (c: Partial<Client>, o: { confirm?: boolean; reuseByDoc?: boolean } = {}): Client => {
+    const name = (c.name ?? "").trim();
+    if (name.length < 2) throw Error("Indique el nombre y apellido o la razón social del cliente.");
+    if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim())) throw Error("Correo electrónico no válido.");
+    const list = clientsNow();
+    const dups = findDuplicates(list, c);
+    const byDoc = dups.find((d) => d.reasons.includes("mismo documento"));
+    if (byDoc) {
+      if (o.reuseByDoc) return byDoc.client;
+      throw Error(`Ya existe la ficha ${byDoc.client.id} · ${byDoc.client.name} con el mismo documento: use esa ficha.`);
+    }
+    const strong = dups.find((d) => d.strong);
+    if (strong && !o.confirm)
+      throw Error(`Posible cliente duplicado: ${strong.client.name} (${strong.reasons.join(", ")}). Revise la ficha existente o confirme que es otra persona.`);
+    const cl: Client = {
+      id: nextId("CLI", list.map((x) => x.id)),
+      kind: c.kind === "Empresa" ? "Empresa" : "Persona",
+      name,
+      ...(opt(c.doc) ? { doc: opt(c.doc) } : {}),
+      ...(opt(c.phone) ? { phone: opt(c.phone) } : {}),
+      ...(opt(c.whatsapp) ? { whatsapp: opt(c.whatsapp) } : {}),
+      ...(opt(c.email) ? { email: opt(c.email) } : {}),
+      ...(opt(c.address) ? { address: opt(c.address) } : {}),
+      seller: opt(c.seller) ?? who,
+      ...(c.sellerId ?? actor?.id ? { sellerId: c.sellerId ?? actor?.id } : {}),
+      ...(opt(c.notes) ? { notes: opt(c.notes) } : {}),
+      interactions: [],
+      created: SNAPSHOT,
+      updated: SNAPSHOT,
+    };
+    next.clients = [...list, cl];
+    return cl;
+  };
+  const linkClient = (contractId: string, clientId: string) => {
+    next.contractClient = { ...mapNow(), [contractId]: clientId };
+  };
+  const workflow = (cid: string, patch: Partial<ContractWorkflow>) => {
+    const w = next.contractWorkflow ?? s.contractWorkflow ?? {};
+    next.contractWorkflow = { ...w, [cid]: { ...(w[cid] ?? {}), ...patch } };
+  };
+  const pushMeta = (cid: string, status: ContractStatus, note: string, extra: Partial<ContractMeta> = {}) => {
+    const m = (next.contractMeta ?? s.contractMeta)[cid];
+    if (!m) throw Error("Contrato no encontrado.");
+    next.contractMeta = { ...(next.contractMeta ?? s.contractMeta), [cid]: { ...m, ...extra, status, history: [...m.history, { date: SNAPSHOT, status, note }] } };
+  };
+  const snapshotFor = (c: Customer, rows: { label: string; due: string; amount: number }[], deposit: number): ContractSnapshot => ({
+    at: SNAPSHOT,
+    buyer: c.name,
+    ...(clientOfContract(s, c.id)?.doc ? { doc: clientOfContract(s, c.id)!.doc } : {}),
+    unit: c.unit,
+    project: c.project,
+    currency: curOf(c),
+    price: c.price,
+    ...(c.listPrice !== undefined ? { listPrice: c.listPrice } : {}),
+    parkings: contractParkingCodes(next, c.id),
+    rows,
+    deposit,
+    ...((next.contractWorkflow ?? s.contractWorkflow)?.[c.id]?.terms ? { terms: (next.contractWorkflow ?? s.contractWorkflow)![c.id].terms } : {}),
+  });
+  /** Antes de la primera adenda de un contrato sin instantánea (ventas anteriores), se guarda su contenido vigente. */
+  const ensureSnapshot = (cid: string) => {
+    if ((next.contractSnapshots ?? s.contractSnapshots)?.[cid]) return;
+    const c = signedContractById(s, cid);
+    if (!c) return;
+    const rows = allCurrencies(() => installmentList(s).filter((i) => i.customerId === cid)).map((i) => ({ label: i.label ?? "Cuota", due: i.due, amount: i.amount }));
+    next.contractSnapshots = { ...(next.contractSnapshots ?? s.contractSnapshots ?? {}), [cid]: snapshotFor(c, rows, c.depositExpected ?? c.deposit) };
+  };
+  const activeContract = (cid: string) => {
+    const c = allCustomersRaw(s).find((x) => x.id === cid);
+    if (!c) throw Error("Solo se modifica un contrato firmado y vigente.");
+    scopeCheck(c.project);
+    return c;
+  };
+  const isoDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z"));
+  const plusDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const moneyOf = (cur: Currency, v: number) => `${cur === "PYG" ? "₲" : "US$"} ${v.toLocaleString("es-PY", { maximumFractionDigits: cur === "PYG" ? 0 : 2 })}`;
   // Canje por terreno: una unidad del propietario del terreno no puede venderse, reservarse ni canjearse.
   const targetUnit =
     action.type === "contract" ? action.record.id
@@ -996,7 +1381,7 @@ export function applyAction(
   } else if (action.type === "fx-set") {
     if (!Number.isFinite(action.PYG) || action.PYG < 1000 || action.PYG > 100000) throw Error("Tipo de cambio no válido (₲ por 1 USD).");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(action.date)) throw Error("Fecha del tipo de cambio no válida.");
-    next.fx = { PYG: action.PYG, date: action.date };
+    next.fx = { PYG: action.PYG, date: action.date, by: (action as { actor?: Actor }).actor?.name ?? "Empresa" };
     entity = "TC";
     message = `Tipo de cambio de referencia actualizado: 1 USD = ₲ ${action.PYG.toLocaleString("es-PY")}`;
   } else if (action.type.startsWith("vehicle-")) {
@@ -1218,30 +1603,65 @@ export function applyAction(
   } else if (action.type === "contract-status") {
     const d = (s.drafts ?? []).find((d) => d.id === action.id);
     const meta = s.contractMeta[action.id];
-    if (!d || !meta || meta.status !== "Borrador")
-      throw Error("Solo un borrador puede enviarse a firma.");
-    next.contractMeta = {
-      ...s.contractMeta,
-      [d.id]: {
-        ...meta,
-        status: "Pendiente de firma",
-        history: [
-          ...meta.history,
-          {
-            date: SNAPSHOT,
-            status: "Pendiente de firma",
-            note: "Contrato enviado a firma",
-          },
-        ],
-      },
-    };
+    if (!d || !meta || !["Borrador", "Pendiente de aprobación", "Aprobado"].includes(meta.status))
+      throw Error("Solo un contrato aprobado (o un borrador, por un responsable) puede enviarse a firma.");
+    scopeCheck(d.project);
+    if (meta.status !== "Aprobado" && !isMgr)
+      throw Error("El contrato debe ser aprobado por un responsable antes de enviarse a firma.");
+    if (meta.status !== "Aprobado") workflow(d.id, { approvedBy: who, approvedAt: DEMO_NOW });
+    pushMeta(d.id, "Pendiente de firma", meta.status === "Aprobado" ? "Contrato enviado a firma" : `Contrato enviado a firma · aprobado por ${who}`);
     entity = d.id;
     project = d.project;
+    auditUnit = d.id;
     message = "Contrato enviado a firma";
+  } else if (action.type === "contract-submit") {
+    const d = (s.drafts ?? []).find((d) => d.id === action.id);
+    const meta = s.contractMeta[action.id];
+    if (!d || !meta || meta.status !== "Borrador") throw Error("Solo un borrador puede enviarse a aprobación.");
+    scopeCheck(d.project);
+    pushMeta(d.id, "Pendiente de aprobación", `Enviado a aprobación por ${who}${action.note?.trim() ? ` · ${action.note.trim()}` : ""}`);
+    entity = d.id;
+    project = d.project;
+    auditUnit = d.id;
+    message = `Contrato ${contractNumber(d.id)} enviado a aprobación`;
+  } else if (action.type === "contract-approve") {
+    const d = (s.drafts ?? []).find((d) => d.id === action.id);
+    const meta = s.contractMeta[action.id];
+    if (!d || !meta || !["Borrador", "Pendiente de aprobación"].includes(meta.status)) throw Error("Este contrato no está pendiente de aprobación.");
+    scopeCheck(d.project);
+    needMgr("Aprobar un contrato");
+    if (actor && !action.confirmed) throw Error("Confirme la aprobación: precio, plan de pagos y cliente fueron revisados.");
+    workflow(d.id, { approvedBy: who, approvedAt: DEMO_NOW });
+    pushMeta(d.id, "Aprobado", `Aprobado por ${who}${action.note?.trim() ? ` · ${action.note.trim()}` : ""}`);
+    entity = d.id;
+    project = d.project;
+    auditUnit = d.id;
+    reason = action.note?.trim() || undefined;
+    message = `Contrato ${contractNumber(d.id)} aprobado`;
+  } else if (action.type === "contract-reject") {
+    const d = (s.drafts ?? []).find((d) => d.id === action.id);
+    const meta = s.contractMeta[action.id];
+    if (!d || !meta || !["Pendiente de aprobación", "Aprobado"].includes(meta.status)) throw Error("Solo se devuelve un contrato pendiente de aprobación.");
+    scopeCheck(d.project);
+    needMgr("Devolver un contrato");
+    if (!action.reason.trim()) throw Error("Indique qué debe corregirse.");
+    pushMeta(d.id, "Borrador", `Devuelto a borrador por ${who} · ${action.reason.trim()}`);
+    entity = d.id;
+    project = d.project;
+    auditUnit = d.id;
+    reason = action.reason.trim();
+    message = `Contrato ${contractNumber(d.id)} devuelto para corregir`;
   } else if (action.type === "contract-sign") {
     const d = (s.drafts ?? []).find((d) => d.id === action.id);
     const meta = s.contractMeta[action.id];
     if (!d || !meta) throw Error("No se encontró el borrador a firmar.");
+    scopeCheck(d.project);
+    if (meta.status !== "Pendiente de firma") {
+      if (!["Borrador", "Pendiente de aprobación", "Aprobado"].includes(meta.status)) throw Error("Este contrato no puede firmarse.");
+      needMgr("Registrar la firma sin el circuito de aprobación");
+    }
+    if (actor && !action.confirmed)
+      throw Error("Confirme que el contrato fue firmado por ambas partes (registrar la firma no es una firma electrónica).");
     const expected = d.depositExpected ?? 0;
     if (
       !Number.isFinite(action.depositPaid) ||
@@ -1268,11 +1688,17 @@ export function applyAction(
           {
             date: SNAPSHOT,
             status: "Activo",
-            note: `Firmado · anticipo cobrado en la firma US$ ${paid.toLocaleString("es-PY")}`,
+            note: `Firma registrada por ${who}${meta.status !== "Pendiente de firma" ? " (vía directa de un responsable)" : ""} · anticipo cobrado en la firma ${moneyOf(curOf(d), paid)}`,
           },
         ],
       },
     };
+    if (meta.status !== "Pendiente de firma" && !(s.contractWorkflow?.[d.id]?.approvedBy)) workflow(d.id, { approvedBy: who, approvedAt: DEMO_NOW });
+    next.contractSnapshots = {
+      ...(s.contractSnapshots ?? {}),
+      [d.id]: snapshotFor(signed, signed.plan ? buildSchedule(signed.price, signed.plan).rows.map((r) => ({ label: r.label, due: r.due, amount: r.amount })) : [], d.depositExpected ?? 0),
+    };
+    auditUnit = d.id;
     entity = d.id;
     project = d.project;
     message = "Contrato firmado; plan de pagos y cuentas por cobrar generados";
@@ -1284,6 +1710,7 @@ export function applyAction(
         "La rescisión de un contrato activo requiere un proceso de devolución; en la demo solo se anulan borradores.",
       );
     if (!action.reason.trim()) throw Error("Indique el motivo de la anulación.");
+    scopeCheck(d.project);
     next.drafts = s.drafts.filter((v) => v.id !== d.id);
     next.cancelled = [...(s.cancelled ?? []), d];
     next.contractMeta = {
@@ -1305,6 +1732,18 @@ export function applyAction(
     if (!c) throw Error("Contrato activo no encontrado.");
     const name = action.name.trim();
     if (!name || name === c.name) throw Error("Se requiere el nombre del cesionario.");
+    scopeCheck(c.project);
+    const adId = nextId("ADD", (s.adendas ?? []).map((a) => a.id));
+    if (!isMgr) {
+      next.adendas = [...(s.adendas ?? []), { id: adId, contractId: c.id, type: "Comprador", reason: action.note.trim() || "Cesión del contrato", before: c.name, after: name, change: { name }, requestedBy: who, requestedAt: DEMO_NOW, status: "Pendiente de aprobación" }];
+      entity = c.id;
+      project = c.project;
+      auditUnit = c.id;
+      message = `Adenda ${adId} (cesión a ${name}) enviada a aprobación`;
+    } else {
+    ensureSnapshot(c.id);
+    next.adendas = [...(s.adendas ?? []), { id: adId, contractId: c.id, type: "Comprador", reason: action.note.trim() || "Cesión del contrato", before: c.name, after: name, change: { name }, requestedBy: who, requestedAt: DEMO_NOW, status: "Aprobada", decidedBy: who, decidedAt: DEMO_NOW }];
+    linkClient(c.id, newClient({ name }, { confirm: true }).id);
     const prev = s.customerEdits[c.id] ?? {
       name: c.name,
       phone: "",
@@ -1336,6 +1775,7 @@ export function applyAction(
     entity = c.id;
     project = c.project;
     message = "Cesión registrada; saldo y plan pasan al cesionario";
+    }
   } else if (action.type === "receipt") {
     const i = installmentList(s).find((i) => i.id === action.installmentId);
     if (!i) throw Error("Cuota no encontrada.");
@@ -1369,7 +1809,7 @@ export function applyAction(
     ];
     entity = i.id;
     project = i.project;
-    message = `Cobro de US$ ${action.amount.toLocaleString("es-PY")} registrado`;
+    message = `Cobro de ${moneyOf(contractCurrency(s, i.customerId), action.amount)} registrado`;
   } else if (
     ["approve", "reject", "pay-order", "deliver"].includes(action.type)
   ) {
@@ -1449,6 +1889,9 @@ export function applyAction(
     const c = customerList(s).find((c) => c.id === action.id);
     if (!c || !action.patch.name.trim())
       throw Error("Se requiere un nombre de cliente válido.");
+    scopeCheck(c.project);
+    if (action.patch.name.trim() !== c.name.trim())
+      throw Error("El comprador de un contrato firmado solo cambia mediante una adenda (cesión). Los datos de contacto se editan en la ficha del cliente.");
     next.customerEdits = { ...s.customerEdits, [c.id]: action.patch };
     entity = c.id;
     project = c.project;
@@ -1459,10 +1902,25 @@ export function applyAction(
       throw Error("Una cuota pagada no puede reprogramarse.");
     if (action.date < SNAPSHOT)
       throw Error("El nuevo vencimiento no puede ser anterior a la fecha de corte.");
-    next.dueEdits = { ...s.dueEdits, [i.id]: action.date };
+    scopeCheck(i.project);
+    if (actor && !action.reason?.trim()) throw Error("Indique el motivo del cambio de vencimiento (queda registrado como adenda del contrato).");
+    const adId = nextId("ADD", (s.adendas ?? []).map((a) => a.id));
+    const ad: Adenda = {
+      id: adId, contractId: i.customerId, type: "Vencimientos", reason: action.reason?.trim() || "Cambio de vencimiento",
+      before: `${i.label ?? "Cuota"} · ${s.dueEdits[i.id] ?? i.due}`, after: `${i.label ?? "Cuota"} · ${action.date}`,
+      change: { dues: { [i.id]: action.date } }, requestedBy: who, requestedAt: DEMO_NOW,
+      status: isMgr ? "Aprobada" : "Pendiente de aprobación", ...(isMgr ? { decidedBy: who, decidedAt: DEMO_NOW } : {}),
+    };
+    if (isMgr) ensureSnapshot(i.customerId);
+    next.adendas = [...(s.adendas ?? []), ad];
+    if (isMgr) next.dueEdits = { ...s.dueEdits, [i.id]: action.date };
     entity = i.id;
     project = i.project;
-    message = `Vencimiento de la cuota cambiado a ${action.date}`;
+    auditUnit = i.customerId;
+    before = ad.before;
+    after = ad.after;
+    reason = ad.reason;
+    message = isMgr ? `Vencimiento de la cuota cambiado a ${action.date}` : `Adenda ${adId} enviada a aprobación (cambio de vencimiento)`;
   } else if (action.type === "work") {
     const w = workList(s).find((w) => w.id === action.id);
     if (
@@ -1517,9 +1975,10 @@ export function applyAction(
     // Precio conversado muy distinto de la lista: evita errores de tipeo; un precio especial se confirma y, si el desvío
     // es grande, solo lo registra un responsable.
     const dev = input.price ? priceDeviation(u.listPrice, (u.currency ?? "USD") as Currency, input.price, input.currency, (s.fx ?? DEFAULT_FX).PYG) : 0;
-    if (Math.abs(dev) > PRICE_WARN && !input.priceConfirmed)
+    const pol = salesPolicyOf(s);
+    if (Math.abs(dev) * 100 > pol.warnPct && !input.priceConfirmed)
       throw Error(`El precio conversado difiere ${pct(dev)} del precio de lista. Revise el monto o confirme que es un precio especial acordado.`);
-    if (Math.abs(dev) > PRICE_MANAGER && actor && !actor.manager)
+    if (Math.abs(dev) * 100 > pol.managerPct && actor && !actor.manager)
       throw Error(`Un precio con un desvío de ${pct(dev)} frente a la lista solo lo puede registrar un responsable (dirección o permiso de aprobación).`);
     const linked = unitParkings(s, u.id).map((x) => x.id);
     const extras = (input.parkings ?? []).filter((x) => !linked.includes(x));
@@ -1651,6 +2110,20 @@ export function applyAction(
       throw Error("La unidad está vendida o no es válida.");
     if (p.status !== "Activo")
       throw Error("Solo se pueden registrar ventas en proyectos activos.");
+    scopeCheck(p.id);
+    // Venta firmada directa: solo un responsable y con confirmación expresa. El circuito normal es borrador → aprobación → firma.
+    const signedNow = !action.status;
+    if (signedNow && actor && !actor.manager)
+      throw Error("Solo un responsable puede registrar una venta ya firmada. Guárdela como borrador y envíela a aprobación.");
+    if (signedNow && actor && !action.confirmSigned)
+      throw Error("Confirme expresamente que el contrato ya fue firmado por ambas partes.");
+    if (action.status === "Pendiente de firma" && actor && !actor.manager)
+      throw Error("Un contrato pasa a firma después de ser aprobado por un responsable.");
+    const saleCur = curOf(c);
+    const dev = dealDeviation(s, c.id, c.price, saleCur);
+    const pol = salesPolicyOf(s);
+    if (actor && dev !== null && Math.abs(dev) * 100 > pol.warnPct && !action.priceConfirmed)
+      throw Error(`El precio difiere ${pct(dev)} del precio de lista. Revise el monto o confirme que es un precio especial acordado.`);
     // Unidad reservada: solo se vende desde su reserva (mismo cliente y condiciones); todo en una sola operación
     const resv = activeReservation(s, c.id);
     if (resv && action.reservationId !== resv.id)
@@ -1659,6 +2132,8 @@ export function applyAction(
     // Reserva vencida: la unidad sigue bloqueada (no se vende dos veces ni por error); primero se extiende o se libera.
     if (resv && reservationStatus(resv) === "Vencida")
       throw Error(`La reserva ${resv.id} venció el ${fmtDateTime(resv.expiresAt)}: extiéndala para vender a ese cliente o libérela antes de vender a otro.`);
+    if (actor && resv && resv.price !== undefined && (resv.currency !== saleCur || toKurus(resv.price) !== toKurus(c.price)) && !action.priceReason?.trim())
+      throw Error(`El precio acordado en la reserva ${resv.id} era ${moneyOf(resv.currency, resv.price)}: indique el motivo del cambio (lo revisa el responsable que aprueba).`);
     if (resv) {
       putReservation({ ...resv, status: "Convertida en venta", closedAt: DEMO_NOW, closedBy: actor?.name ?? "Sistema", history: [...resv.history, { at: DEMO_NOW, by: actor?.name ?? "Sistema", action: "Convertida en venta", detail: action.status ? `contrato en ${action.status.toLowerCase()}` : "contrato activo" }] });
     }
@@ -1667,6 +2142,7 @@ export function applyAction(
     if (c.currency !== undefined && !CURRENCIES.includes(c.currency))
       throw Error("Moneda del contrato no válida (USD o PYG).");
     const expected = c.depositExpected ?? c.deposit;
+    const cashSale = !!c.plan && c.plan.count === 0;
     if (
       ![c.price, c.deposit, c.installment, expected].every(Number.isFinite) ||
       c.id.split("-")[0] !== c.project ||
@@ -1675,13 +2151,13 @@ export function applyAction(
       c.price <= 0 ||
       c.deposit < 0 ||
       toKurus(c.deposit) > toKurus(expected) ||
-      toKurus(expected) >= toKurus(c.price)
+      (cashSale ? toKurus(expected) > toKurus(c.price) : toKurus(expected) >= toKurus(c.price))
     )
       throw Error("El precio del contrato y las cuotas no coinciden.");
     let record: Customer = c;
     if (c.plan) {
       // Esnek plan: peşinat parçaları + ara ödemeler + taksitler kuruşu kuruşuna bedele eşit olmalı.
-      const sch = buildSchedule(c.price, c.plan);
+      const sch = buildSchedule(c.price, c.plan, saleCur);
       if (toKurus(sch.depositTotal) !== toKurus(expected))
         throw Error(
           "La suma de las partes del anticipo debe ser igual al anticipo pactado.",
@@ -1694,9 +2170,35 @@ export function applyAction(
       };
     } else if (Math.abs(expected + 36 * c.installment - c.price) > 0.01)
       throw Error("El precio del contrato y las cuotas no coinciden.");
-    const draft =
-      action.status === "Borrador" || action.status === "Pendiente de firma";
+    const draft = !signedNow;
     const status: ContractStatus = draft ? action.status! : "Activo";
+    // Cliente: ficha existente, o ficha nueva con los datos de la reserva / del formulario (mismo documento = misma ficha).
+    let clientId = action.clientId;
+    if (clientId) {
+      if (!clientsNow().some((x) => x.id === clientId)) throw Error("Cliente no encontrado.");
+    } else {
+      clientId = newClient(
+        { name: c.name, ...(resv ? { doc: resv.customer.doc, phone: resv.customer.phone, email: resv.customer.email } : {}), ...(action.client ?? {}) },
+        { confirm: true, reuseByDoc: true },
+      ).id;
+    }
+    linkClient(c.id, clientId);
+    if (action.quoteId) {
+      const qt = quotesOf(s).find((x) => x.id === action.quoteId);
+      if (!qt || qt.unitId !== c.id) throw Error("La cotización no corresponde a esta unidad.");
+      next.quotes = quotesOf(s).map((x) => (x.id === qt.id ? { ...x, status: "Convertida" as const, closed: { at: DEMO_NOW, by: who, reason: `Contrato ${contractNumber(c.id)}` } } : x));
+    }
+    workflow(c.id, {
+      seller: resv?.seller.name ?? who,
+      ...(resv?.seller.id ?? actor?.id ? { sellerId: resv?.seller.id ?? actor?.id } : {}),
+      deviation: dev,
+      ...(action.priceReason?.trim() ? { priceReason: action.priceReason.trim() } : {}),
+      ...(action.terms?.trim() ? { terms: action.terms.trim() } : {}),
+      ...(action.notes?.trim() ? { notes: action.notes.trim() } : {}),
+      ...(action.quoteId ? { quoteId: action.quoteId } : {}),
+      ...(resv ? { reservationId: resv.id } : {}),
+      ...(status === "Pendiente de firma" || signedNow ? { approvedBy: who, approvedAt: DEMO_NOW } : {}),
+    });
     if (draft) record = { ...record, deposit: 0, depositDate: undefined };
     if (draft) next.drafts = [...(s.drafts ?? []), record];
     else next.contracts = [...s.contracts, record];
@@ -1712,18 +2214,396 @@ export function applyAction(
             date: SNAPSHOT,
             status,
             note: draft
-              ? "Borrador de contrato creado"
-              : "Contrato firmado y activado",
+              ? status === "Pendiente de aprobación"
+                ? `Borrador creado y enviado a aprobación por ${who}`
+                : `Borrador de contrato creado por ${who}`
+              : `Contrato firmado y activado (registrado por ${who})`,
           },
         ],
       },
     };
+    if (!draft)
+      next.contractSnapshots = {
+        ...(s.contractSnapshots ?? {}),
+        [c.id]: snapshotFor(record, record.plan ? buildSchedule(record.price, record.plan).rows.map((r) => ({ label: r.label, due: r.due, amount: r.amount })) : [], record.depositExpected ?? record.deposit),
+      };
     entity = c.id;
     project = c.project;
     const n2 = c.plan ? c.plan.count + c.plan.interim.length : 36;
     message = draft
-      ? "Borrador guardado; unidad bloqueada"
+      ? status === "Pendiente de aprobación"
+        ? "Borrador enviado a aprobación; unidad bloqueada"
+        : "Borrador guardado; unidad bloqueada"
       : `Venta registrada; ${n2} vencimientos generados`;
+  } else if (action.type === "client-create") {
+    const cl = newClient(action.client, { confirm: action.confirmDuplicate });
+    entity = cl.id;
+    message = `Cliente ${cl.id} · ${cl.name} creado`;
+  } else if (action.type === "client-update") {
+    const list = clientsNow();
+    const cl = list.find((x) => x.id === action.id);
+    if (!cl) throw Error("Cliente no encontrado.");
+    const allowed = ["kind", "name", "doc", "phone", "whatsapp", "email", "address", "seller", "sellerId", "notes"] as const;
+    const patch: Partial<Client> = {};
+    for (const k of allowed) if (k in action.patch) (patch as Record<string, unknown>)[k] = typeof action.patch[k] === "string" ? (action.patch[k] as string).trim() : action.patch[k];
+    if (patch.name !== undefined && patch.name.length < 2) throw Error("El nombre es obligatorio.");
+    if (patch.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.email)) throw Error("Correo electrónico no válido.");
+    if (patch.doc && list.some((x) => x.id !== cl.id && x.doc && docKey(x.doc) === docKey(patch.doc!)))
+      throw Error("Otra ficha ya tiene ese documento. Revise si es la misma persona.");
+    const upd: Client = { ...cl, ...patch, updated: SNAPSHOT, migrated: false };
+    next.clients = list.map((x) => (x.id === cl.id ? upd : x));
+    entity = cl.id;
+    before = cl.name;
+    after = upd.name;
+    message = `Ficha de ${upd.name} actualizada (los contratos firmados conservan su comprador)`;
+  } else if (action.type === "client-note") {
+    const list = clientsNow();
+    const cl = list.find((x) => x.id === action.id);
+    if (!cl) throw Error("Cliente no encontrado.");
+    if (!action.text.trim()) throw Error("Escriba la nota.");
+    next.clients = list.map((x) => (x.id === cl.id ? { ...x, updated: SNAPSHOT, interactions: [{ at: DEMO_NOW, by: who, text: action.text.trim(), kind: action.kind ?? "Nota" }, ...x.interactions] } : x));
+    entity = cl.id;
+    message = "Nota agregada a la ficha del cliente";
+  } else if (action.type === "lead-create") {
+    const l = action.lead;
+    if (!l.name?.trim() || l.name.trim().length < 2) throw Error("Indique el nombre del interesado.");
+    if (!projects.some((x) => x.id === l.project)) throw Error("Proyecto no válido.");
+    scopeCheck(l.project);
+    if (!CURRENCIES.includes(l.currency)) throw Error("Moneda no válida.");
+    if (l.budget !== undefined && (!Number.isFinite(l.budget) || l.budget < 0)) throw Error("Presupuesto no válido.");
+    if (l.nextContact && !isoDay(l.nextContact)) throw Error("Fecha del próximo contacto no válida.");
+    const leads = leadsOf(s);
+    const rec: Lead = {
+      ...l,
+      id: nextId("INT", leads.map((x) => x.id), 3),
+      name: l.name.trim(),
+      notes: l.notes?.trim() ?? "",
+      lastContact: l.lastContact && isoDay(l.lastContact) ? l.lastContact : SNAPSHOT,
+      seller: opt(l.seller) ?? who,
+      ...(actor?.id ? { sellerId: actor.id } : {}),
+      status: "Abierta",
+      created: SNAPSHOT,
+      history: l.notes?.trim() ? [{ at: DEMO_NOW, by: who, text: l.notes.trim(), kind: "Nota" }] : [],
+    };
+    next.leads = [...leads, rec];
+    entity = rec.id;
+    project = rec.project;
+    message = `Interesado ${rec.id} · ${rec.name} registrado`;
+  } else if (action.type === "lead-note" || action.type === "lead-close" || action.type === "lead-convert") {
+    const leads = leadsOf(s);
+    const l = leads.find((x) => x.id === action.id);
+    if (!l) throw Error("Interesado no encontrado.");
+    scopeCheck(l.project);
+    if (l.status !== "Abierta" && action.type !== "lead-note") throw Error("Esta consulta ya está cerrada.");
+    let upd: Lead = l;
+    if (action.type === "lead-note") {
+      if (!action.text.trim()) throw Error("Escriba la nota del contacto.");
+      if (action.nextContact && !isoDay(action.nextContact)) throw Error("Fecha del próximo contacto no válida.");
+      upd = { ...l, lastContact: SNAPSHOT, ...(action.nextContact !== undefined ? { nextContact: action.nextContact || undefined } : {}), history: [{ at: DEMO_NOW, by: who, text: action.text.trim(), kind: action.kind ?? "Nota" }, ...l.history] };
+      message = "Contacto registrado";
+    } else if (action.type === "lead-close") {
+      if (!action.reason.trim()) throw Error("Indique el motivo del cierre.");
+      upd = { ...l, status: "Perdida", lostReason: action.reason.trim(), nextContact: undefined, history: [{ at: DEMO_NOW, by: who, text: `Cerrada sin venta · ${action.reason.trim()}`, kind: "Nota" }, ...l.history] };
+      reason = action.reason.trim();
+      message = `Consulta ${l.id} cerrada sin venta`;
+    } else {
+      const cl = action.clientId
+        ? clientsNow().find((x) => x.id === action.clientId)
+        : newClient({ name: l.name, phone: l.phone, email: l.email, seller: l.seller, sellerId: l.sellerId, notes: l.notes, ...(action.client ?? {}) }, { confirm: action.confirmDuplicate });
+      if (!cl) throw Error("Cliente no encontrado.");
+      upd = { ...l, status: "Convertida", clientId: cl.id, history: [{ at: DEMO_NOW, by: who, text: `Convertido en cliente ${cl.id}`, kind: "Nota" }, ...l.history] };
+      const list = next.clients ?? clientsOf(s);
+      next.clients = list.map((x) => (x.id === cl.id ? { ...x, interactions: [...l.history, ...x.interactions] } : x));
+      entity = cl.id;
+      message = `${l.name} ahora es cliente (${cl.id})`;
+    }
+    next.leads = leads.map((x) => (x.id === l.id ? upd : x));
+    entity ||= l.id;
+    project = l.project;
+  } else if (action.type === "quote-create") {
+    const q = action.quote;
+    const u = unitById(q.unitId);
+    const pr = u ? projects.find((x) => x.id === u.project) : undefined;
+    if (!u || !pr) throw Error("Unidad no válida.");
+    scopeCheck(pr.id);
+    if (unitTaken(s, u.id)) throw Error("La unidad ya está vendida o tiene un contrato en curso.");
+    if (!clientsNow().some((x) => x.id === q.clientId)) throw Error("Elija el cliente de la cotización.");
+    if (!CURRENCIES.includes(q.currency)) throw Error("Moneda no válida.");
+    buildSchedule(q.price, q.plan, q.currency);
+    const dev = dealDeviation(s, u.id, q.price, q.currency);
+    const pol = salesPolicyOf(s);
+    if (actor && dev !== null && Math.abs(dev) * 100 > pol.warnPct && !action.priceConfirmed)
+      throw Error(`El precio difiere ${pct(dev)} del precio de lista. Revise el monto o confirme que es un precio especial acordado.`);
+    const needsApproval = dev === null || Math.abs(dev) * 100 > pol.managerPct;
+    const validUntil = q.validUntil && isoDay(q.validUntil) ? q.validUntil : plusDays(SNAPSHOT, pol.quoteDays);
+    if (validUntil < SNAPSHOT) throw Error("La validez de la cotización no puede ser anterior a hoy.");
+    const quotes = quotesOf(s);
+    const rec: Quote = {
+      id: nextId("COT", quotes.map((x) => x.id)),
+      clientId: q.clientId,
+      ...(q.leadId ? { leadId: q.leadId } : {}),
+      project: u.project,
+      unitId: u.id,
+      parkings: q.parkings ?? unitParkings(s, u.id).map((x) => x.id),
+      currency: q.currency,
+      listPrice: u.listPrice,
+      listCurrency: (u.currency ?? "USD") as Currency,
+      price: r2(q.price),
+      plan: q.plan,
+      validUntil,
+      notes: q.notes?.trim() ?? "",
+      seller: who,
+      ...(actor?.id ? { sellerId: actor.id } : {}),
+      created: SNAPSHOT,
+      status: needsApproval && !isMgr ? "Pendiente de aprobación" : "Vigente",
+      deviation: dev ?? 0,
+      ...(needsApproval && isMgr ? { approval: { by: who, at: DEMO_NOW } } : {}),
+    };
+    next.quotes = [...quotes, rec];
+    entity = rec.id;
+    project = rec.project;
+    auditUnit = u.id;
+    message = rec.status === "Vigente" ? `Cotización ${rec.id} creada (no reserva la unidad)` : `Cotización ${rec.id} enviada a aprobación por el precio`;
+  } else if (action.type === "quote-approve" || action.type === "quote-cancel") {
+    const quotes = quotesOf(s);
+    const q = quotes.find((x) => x.id === action.id);
+    if (!q) throw Error("Cotización no encontrada.");
+    scopeCheck(q.project);
+    if (action.type === "quote-approve") {
+      needMgr("Aprobar el precio de una cotización");
+      if (q.status !== "Pendiente de aprobación") throw Error("La cotización no está pendiente de aprobación.");
+      next.quotes = quotes.map((x) => (x.id === q.id ? { ...x, status: "Vigente" as const, approval: { by: who, at: DEMO_NOW } } : x));
+      message = `Cotización ${q.id} aprobada`;
+    } else {
+      if (!action.reason.trim()) throw Error("Indique el motivo.");
+      if (q.status === "Convertida" || q.status === "Anulada") throw Error("La cotización ya está cerrada.");
+      next.quotes = quotes.map((x) => (x.id === q.id ? { ...x, status: "Anulada" as const, closed: { at: DEMO_NOW, by: who, reason: action.reason.trim() } } : x));
+      reason = action.reason.trim();
+      message = `Cotización ${q.id} anulada`;
+    }
+    entity = q.id;
+    project = q.project;
+    auditUnit = q.unitId;
+  } else if (action.type === "adenda-create") {
+    const c = activeContract(action.contractId);
+    if (!action.reason.trim()) throw Error("Indique el motivo de la adenda.");
+    if ((s.adendas ?? []).some((a) => a.contractId === c.id && a.status === "Pendiente de aprobación" && a.type === action.adendaType))
+      throw Error("Ya hay una adenda del mismo tipo pendiente de aprobación para este contrato.");
+    const cur = curOf(c);
+    const ch = action.change;
+    const rows = allCurrencies(() => installmentList(s).filter((i) => i.customerId === c.id));
+    const paidOn = (iid: string) => activeReceipts(s).some((r) => r.installmentId === iid);
+    let bText = "", aText = "";
+    const change: Adenda["change"] = {};
+    if (action.adendaType === "Comprador") {
+      const name = ch.name?.trim();
+      if (!name || name === c.name) throw Error("Indique el nuevo comprador.");
+      change.name = name;
+      bText = c.name;
+      aText = name;
+    } else if (action.adendaType === "Vencimientos") {
+      const dues = Object.entries(ch.dues ?? {});
+      if (!dues.length) throw Error("Elija al menos una cuota.");
+      for (const [iid, d] of dues) {
+        const r = rows.find((x) => x.id === iid);
+        if (!r || !outstanding(s, r)) throw Error("Solo se reprograman cuotas del contrato con saldo pendiente.");
+        if (!isoDay(d) || d < SNAPSHOT) throw Error("El nuevo vencimiento no puede ser anterior a la fecha de corte.");
+      }
+      change.dues = ch.dues;
+      bText = dues.map(([iid]) => `${rows.find((x) => x.id === iid)!.label ?? "Cuota"} ${rows.find((x) => x.id === iid)!.due}`).join(" · ");
+      aText = dues.map(([iid, d]) => `${rows.find((x) => x.id === iid)!.label ?? "Cuota"} ${d}`).join(" · ");
+    } else if (action.adendaType === "Cocheras") {
+      const ids = ch.parkings ?? [];
+      const current = (s.contractParkings ?? {})[c.id] ?? [];
+      for (const pid of ids) {
+        const pk = parkingsOf(s).find((x) => x.id === pid);
+        if (!pk || pk.archived || pk.project !== c.project) throw Error("Cochera no válida para este proyecto.");
+        if (!current.includes(pid) && parkingHeld(s, pid)) throw Error(`La cochera ${pk.code} está comprometida con otra operación.`);
+      }
+      change.parkings = ids;
+      const code = (x: string) => parkingsOf(s).find((p) => p.id === x)?.code ?? x;
+      bText = current.map(code).join(", ") || "sin cochera";
+      aText = ids.map(code).join(", ") || "sin cochera";
+    } else if (action.adendaType === "Condiciones") {
+      if (!ch.terms?.trim()) throw Error("Escriba las condiciones nuevas.");
+      change.terms = ch.terms.trim();
+      bText = (s.contractWorkflow?.[c.id]?.terms ?? "Condiciones del contrato firmado").slice(0, 200);
+      aText = change.terms.slice(0, 200);
+    } else {
+      // Plan de pagos / Precio y plan: se reemplazan cuotas sin cobros; lo cobrado y las cuotas con cobros no cambian.
+      const replace = ch.replace ?? [];
+      if (!replace.length) throw Error("Elija las cuotas sin cobros que se reemplazan.");
+      for (const iid of replace) {
+        const r = rows.find((x) => x.id === iid);
+        if (!r) throw Error("La cuota no pertenece al contrato.");
+        if (paidOn(iid)) throw Error(`${r.label ?? "La cuota"} tiene cobros registrados: no se puede reemplazar.`);
+      }
+      const newRows = (ch.rows ?? []).map((r, k) => ({ ...r, amount: r2(r.amount), label: r.label?.trim() || `Cuota reprogramada ${k + 1}` }));
+      if (!newRows.length) throw Error("El plan nuevo necesita al menos una cuota.");
+      if (newRows.some((r) => !(r.amount > 0) || !isoDay(r.due) || r.due < SNAPSHOT)) throw Error("Cada cuota nueva necesita monto positivo y fecha desde hoy.");
+      if (cur === "PYG" && newRows.some((r) => !Number.isInteger(r.amount))) throw Error("En guaraníes los montos no llevan decimales.");
+      const newPrice = action.adendaType === "Precio y plan" ? r2(ch.price ?? NaN) : c.price;
+      if (!(newPrice > 0)) throw Error("Indique el nuevo precio del contrato.");
+      if (action.adendaType === "Precio y plan" && toKurus(newPrice) === toKurus(c.price)) throw Error("El precio nuevo es igual al actual; use una adenda de plan de pagos.");
+      const R = rows.reduce((a, r) => a + toKurus(r.amount), 0);
+      const nonRow = toKurus(c.price) - R;
+      const kept = R - rows.filter((r) => replace.includes(r.id)).reduce((a, r) => a + toKurus(r.amount), 0);
+      const need = toKurus(newPrice) - nonRow - kept;
+      const got = newRows.reduce((a, r) => a + toKurus(r.amount), 0);
+      if (got !== need)
+        throw Error(got < need ? `El plan nuevo no cubre el saldo: faltan ${moneyOf(cur, (need - got) / 100)}.` : `El plan nuevo supera el saldo en ${moneyOf(cur, (got - need) / 100)}.`);
+      const n = Object.keys(s.restructures ?? {}).length + (s.adendas ?? []).length + 1;
+      change.replace = replace;
+      change.rows = newRows.map((r, k) => ({ id: `${c.id}-R${n}-${k + 1}`, due: r.due, amount: r.amount, label: r.label }));
+      if (action.adendaType === "Precio y plan") change.price = newPrice;
+      bText = `${action.adendaType === "Precio y plan" ? `Precio ${moneyOf(cur, c.price)} · ` : ""}${replace.length} cuota(s) sin cobros por ${moneyOf(cur, (R - kept) / 100)}`;
+      aText = `${action.adendaType === "Precio y plan" ? `Precio ${moneyOf(cur, newPrice)} · ` : ""}${newRows.length} cuota(s) por ${moneyOf(cur, got / 100)}`;
+    }
+    const ad: Adenda = {
+      id: nextId("ADD", (s.adendas ?? []).map((a) => a.id)),
+      contractId: c.id,
+      type: action.adendaType,
+      reason: action.reason.trim(),
+      before: bText,
+      after: aText,
+      change,
+      requestedBy: who,
+      requestedAt: DEMO_NOW,
+      status: "Pendiente de aprobación",
+    };
+    next.adendas = [...(s.adendas ?? []), ad];
+    entity = c.id;
+    project = c.project;
+    auditUnit = c.id;
+    before = bText;
+    after = aText;
+    reason = ad.reason;
+    message = `Adenda ${ad.id} (${ad.type.toLowerCase()}) enviada a aprobación`;
+  } else if (action.type === "adenda-decide") {
+    const ad = (s.adendas ?? []).find((a) => a.id === action.id);
+    if (!ad || ad.status !== "Pendiente de aprobación") throw Error("La adenda no está pendiente de aprobación.");
+    const c = activeContract(ad.contractId);
+    needMgr("Aprobar una adenda");
+    if (!action.approve && !action.note?.trim()) throw Error("Indique el motivo del rechazo.");
+    const decided: Adenda = { ...ad, status: action.approve ? "Aprobada" : "Rechazada", decidedBy: who, decidedAt: DEMO_NOW, ...(action.note?.trim() ? { decisionNote: action.note.trim() } : {}), ...(action.document?.trim() ? { document: action.document.trim() } : {}) };
+    if (action.approve) {
+      ensureSnapshot(c.id);
+      const ch = ad.change;
+      if (ad.type === "Comprador" && ch.name) {
+        const prev = s.customerEdits[c.id] ?? { name: c.name, phone: "", email: "", owner: "", note: "" };
+        next.customerEdits = { ...s.customerEdits, [c.id]: { ...prev, name: ch.name } };
+        linkClient(c.id, newClient({ name: ch.name }, { confirm: true }).id);
+      }
+      if (ad.type === "Vencimientos" && ch.dues) {
+        const rows = allCurrencies(() => installmentList(s).filter((i) => i.customerId === c.id));
+        for (const iid of Object.keys(ch.dues)) {
+          const r = rows.find((x) => x.id === iid);
+          if (!r || !outstanding(s, r)) throw Error("Una de las cuotas ya fue cobrada: la adenda debe rehacerse.");
+        }
+        next.dueEdits = { ...s.dueEdits, ...ch.dues };
+      }
+      if (ad.type === "Cocheras" && ch.parkings) next.contractParkings = { ...(s.contractParkings ?? {}), [c.id]: ch.parkings };
+      if (ad.type === "Condiciones" && ch.terms) workflow(c.id, { terms: ch.terms });
+      if ((ad.type === "Plan de pagos" || ad.type === "Precio y plan") && ch.replace && ch.rows) {
+        if (ch.replace.some((iid) => activeReceipts(s).some((r) => r.installmentId === iid)))
+          throw Error("Una de las cuotas reemplazadas ya tiene cobros: la adenda debe rehacerse.");
+        const old = s.restructures?.[c.id] ?? { replace: [], rows: [] };
+        next.restructures = {
+          ...(s.restructures ?? {}),
+          [c.id]: { replace: [...old.replace, ...ch.replace.filter((x) => !old.rows.some((r) => r.id === x))], rows: [...old.rows.filter((r) => !ch.replace!.includes(r.id)), ...ch.rows] },
+        };
+        if (ch.price !== undefined) next.contractEdits = { ...(s.contractEdits ?? {}), [c.id]: { ...(s.contractEdits?.[c.id] ?? {}), price: ch.price } };
+      }
+      const m = s.contractMeta[c.id] ?? { status: "Activo" as const, created: contractSignedAt(s, c), signedAt: contractSignedAt(s, c), history: [] };
+      next.contractMeta = { ...(next.contractMeta ?? s.contractMeta), [c.id]: { ...m, history: [...m.history, { date: SNAPSHOT, status: "Adenda", note: `${ad.id} · ${ad.type}: ${ad.before} → ${ad.after}` }] } };
+    }
+    next.adendas = (s.adendas ?? []).map((a) => (a.id === ad.id ? decided : a));
+    entity = c.id;
+    project = c.project;
+    auditUnit = c.id;
+    before = ad.before;
+    after = ad.after;
+    reason = action.note?.trim() || ad.reason;
+    message = action.approve ? `Adenda ${ad.id} aprobada y aplicada` : `Adenda ${ad.id} rechazada`;
+  } else if (action.type === "rescission-create") {
+    const c = activeContract(action.contractId);
+    if (!action.reason.trim()) throw Error("Indique el motivo de la rescisión.");
+    if (rescissionsOf(s).some((r) => r.contractId === c.id && r.status !== "Rechazada" && r.status !== "Cerrada"))
+      throw Error("Este contrato ya tiene una rescisión en curso.");
+    const acc = contractMoney(s, c.id)!;
+    const list = rescissionsOf(s);
+    const rec: Rescission = {
+      id: nextId("RSC", list.map((x) => x.id)),
+      contractId: c.id,
+      project: c.project,
+      reason: action.reason.trim(),
+      requestedBy: who,
+      requestedAt: DEMO_NOW,
+      status: "Pendiente de aprobación",
+      snapshot: {
+        buyer: c.name,
+        unit: c.unit,
+        currency: curOf(c),
+        price: c.price,
+        collected: acc.collected,
+        balance: acc.balance,
+        parkings: contractParkingCodes(s, c.id),
+        delivered: isDelivered(s.aftersales ?? seedAftersales, c.id),
+      },
+    };
+    next.rescissions = [...list, rec];
+    entity = c.id;
+    project = c.project;
+    auditUnit = c.id;
+    reason = rec.reason;
+    message = `Rescisión ${rec.id} solicitada; el contrato sigue vigente hasta la aprobación`;
+  } else if (action.type === "rescission-decide") {
+    const list = rescissionsOf(s);
+    const r = list.find((x) => x.id === action.id);
+    if (!r || r.status !== "Pendiente de aprobación") throw Error("La rescisión no está pendiente de aprobación.");
+    scopeCheck(r.project);
+    needMgr("Aprobar una rescisión");
+    if (!action.note.trim()) throw Error("Indique la decisión y sus condiciones.");
+    const status = !action.approve ? "Rechazada" : r.snapshot.collected > 0 ? "Aprobada · devolución pendiente" : "Cerrada";
+    next.rescissions = list.map((x) => (x.id === r.id ? { ...x, status, decidedBy: who, decidedAt: DEMO_NOW, decisionNote: action.note.trim(), ...(status === "Cerrada" ? { closedAt: DEMO_NOW } : {}) } : x));
+    if (action.approve) {
+      const m = s.contractMeta[r.contractId] ?? { status: "Activo" as const, created: SNAPSHOT, signedAt: SNAPSHOT, history: [] };
+      next.contractMeta = { ...s.contractMeta, [r.contractId]: { ...m, history: [...m.history, { date: SNAPSHOT, status: "Rescindido", note: `${r.id} · ${action.note.trim()}` }] } };
+      ensureSnapshot(r.contractId);
+    }
+    entity = r.contractId;
+    project = r.project;
+    auditUnit = r.contractId;
+    reason = action.note.trim();
+    message = !action.approve
+      ? `Rescisión ${r.id} rechazada; el contrato sigue vigente`
+      : status === "Cerrada"
+        ? `Contrato rescindido sin cobros; la unidad vuelve a estar disponible`
+        : `Contrato rescindido; la unidad queda bloqueada hasta registrar la devolución`;
+  } else if (action.type === "rescission-refund") {
+    const list = rescissionsOf(s);
+    const r = list.find((x) => x.id === action.id);
+    if (!r || r.status !== "Aprobada · devolución pendiente") throw Error("No hay una devolución pendiente para esta rescisión.");
+    scopeCheck(r.project);
+    if (!Number.isFinite(action.amount) || action.amount < 0 || toKurus(action.amount) > toKurus(r.snapshot.collected))
+      throw Error(`La devolución debe estar entre 0 y lo cobrado (${moneyOf(r.snapshot.currency, r.snapshot.collected)}).`);
+    if (r.snapshot.currency === "PYG" && !Number.isInteger(action.amount)) throw Error("En guaraníes los montos no llevan decimales.");
+    if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("La fecha de la devolución no puede ser futura.");
+    if (!action.reference.trim()) throw Error("Indique el comprobante o el acta de la devolución.");
+    next.rescissions = list.map((x) => (x.id === r.id ? { ...x, status: "Cerrada" as const, closedAt: DEMO_NOW, refund: { amount: r2(action.amount), date: action.date, reference: action.reference.trim(), by: who } } : x));
+    entity = r.contractId;
+    project = r.project;
+    auditUnit = r.contractId;
+    message = `Devolución registrada (${moneyOf(r.snapshot.currency, action.amount)}); la unidad vuelve a estar disponible`;
+  } else if (action.type === "sales-policy") {
+    const pol = action.policy;
+    if (![pol.warnPct, pol.managerPct, pol.quoteDays].every(Number.isFinite) || pol.warnPct < 1 || pol.managerPct <= pol.warnPct || pol.managerPct > 100 || pol.quoteDays < 1 || pol.quoteDays > 90)
+      throw Error("Reglas no válidas: aviso entre 1 y el umbral del responsable; responsable hasta 100 %; validez de 1 a 90 días.");
+    before = JSON.stringify(salesPolicyOf(s));
+    next.salesPolicy = { warnPct: Math.round(pol.warnPct), managerPct: Math.round(pol.managerPct), quoteDays: Math.round(pol.quoteDays) };
+    after = JSON.stringify(next.salesPolicy);
+    entity = "POL";
+    message = "Reglas comerciales de la demo actualizadas";
   } else if (action.type === "work-create") {
     const r = action.record;
     const p = projects.find((x) => x.id === r.project);
@@ -1779,7 +2659,7 @@ export function applyAction(
     );
     entity = c.id;
     project = c.project;
-    message = `Cobro de anticipo anulado (US$ ${d.amount.toLocaleString("es-PY")}); se sumó al anticipo pendiente`;
+    message = `Cobro de anticipo anulado (${moneyOf(contractCurrency(s, d.customerId), d.amount)}); se sumó al anticipo pendiente`;
   } else if (action.type === "receipt-reverse") {
     const r = s.receipts.find((x) => x.id === action.id);
     if (!r) throw Error("Cobro no encontrado.");
@@ -1793,7 +2673,7 @@ export function applyAction(
     );
     entity = r.installmentId;
     project = i?.project ?? "all";
-    message = `Cobro ${r.id} anulado (US$ ${r.amount.toLocaleString("es-PY")}); el saldo se restableció`;
+    message = `Cobro ${r.id} anulado (${moneyOf(contractCurrency(s, r.installmentId.replace(/-(?:\d+|A\d+|R\d+-\d+)$/, "")), r.amount)}); el saldo se restableció`;
   } else if (action.type === "project-create") {
     const r = action.record;
     const name = r.name.trim(),
@@ -2566,7 +3446,7 @@ export function systemDocuments(
           kind: "Recibo",
           date: r.date,
           href: `/documento/?tipo=recibo&id=${r.id}`,
-          detail: `US$ ${r.amount.toLocaleString("es-PY")} · ${r.method}${r.reversal ? " · ANULADO" : ""}`,
+          detail: `${contractCurrency(s, r.installmentId.replace(/-(?:\d+|A\d+|R\d+-\d+)$/, "")) === "PYG" ? "₲" : "US$"} ${r.amount.toLocaleString("es-PY")} · ${r.method}${r.reversal ? " · ANULADO" : ""}`,
         })),
     ];
   }
@@ -2745,4 +3625,11 @@ export function workContractDocument(
     href: `/documento/?tipo=obra&id=${encodeURIComponent(wc.id)}`,
     detail: `${wc.company} · ${wc.packages.map((p) => p.name).join(", ")}`,
   };
+}
+
+// Escenario inicial con la ficha maestra ya generada (una ficha por venta existente).
+{
+  const d = deriveClients(seedState);
+  seedState.clients = d.clients;
+  seedState.contractClient = d.contractClient;
 }

@@ -5,7 +5,7 @@
 // Los textos sin traducción quedan en español y se listan en window.__i18nMissing para completarlos.
 import { useEffect } from "react";
 import { DEV_OPTIONS_ENABLED } from "@/lib/dev-config";
-import { getLang, translateText } from "@/lib/i18n";
+import { getLang, setLang, translateText } from "@/lib/i18n";
 
 const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "CODE", "PRE", "NOSCRIPT"]);
 const ATTRS = ["placeholder", "aria-label", "title"];
@@ -16,7 +16,15 @@ declare global {
 
 export default function DomTranslator() {
   useEffect(() => {
-    if (!DEV_OPTIONS_ENABLED || getLang() !== "tr") return;
+    if (!DEV_OPTIONS_ENABLED) return;
+    // Enlace directo de revisión: ?idioma=tr o ?idioma=es (solo compilaciones con opciones de desarrollador).
+    const q = new URLSearchParams(location.search).get("idioma");
+    if ((q === "tr" || q === "es") && q !== getLang()) {
+      setLang(q);
+      location.replace(location.pathname);
+      return;
+    }
+    if (getLang() !== "tr") return;
     // Atributo propio (no lang="tr"): con lang turco el texto en mayúsculas convertiría nombres como “Capitel” en “CAPİTEL”.
     document.documentElement.dataset.reviewLang = "tr";
     const missing = (window.__i18nMissing = window.__i18nMissing ?? new Map());

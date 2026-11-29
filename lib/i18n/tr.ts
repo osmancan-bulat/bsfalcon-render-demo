@@ -86,7 +86,7 @@ export const TR: Record<string, string> = {
   "No hay registros en este período.": "Bu dönemde kayıt yok.", "Sin alertas.": "Uyarı yok.", "Total de la empresa": "Şirket toplamı",
 
   // Ingreso
-  "Iniciar sesión": "Giriş yap", "Ingresar": "Giriş", "Cerrar sesión": "Oturumu kapat", "Usuario": "Kullanıcı", "Contraseña": "Şifre", "Correo": "E-posta", "Correo electrónico": "E-posta",
+  "Iniciar sesión": "Giriş yap", "Presentación": "Sunum", "Presentación:": "Sunum:", "Sesión cerrada.": "Oturum kapatıldı.", "Sesión vencida": "Oturum süresi doldu", "Ingresar": "Giriş", "Cerrar sesión": "Oturumu kapat", "Usuario": "Kullanıcı", "Contraseña": "Şifre", "Correo": "E-posta", "Correo electrónico": "E-posta",
   "Acceso con cuenta": "Hesapla giriş", "Presentación: continuar": "Sunum: devam et", "Elegir un rol": "Rol seçin", "Preparando el ingreso…": "Giriş hazırlanıyor…",
   "Abriendo el Centro de Gestión…": "Yönetim Merkezi açılıyor…", "Verificando el acceso…": "Erişim doğrulanıyor…", "Preparando el espacio de trabajo…": "Çalışma alanı hazırlanıyor…",
   "Centro de Gestión Integral": "Entegre Yönetim Merkezi", "GRUPO CAPITEL URBANO · CENTRO DE GESTIÓN INTEGRAL": "GRUPO CAPITEL URBANO · ENTEGRE YÖNETİM MERKEZİ",
@@ -103,7 +103,7 @@ export const TR: Record<string, string> = {
   "© Grupo Capitel Urbano S.A. · Ciudad del Este, Paraguay": "© Grupo Capitel Urbano S.A. · Ciudad del Este, Paraguay",
 
   // Navegación
-  "Panel general": "Genel panel", "Desarrolladora": "Geliştirici", "Edificios": "Binalar", "Alcance": "Kapsam", "Todos los proyectos": "Tüm projeler",
+  "Panel general": "Genel Bakış", "Desarrolladora": "İnşaat şirketi", "Edificios": "Binalar", "Alcance": "Kapsam", "Todos los proyectos": "Tüm projeler",
   "Capitel Urbano · toda la empresa": "Capitel Urbano · tüm şirket", "Toda la empresa": "Tüm şirket", "Todos los proyectos (empresa)": "Tüm projeler (şirket)",
   "OPERACIÓN": "OPERASYON", "Operación": "Operasyon", "FINANZAS": "FİNANS", "Finanzas": "Finans", "OBRA Y EMPRESA": "İNŞAAT VE ŞİRKET", "Obra y empresa": "İnşaat ve şirket", "SISTEMA": "SİSTEM",
   "Proyectos y unidades": "Projeler ve daireler", "Ventas y clientes": "Satış ve müşteriler", "Cuotas y cobranzas": "Taksitler ve tahsilat", "Entregas y postventa": "Teslim ve satış sonrası",
@@ -115,7 +115,7 @@ export const TR: Record<string, string> = {
   "Centro de seguridad": "Güvenlik merkezi", "Seguridad": "Güvenlik", "Mi cuenta": "Hesabım", "Notificaciones": "Bildirimler", "Centro de notificaciones": "Bildirim merkezi",
   "Historial de operaciones": "İşlem geçmişi", "Restablecer la demo": "Demoyu sıfırla", "Espacio de trabajo": "Çalışma alanı", "Accesos directos": "Kısayollar",
   "Buscar cliente, depto., contrato, proveedor…": "Müşteri, daire, sözleşme, tedarikçi ara…", "Demo · datos de ejemplo · 15 nov 2026": "Demo · örnek veriler · 15 Kas 2026",
-  "Página no encontrada": "Sayfa bulunamadı", "Volver al Centro de Gestión": "Yönetim Merkezi'ne dön", "Volver al panel general": "Genel panele dön", "Ir al Panel general": "Genel panele git",
+  "Página no encontrada": "Sayfa bulunamadı", "Volver al Centro de Gestión": "Yönetim Merkezi'ne dön", "Volver al panel general": "Genel Bakış'a dön", "Ir al Panel general": "Genel Bakış'a git",
   "No tiene permiso para esta sección": "Bu bölüm için yetkiniz yok", "No tiene permiso para ver este registro.": "Bu kaydı görme yetkiniz yok.",
   "El administrador general puede habilitarlo en Centro de seguridad › Usuarios y permisos.": "Genel yönetici bunu Güvenlik merkezi › Kullanıcılar ve yetkiler bölümünden açabilir.",
   "Si necesita acceso, consulte al administrador general.": "Erişime ihtiyacınız varsa genel yöneticiye başvurun.", "El registro no existe o fue eliminado.": "Kayıt yok veya silinmiş.",
@@ -144,7 +144,7 @@ export const TR: Record<string, string> = {
   "Inventario por torre y piso: estado de venta, entrega y cocheras. Toque una unidad para ver su ficha.": "Blok ve kata göre envanter: satış, teslim ve otopark durumu. Kartını görmek için bir daireye dokunun.",
   "unidades": "daire", "Ventas firmadas": "Kesinleşmiş satışlar", "Avance comercial": "Ticari ilerleme", "Stock disponible a lista": "Liste fiyatıyla müsait stok",
   "Contratos firmados": "İmzalı sözleşmeler", "En firma (sin firmar)": "İmza bekleyen (imzasız)", "todas vigentes": "hepsi geçerli",
-  "“Contratos firmados” coincide con “Contratado” del panel general. Los contratos en firma se muestran aparte y no se suman a lo firmado. USD y PYG nunca se suman entre sí.": "“İmzalı sözleşmeler”, genel paneldeki “Sözleşme tutarı” ile aynıdır. İmza bekleyen sözleşmeler ayrı gösterilir ve imzalılara eklenmez. USD ve PYG asla birbirine eklenmez.",
+  "“Contratos firmados” coincide con “Contratado” del panel general. Los contratos en firma se muestran aparte y no se suman a lo firmado. USD y PYG nunca se suman entre sí.": "“İmzalı sözleşmeler”, Genel Bakış'taki “Sözleşme tutarı” ile aynıdır. İmza bekleyen sözleşmeler ayrı gösterilir ve imzalılara eklenmez. USD ve PYG asla birbirine eklenmez.",
   "Agregar torre": "Blok ekle", "Políticas": "Politikalar", "Reservas que vencen en 72 h": "72 saat içinde dolan rezervasyonlar", "Contratos por firmar": "İmza bekleyen sözleşmeler",
   "Listas para entrega de llaves": "Anahtar teslimine hazır", "Cocheras libres": "Boş otoparklar", "Piso": "Kat", "Todos los pisos": "Tüm katlar", "Planta baja": "Zemin kat",
   "entregada": "teslim edildi", "Esquema representativo por piso: no es la planta arquitectónica. Numeración y ubicación de ejemplo.": "Kat bazlı temsili şema: mimari plan değildir. Numaralandırma ve konum örnektir.",

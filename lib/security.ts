@@ -109,6 +109,10 @@ export const SECTION_MODULE: Record<string, ModuleId> = {
 /** Tipo de operación → permiso requerido. */
 export function actionRequirement(type: string): { module: ModuleId; level: "edit"; approve?: boolean; admin?: boolean } {
   if (["receipt", "deposit-receipt", "receipt-reverse", "deposit-reverse", "reschedule"].includes(type)) return { module: "tahsilat", level: "edit" };
+  if (["contract-approve", "contract-reject", "quote-approve", "adenda-decide", "rescission-decide"].includes(type)) return { module: "satis", level: "edit", approve: true };
+  if (["contract-submit", "client-create", "client-update", "client-note", "lead-create", "lead-note", "lead-close", "lead-convert", "quote-create", "quote-cancel", "adenda-create", "rescission-create"].includes(type)) return { module: "satis", level: "edit" };
+  if (type === "rescission-refund") return { module: "tahsilat", level: "edit" };
+  if (type === "sales-policy") return { module: "yonetim", level: "edit", admin: true };
   if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer", "reservation-create", "reservation-extend", "reservation-cancel", "reservation-release"].includes(type)) return { module: "satis", level: "edit" };
   if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };
   if (type === "unit-archive") return { module: "projeler", level: "edit", admin: true };

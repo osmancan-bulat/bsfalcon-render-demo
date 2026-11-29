@@ -167,7 +167,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
     } catch {}
     // Quién opera (para reglas de propiedad de reservas y el historial). DEMO: la sesión vive en el navegador.
-    const actor = auth?.user ? { id: auth.user.id, name: auth.user.name, manager: auth.user.role === "admin" || !!auth.perms?.flags.approve } : undefined;
+    const actor = auth?.user ? { id: auth.user.id, name: auth.user.name, manager: auth.user.role === "admin" || !!auth.perms?.flags.approve, role: auth.user.role, ...(auth.user.projects?.length ? { projects: auth.user.projects } : {}) } : undefined;
     const withActor = actor && !("actor" in a && a.actor) ? ({ ...a, actor } as Action) : a;
     // Las operaciones se validan con todos los registros, sin el filtro de moneda de la vista.
     const prevView = currencyView();

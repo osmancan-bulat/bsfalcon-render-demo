@@ -20,7 +20,7 @@ export const inView = (c: Currency) => VIEW === null || VIEW === c;
 export const viewCode = () => VIEW ?? "USD";
 
 /** Tipo de cambio de referencia (guaraníes por 1 USD). Lo define el usuario; no se consulta ninguna cotización. */
-export type FxTable = { PYG: number; date: string };
+export type FxTable = { PYG: number; date: string; /** Quién lo definió (ausente = valor de ejemplo inicial). */ by?: string };
 export const DEFAULT_FX: FxTable = { PYG: 7300, date: "2026-11-15" };
 /** Equivalente informativo en guaraníes. */
 export const toPyg = (amount: number, c: Currency, fx: FxTable) => (c === "PYG" ? amount : amount * fx.PYG);
