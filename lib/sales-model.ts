@@ -132,7 +132,7 @@ export type Rescission = {
   decidedAt?: string;
   decisionNote?: string;
   /** Devolución: el monto lo define la empresa según su política; nada se calcula automáticamente. */
-  refund?: { amount: number; date: string; reference: string; by: string };
+  refund?: { amount: number; date: string; reference: string; by: string; account?: string };
   closedAt?: string;
 };
 

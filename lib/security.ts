@@ -114,6 +114,10 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (["contract-approve", "contract-reject", "quote-approve", "adenda-decide", "rescission-decide"].includes(type)) return { module: "satis", level: "edit", approve: true };
   if (["contract-submit", "client-create", "client-update", "client-note", "lead-create", "lead-note", "lead-close", "lead-convert", "quote-create", "quote-cancel", "adenda-create", "rescission-create"].includes(type)) return { module: "satis", level: "edit" };
   if (type === "rescission-refund") return { module: "tahsilat", level: "edit" };
+  if (["account-create", "account-update", "account-archive", "account-delete", "cash-op", "cash-op-reverse", "cash-count", "reconcile", "period-close"].includes(type)) return { module: "finans", level: "edit" };
+  if (type === "period-reopen" || type === "treasury-policy") return { module: "finans", level: "edit", admin: true };
+  if (type === "budget-revise") return { module: "presupuesto", level: "edit", approve: true };
+  if (type === "budget-line-create" || type === "budget-assign") return { module: "presupuesto", level: "edit" };
   if (type === "sales-policy") return { module: "yonetim", level: "edit", admin: true };
   if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer", "reservation-create", "reservation-extend", "reservation-cancel", "reservation-release"].includes(type)) return { module: "satis", level: "edit" };
   if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };

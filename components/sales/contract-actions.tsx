@@ -8,7 +8,7 @@ import { Check, X, TriangleAlert, FileText } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { Drawer } from "../enterprise/shared";
 import {
-  adendasOf, rescissionsOf, customerList, contractMoney, installmentList, outstanding, activeReceipts, parkingsOf, parkingHeld, contractNumber, pname, SNAPSHOT, signedContractById,
+  adendasOf, rescissionsOf, accountsOf, customerList, contractMoney, installmentList, outstanding, activeReceipts, parkingsOf, parkingHeld, contractNumber, pname, SNAPSHOT, signedContractById,
 } from "@/lib/enterprise";
 import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
 import { unitShort } from "@/lib/units";
@@ -202,6 +202,7 @@ export function RescissionPanel({ id, onClose }: { id: string; onClose: () => vo
   const [amount, setAmount] = useState(0);
   const [d, setD] = useState(SNAPSHOT);
   const [ref, setRef] = useState("");
+  const [refAcc, setRefAcc] = useState("");
   if (!r) return null;
   const s = r.snapshot;
   return (
@@ -233,10 +234,11 @@ export function RescissionPanel({ id, onClose }: { id: string; onClose: () => vo
           <>
             <p className="callout info">La devolución la define la empresa según su política; aquí solo se registra la que efectivamente se realizó. Hasta entonces el cobrado sigue en caja y la unidad no se vende.</p>
             {acc.moneyEdit ? (
-              <form className="sl-grid" onSubmit={(e) => { e.preventDefault(); if (act({ type: "rescission-refund", id: r.id, amount, date: d, reference: ref })) onClose(); }}>
+              <form className="sl-grid" onSubmit={(e) => { e.preventDefault(); if (act({ type: "rescission-refund", id: r.id, amount, date: d, reference: ref, ...(refAcc ? { account: refAcc } : {}) })) onClose(); }}>
                 <label>Monto devuelto ({s.currency})<input inputMode="decimal" value={amount || ""} onChange={(e) => setAmount(Number(e.target.value.replace(/\./g, "").replace(",", ".")) || 0)} /></label>
                 <label>Fecha<input type="date" max={SNAPSHOT} value={d} onChange={(e) => setD(e.target.value)} /></label>
                 <label className="span2">Comprobante o acta<input value={ref} onChange={(e) => setRef(e.target.value)} required /></label>
+                <label className="span2">Cuenta de salida<select value={refAcc} onChange={(e) => setRefAcc(e.target.value)}><option value="">Cuenta por defecto ({s.currency})</option>{accountsOf(state).filter((a) => !a.archived && a.currency === s.currency).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
                 <div className="sl-inline span2"><button className="btn primary" disabled={!ref.trim()}>Registrar devolución y cerrar</button></div>
               </form>
             ) : (

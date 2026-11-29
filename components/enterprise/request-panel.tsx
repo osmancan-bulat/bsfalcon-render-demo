@@ -26,7 +26,9 @@ import {
   type RequestRecord,
   paidDate,
 } from "@/lib/enterprise";
-import { money, date } from "@/lib/data";
+import { money, moneyIn, date } from "@/lib/data";
+import { accountsOf, accountBalance } from "@/lib/enterprise";
+import { curOf } from "@/lib/currency";
 import { csvDownload } from "@/lib/export";
 export default function RequestPanel({
   id,
@@ -38,7 +40,8 @@ export default function RequestPanel({
   const { state, act } = useApp();
   const [barterOpen, setBarterOpen] = useState(false);
   const [editing, setEditing] = useState(false),
-    [confirm, setConfirm] = useState("");
+    [confirm, setConfirm] = useState(""),
+    [payAcc, setPayAcc] = useState("");
   const r = requestList(state).find((r) => r.id === id);
   if (!r) return null;
   const status = requestStatus(state, r);
@@ -265,15 +268,25 @@ export default function RequestPanel({
                       ? "¿Registrar el pago?"
                       : confirm === "deliver"
                         ? "¿Se recibió el material?"
-                        : "Revizyona iade edilsin mi?"}
+                        : "¿Devolver para revisión?"}
                 </h3>
                 <p>
                   {confirm === "pay-order"
-                    ? `Se descontará ${money(r.amount)} de la caja del proyecto. Saldo disponible (demo): ${money(summary(state, r.project).cash)}. No se realiza ninguna transferencia real.`
+                    ? `Se descontará de la cuenta elegida (solo su propio saldo, en ${curOf(r, "PYG")}). No se realiza ninguna transferencia real.`
                     : confirm === "approve"
                       ? "El monto aprobado se agrega a los pagos pendientes en Caja y Movimientos."
                       : "Se actualizarán el estado y el historial."}
                 </p>
+                {confirm === "pay-order" && (
+                  <label className="form-label">
+                    Cuenta de pago
+                    <select value={payAcc} onChange={(e) => setPayAcc(e.target.value)}>
+                      {accountsOf(state).filter((a) => !a.archived && a.currency === curOf(r, "PYG")).map((a) => (
+                        <option key={a.id} value={a.id}>{a.name} · saldo {moneyIn(accountBalance(state, a.id), a.currency)}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <div className="form-actions">
                   <button className="btn" onClick={() => setConfirm("")}>
                     Cancelar
@@ -286,6 +299,7 @@ export default function RequestPanel({
                           type: confirm as
                             "approve" | "reject" | "pay-order" | "deliver",
                           id: r.id,
+                          ...(confirm === "pay-order" && payAcc ? { account: payAcc } : {}),
                         })
                       )
                         setConfirm("");

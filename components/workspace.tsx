@@ -55,7 +55,8 @@ import { spaceCounts, withView } from "@/lib/panel";
 import { Provider, useApp } from "./enterprise/context";
 import { Logo, Drawer, SearchBox, AuditTrail } from "./enterprise/shared";
 import { requestList, requestStatus, pname, paymentRows } from "@/lib/enterprise";
-import BudgetView from "./falcon/BudgetView";
+import ProjectBudget from "./treasury/project-budget";
+import FinanceCenter from "./treasury/finance-center";
 import ProjectCenter from "./capitel/project-center";
 import { hubHref, isScopeValid, scopeProblem } from "@/lib/catalog";
 import ScopePicker from "./enterprise/scope-picker";
@@ -65,7 +66,6 @@ import Projects from "./views/Projects";
 import SiteProgress from "./views/SiteProgress";
 import Operations from "./views/Operations";
 import Documents from "./views/Documents";
-import Finance from "./enterprise/finance";
 import ArchiveView from "./enterprise/archive";
 import UnitsView from "./enterprise/inventory/inventory-view";
 import { ContractsPage } from "./views/Pages";
@@ -282,7 +282,7 @@ function Shell({ section }: { section: string }) {
           </>
         )}
         {section === "notificaciones" && <NotificationCenter page space={space} scope={scope} />}
-        {section === "presupuestos" && <BudgetView />}
+        {section === "presupuestos" && <ProjectBudget />}
         {section === "informes" && <ReportsView />}
         {section === "vehiculos" && <FleetView />}
         {section === "postventa" && <AftersalesView />}
@@ -295,7 +295,7 @@ function Shell({ section }: { section: string }) {
         {section === "configuracion" && <AdminView onReset={() => setOverlay("reset")} />}
         {section === "proyectos" && <Projects />}
         {section === "ventas" && <SalesCenter />}
-        {section === "caja" && <Finance />}
+        {section === "caja" && <FinanceCenter />}
         {section === "avance-de-obra" && <SiteProgress />}
         {["certificaciones", "compras", "proveedores"].includes(section) && <Operations mode={section} />}
         {section === "unidades" && <UnitsView />}

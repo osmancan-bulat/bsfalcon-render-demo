@@ -5,9 +5,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, ReceiptText } from "lucide-react";
 import { useApp } from "../enterprise/context";
-import { openItems, customerList, contractClientOf, clientById, paymentsOf, SNAPSHOT } from "@/lib/enterprise";
+import { openItems, customerList, contractClientOf, clientById, paymentsOf, accountsOf, SNAPSHOT } from "@/lib/enterprise";
 import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
-import { allocate, ACCOUNTS, PAY_METHODS, nextPaymentId } from "@/lib/collections";
+import { allocate, PAY_METHODS, nextPaymentId } from "@/lib/collections";
 import { unitShort } from "@/lib/units";
 import { date } from "@/lib/data";
 import { fmt, useSalesAccess } from "../sales/common";
@@ -44,7 +44,8 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const A = num(amount);
-  const acct = account || ACCOUNTS[cur][method === "Efectivo" ? 1 : 0];
+  const accs = accountsOf(state).filter((a) => !a.archived && a.currency === cur);
+  const acct = account || (accs.find((a) => (method === "Efectivo" ? a.kind === "Caja" : a.isDefault)) ?? accs[0])?.id || "";
   const targets = [...new Map(items.map((i) => [i.target, { ...i, remaining: items.filter((x) => x.target === i.target).reduce((a, x) => a + x.remaining, 0) }])).values()];
   const preview = useMemo(() => {
     if (!A) return null;
@@ -102,7 +103,7 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
             </label>
             <label>Fecha del pago<input type="date" max={SNAPSHOT} value={d} onChange={(e) => setD(e.target.value)} required /></label>
             <label>Medio<select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label>
-            <label>Cuenta<select value={acct} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS[cur].map((a) => <option key={a}>{a}</option>)}</select></label>
+            <label>Cuenta<select value={acct} onChange={(e) => setAccount(e.target.value)}>{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <label>Comprobante / referencia<input value={ref} onChange={(e) => setRef(e.target.value)} required={method !== "Efectivo"} placeholder={method === "Efectivo" ? "Opcional en efectivo" : "N.º de transferencia…"} /></label>
             <label>Nota<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
           </div>

@@ -97,7 +97,9 @@ import {
   type ContractSnapshot,
   type SalesPolicy,
 } from "./sales-model.ts";
-import { allocate, nextPaymentId, ACCOUNTS, PAY_METHODS, type Payment, type OpenItem } from "./collections.ts";
+import { allocate, nextPaymentId, PAY_METHODS, type Payment, type OpenItem } from "./collections.ts";
+import { SEED_ACCOUNTS, DEFAULT_TREASURY_POLICY, monthOf, type CashAccount, type CashOp, type CashCount, type Reconciliation, type PeriodClose, type TreasuryPolicy } from "./treasury.ts";
+import { SEED_BUDGET, suggestLine, type BudgetLine } from "./budget.ts";
 import { applyAftersales, seedAftersales, type AftersalesAction, type AftersalesState } from "./aftersales.ts";
 /** Ay başı: bu tarihten önceki tahsilatlar demo açılış kasasına dahildir. */
 export const MONTH_START = "2026-11-01";
@@ -318,6 +320,18 @@ export type EnterpriseState = {
   contractWorkflow?: Record<string, ContractWorkflow>;
   /** Cobros (etapa 7): una operación por pago del cliente, distribuida entre sus cuotas. */
   payments?: Payment[];
+  /** Caja y bancos (etapa 8). Si falta, se usan las cuentas iniciales con los saldos de apertura de la demo. */
+  accounts?: CashAccount[];
+  cashOps?: CashOp[];
+  cashCounts?: CashCount[];
+  reconciliations?: Reconciliation[];
+  closedPeriods?: PeriodClose[];
+  treasuryPolicy?: TreasuryPolicy;
+  /** Cuenta desde la que se pagó cada certificado, compra o gasto. */
+  paidAccounts?: Record<string, string>;
+  /** Presupuesto por rubro (si falta, rubros de ejemplo de LUZZO) e imputación explícita de cada costo. */
+  budgetLines?: BudgetLine[];
+  requestLines?: Record<string, string>;
 };
 export type ContractWorkflow = {
   seller?: string;
@@ -511,7 +525,7 @@ export type Action =
       method: string;
       reference: string;
     }
-  | { type: "approve" | "reject" | "pay-order" | "deliver"; id: string }
+  | { type: "approve" | "reject" | "pay-order" | "deliver"; id: string; account?: string; actor?: Actor }
   | { type: "request"; record: RequestRecord }
   | { type: "edit-request"; id: string; patch: Partial<RequestRecord> }
   | {
@@ -568,10 +582,24 @@ export type Action =
   | { type: "adenda-decide"; id: string; approve: boolean; note?: string; document?: string; actor?: Actor }
   | { type: "rescission-create"; contractId: string; reason: string; actor?: Actor }
   | { type: "rescission-decide"; id: string; approve: boolean; note: string; actor?: Actor }
-  | { type: "rescission-refund"; id: string; amount: number; date: string; reference: string; actor?: Actor }
+  | { type: "rescission-refund"; id: string; amount: number; date: string; reference: string; account?: string; actor?: Actor }
   | { type: "sales-policy"; policy: SalesPolicy; actor?: Actor }
   | { type: "payment"; contractId: string; amount: number; date: string; method: string; account: string; reference: string; note?: string; lines?: { target: string; amount: number }[]; actor?: Actor }
   | { type: "payment-reverse"; id: string; reason: string; actor?: Actor }
+  | { type: "account-create"; account: Pick<CashAccount, "name" | "kind" | "currency" | "opening" | "openingDate"> & { bank?: string; number?: string }; actor?: Actor }
+  | { type: "account-update"; id: string; patch: Partial<Pick<CashAccount, "name" | "bank" | "number" | "opening" | "openingDate" | "isDefault">>; actor?: Actor }
+  | { type: "account-archive"; id: string; archived: boolean; actor?: Actor }
+  | { type: "account-delete"; id: string; actor?: Actor }
+  | { type: "cash-op"; op: Omit<CashOp, "id" | "by" | "at" | "reversal">; actor?: Actor }
+  | { type: "cash-op-reverse"; id: string; reason: string; actor?: Actor }
+  | { type: "cash-count"; account: string; date: string; counted: number; note: string; adjust?: boolean; actor?: Actor }
+  | { type: "reconcile"; account: string; month: string; statement: number; matched: string[]; note: string; actor?: Actor }
+  | { type: "period-close"; month: string; actor?: Actor }
+  | { type: "period-reopen"; month: string; reason: string; actor?: Actor }
+  | { type: "treasury-policy"; policy: TreasuryPolicy; actor?: Actor }
+  | { type: "budget-line-create"; project: string; name: string; amount: number; actor?: Actor }
+  | { type: "budget-revise"; id: string; amount: number; reason: string; actor?: Actor }
+  | { type: "budget-assign"; requestId: string; lineId: string; actor?: Actor }
   | { type: "contract-cancel"; id: string; reason: string }
   | { type: "contract-transfer"; id: string; name: string; note: string }
   | {
@@ -593,6 +621,8 @@ export type Action =
   | {
       type: "expense";
       record: { project: string; category: string; company: string; name: string; amount: number; date: string };
+      account?: string;
+      budgetLine?: string;
     }
   | { type: "receipt-reverse"; id: string; reason: string }
   | { type: "deposit-reverse"; id: string; reason: string }
@@ -1066,7 +1096,7 @@ export function summary(s: EnterpriseState, project = "all") {
     /** Yönetici görünümü: vadesi geçmiş taksit + ara ödeme + peşinat. */
     overdueTotal: r2(overdueInstallments + depositOverdue),
     opening,
-    cash: r2(opening + received - reversedThisMonth + deposits - paid + rescCash),
+    cash: r2(opening + received - reversedThisMonth + deposits - paid + rescCash + opMovements(s).filter((m) => (m.date || SNAPSHOT) >= MONTH_START && inScope(m.project === "all" ? (project === "all" ? "all" : "__company") : m.project) && inView(m.currency)).reduce((a, m) => a + m.amount, 0)),
     pending: requests.filter((r) => requestStatus(s, r) === "Pendiente de aprobación")
       .length,
     progress: (() => {
@@ -1253,7 +1283,35 @@ export function openItems(s: EnterpriseState, contractId: string): OpenItem[] {
 }
 export const paymentsOf = (s: EnterpriseState) => s.payments ?? [];
 
-export type CashMovement = { id: string; date: string; type: string; description: string; project: string; currency: Currency; amount: number; reference: string; paymentId?: string };
+export type CashMovement = { id: string; date: string; type: string; description: string; project: string; currency: Currency; amount: number; reference: string; paymentId?: string; account: string; transfer?: boolean; opId?: string };
+
+/* ---------------------------- Caja y bancos ---------------------------- */
+export const accountsOf = (s: EnterpriseState): CashAccount[] => s.accounts ?? SEED_ACCOUNTS;
+export const resolveAccount = (s: EnterpriseState, ref?: string) => (ref ? accountsOf(s).find((a) => a.id === ref || a.name === ref) : undefined);
+export const defaultAccount = (s: EnterpriseState, cur: Currency) =>
+  accountsOf(s).find((a) => a.currency === cur && a.isDefault && !a.archived) ?? accountsOf(s).find((a) => a.currency === cur && !a.archived) ?? accountsOf(s).find((a) => a.currency === cur);
+const accId = (s: EnterpriseState, ref: string | undefined, cur: Currency) => resolveAccount(s, ref)?.id ?? defaultAccount(s, cur)?.id ?? `SIN-${cur}`;
+export const treasuryPolicyOf = (s: EnterpriseState): TreasuryPolicy => ({ ...DEFAULT_TREASURY_POLICY, ...(s.treasuryPolicy ?? {}) });
+export const periodClosed = (s: EnterpriseState, iso: string) => (s.closedPeriods ?? []).some((p) => p.month === monthOf(iso) && !p.reopened);
+
+/** Movimientos propios de tesorería (transferencias en dos patas; anulaciones como contrapartida). */
+function opMovements(s: EnterpriseState): CashMovement[] {
+  const out: CashMovement[] = [];
+  for (const o of s.cashOps ?? []) {
+    const from = resolveAccount(s, o.account);
+    if (!from) continue;
+    const sign = o.type === "Otro ingreso" || (o.type === "Ajuste de arqueo" && o.direction === "in") ? 1 : -1;
+    const legs: CashMovement[] = [{ id: o.id, date: o.date, type: o.type, description: o.description, project: o.project ?? "all", currency: from.currency, amount: sign * o.amount, reference: o.document ?? "", account: from.id, transfer: o.type === "Transferencia", opId: o.id }];
+    if (o.type === "Transferencia" && o.toAccount) {
+      const to = resolveAccount(s, o.toAccount)!;
+      legs[0].description = `${o.description} → ${to.name}`;
+      legs.push({ id: `${o.id}-IN`, date: o.date, type: o.type, description: `${o.description} ← ${from.name}`, project: o.project ?? "all", currency: to.currency, amount: o.toAmount ?? o.amount, reference: o.document ?? "", account: to.id, transfer: true, opId: o.id });
+    }
+    out.push(...legs);
+    if (o.reversal) for (const l of legs) out.push({ ...l, id: `${l.id}-ANU`, date: o.reversal.date, amount: -l.amount, type: `Anulación · ${o.type}`, reference: o.reversal.reason });
+  }
+  return out;
+}
 /**
  * Movimientos de caja y bancos: un movimiento por cobro (aunque cubra varias cuotas), su anulación como contrapartida,
  * anticipos de la firma, pagos a proveedores y devoluciones por rescisión. Nada se suma entre monedas.
@@ -1268,8 +1326,9 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     grouped.add(p.id);
     if (!inScope(p.project) || !inView(p.currency)) continue;
     const name = contractOf(p.contractId)?.name ?? "";
-    out.push({ id: p.id, date: p.date, type: "Cobro", description: name, project: p.project, currency: p.currency, amount: p.amount, reference: `${p.method} · ${p.reference} · ${p.lines.length} partida(s)`, paymentId: p.id });
-    if (p.reversal) out.push({ id: `${p.id}-ANU`, date: p.reversal.date, type: "Anulación de cobro", description: name, project: p.project, currency: p.currency, amount: -p.amount, reference: p.reversal.reason, paymentId: p.id });
+    const acc = accId(s, p.account, p.currency);
+    out.push({ id: p.id, date: p.date, type: "Cobro", description: name, project: p.project, currency: p.currency, amount: p.amount, reference: `${p.method} · ${p.reference} · ${p.lines.length} partida(s)`, paymentId: p.id, account: acc });
+    if (p.reversal) out.push({ id: `${p.id}-ANU`, date: p.reversal.date, type: "Anulación de cobro", description: name, project: p.project, currency: p.currency, amount: -p.amount, reference: p.reversal.reason, paymentId: p.id, account: acc });
   }
   for (const r of s.receipts) {
     if (r.paymentId && grouped.has(r.paymentId)) continue;
@@ -1277,35 +1336,85 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     const c = contractOf(cid);
     const cur = contractCurrency(s, cid);
     if (!c || !inScope(c.project) || !inView(cur)) continue;
-    out.push({ id: r.id, date: r.date, type: "Cobro", description: c.name, project: c.project, currency: cur, amount: r.amount, reference: r.reference });
-    if (r.reversal) out.push({ id: `${r.id}-ANU`, date: r.reversal.date, type: "Anulación de cobro", description: c.name, project: c.project, currency: cur, amount: -r.amount, reference: r.reversal.reason });
+    const acc = accId(s, undefined, cur);
+    out.push({ id: r.id, date: r.date, type: "Cobro", description: c.name, project: c.project, currency: cur, amount: r.amount, reference: r.reference, account: acc });
+    if (r.reversal) out.push({ id: `${r.id}-ANU`, date: r.reversal.date, type: "Anulación de cobro", description: c.name, project: c.project, currency: cur, amount: -r.amount, reference: r.reversal.reason, account: acc });
   }
   for (const d of s.depositPayments) {
     if (d.paymentId && grouped.has(d.paymentId)) continue;
     const c = contractOf(d.customerId);
     const cur = contractCurrency(s, d.customerId);
     if (!c || !inScope(c.project) || !inView(cur)) continue;
-    out.push({ id: d.id, date: d.date, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: d.amount, reference: "Cobro de anticipo" });
-    if (d.reversal) out.push({ id: `${d.id}-ANU`, date: d.reversal.date, type: "Anulación de anticipo", description: c.name, project: c.project, currency: cur, amount: -d.amount, reference: d.reversal.reason });
+    const acc = accId(s, undefined, cur);
+    out.push({ id: d.id, date: d.date, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: d.amount, reference: "Cobro de anticipo", account: acc });
+    if (d.reversal) out.push({ id: `${d.id}-ANU`, date: d.reversal.date, type: "Anulación de anticipo", description: c.name, project: c.project, currency: cur, amount: -d.amount, reference: d.reversal.reason, account: acc });
   }
   for (const c of s.contracts) {
     const cur = curOf(c);
     if (!inScope(c.project) || !inView(cur)) continue;
     const later = s.depositPayments.filter((p) => p.customerId === c.id && !p.reversal).reduce((a, p) => a + p.amount, 0);
     const atSign = r2(c.deposit - later);
-    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SNAPSHOT, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma" });
+    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SNAPSHOT, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma", account: accId(s, undefined, cur) });
   }
   for (const r of rescissionsOf(s)) {
     if (!r.refund || !inScope(r.project) || !inView(r.snapshot.currency) || !r.refund.amount) continue;
-    out.push({ id: `${r.id}-DEV`, date: r.refund.date, type: "Devolución", description: r.snapshot.buyer, project: r.project, currency: r.snapshot.currency, amount: -r.refund.amount, reference: `${r.id} · ${r.refund.reference}` });
+    out.push({ id: `${r.id}-DEV`, date: r.refund.date, type: "Devolución", description: r.snapshot.buyer, project: r.project, currency: r.snapshot.currency, amount: -r.refund.amount, reference: `${r.id} · ${r.refund.reference}`, account: accId(s, r.refund.account, r.snapshot.currency) });
   }
   for (const r of requestList(s)) {
     if (!inScope(r.project) || requestStatus(s, r) !== "Pagada") continue;
     const cur = (r.currency ?? "PYG") as Currency;
     if (!inView(cur)) continue;
-    out.push({ id: r.id, date: paidDate(s, r.id) ?? "", type: "Pago", description: r.company, project: r.project, currency: cur, amount: -netPayable(s, r), reference: r.name });
+    out.push({ id: r.id, date: paidDate(s, r.id) ?? "", type: "Pago", description: r.company, project: r.project, currency: cur, amount: -netPayable(s, r), reference: r.name, account: accId(s, s.paidAccounts?.[r.id], cur) });
   }
+  for (const m of opMovements(s)) if ((project === "all" || m.project === project) && inView(m.currency)) out.push(m);
   return out.sort((a, b) => (b.date || "0").localeCompare(a.date || "0"));
+}
+
+/** Movimientos de una cuenta (todas las monedas, toda la empresa). */
+export function accountMovements(s: EnterpriseState, accountId: string) {
+  return allCurrencies(() => cashMovements(s, "all")).filter((m) => m.account === accountId);
+}
+/** Saldo de una cuenta a una fecha: apertura + movimientos desde la fecha de apertura (los anteriores ya están en ella). */
+export function accountBalance(s: EnterpriseState, accountId: string, asOf = SNAPSHOT) {
+  const a = resolveAccount(s, accountId);
+  if (!a) return 0;
+  return r2(a.opening + accountMovements(s, a.id).filter((m) => (m.date || SNAPSHOT) >= a.openingDate && (m.date || SNAPSHOT) <= asOf).reduce((x, m) => x + m.amount, 0));
+}
+export function accountBalances(s: EnterpriseState, asOf = SNAPSHOT) {
+  const all = allCurrencies(() => cashMovements(s, "all"));
+  return accountsOf(s).map((a) => ({
+    account: a,
+    balance: r2(a.opening + all.filter((m) => m.account === a.id && (m.date || SNAPSHOT) >= a.openingDate && (m.date || SNAPSHOT) <= asOf).reduce((x, m) => x + m.amount, 0)),
+  }));
+}
+
+/* ------------------------------ Presupuesto ------------------------------ */
+export const budgetLinesRaw = (s: EnterpriseState): BudgetLine[] => s.budgetLines ?? SEED_BUDGET;
+export const lineOfRequest = (s: EnterpriseState, r: RequestRecord) =>
+  s.requestLines?.[r.id] ?? suggestLine(budgetLinesRaw(s), { project: r.project, name: r.name, company: r.company, description: r.description, type: r.type });
+export type BudgetRow = BudgetLine & { committed: number; actual: number; paid: number; unpaid: number; pending: number; remaining: number; forecast: number; over: boolean; requests: string[] };
+/**
+ * Rubros con sus montos (guaraníes). Cada costo cuenta una sola vez: comprometido (aprobado) → real; pagado = anterior +
+ * pagos + compensaciones por canje. Coincide con el informe de presupuesto (gastado + comprometido).
+ */
+export function budgetRows(s: EnterpriseState, project = "all"): BudgetRow[] {
+  return allCurrencies(() => {
+    const reqs = requestList(s).filter((r) => curOf(r, "PYG") === "PYG");
+    return budgetLinesRaw(s)
+      .filter((l) => !l.archived && (project === "all" || l.project === project))
+      .map((l) => {
+        const rs = reqs.filter((r) => r.project === l.project && lineOfRequest(s, r) === l.id);
+        const st = (r: RequestRecord) => requestStatus(s, r);
+        const approved = rs.filter((r) => ["Aprobado", "Pagada", "Compensado"].includes(st(r)));
+        const committed = r2(approved.reduce((a, r) => a + r.amount, 0));
+        const unpaid = r2(rs.filter((r) => st(r) === "Aprobado").reduce((a, r) => a + netPayable(s, r), 0));
+        const actual = r2(l.prior + committed);
+        const paid = r2(actual - unpaid);
+        const pending = r2(rs.filter((r) => st(r) === "Pendiente de aprobación").reduce((a, r) => a + r.amount, 0));
+        const forecast = r2(Math.max(l.current, actual + pending));
+        return { ...l, committed, actual, paid, unpaid, pending, remaining: r2(l.current - actual), forecast, over: actual > l.current || forecast > l.current, requests: rs.map((r) => r.id) };
+      });
+  });
 }
 
 const id = () =>
@@ -1432,6 +1541,35 @@ export function applyAction(
   const isoDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z"));
   const plusDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
   const moneyOf = (cur: Currency, v: number) => `${cur === "PYG" ? "₲" : "US$"} ${v.toLocaleString("es-PY", { maximumFractionDigits: cur === "PYG" ? 0 : 2 })}`;
+  /** Cuenta válida (activa) de la moneda indicada; si no se indica, la cuenta por defecto de esa moneda. */
+  const useAccount = (ref: string | undefined, cur: Currency) => {
+    const a = ref ? resolveAccount(s, ref) : defaultAccount(s, cur);
+    if (!a) throw Error("Cuenta no encontrada.");
+    if (a.archived) throw Error(`La cuenta ${a.name} está archivada.`);
+    if (a.currency !== cur) throw Error(`La cuenta debe ser de la moneda del contrato o de la operación (${cur}); no se convierten monedas.`);
+    return a;
+  };
+  /** Saldo suficiente en ESA cuenta (nunca se suman otras cuentas ni otras monedas). */
+  const needFunds = (a: CashAccount, amount: number, date = SNAPSHOT) => {
+    const bal = accountBalance(s, a.id, date);
+    if (toKurus(amount) > toKurus(bal)) {
+      // Quien no ve la caja (p. ej. Arquitecto) no recibe el saldo de la cuenta en el mensaje.
+      const seesCash = !actor || actor.manager || actor.role === "finance";
+      throw Error(seesCash ? `Saldo insuficiente en ${a.name}: disponible ${moneyOf(a.currency, bal)}, requerido ${moneyOf(a.currency, amount)}.` : `Saldo insuficiente en la cuenta elegida para ${moneyOf(a.currency, amount)}. Consulte a Administración y Finanzas.`);
+    }
+  };
+  // Períodos cerrados: ninguna operación de dinero puede fecharse en un mes cerrado.
+  const finDate: string | undefined =
+    action.type === "payment" ? action.date
+    : action.type === "expense" ? action.record.date
+    : action.type === "rescission-refund" ? action.date
+    : action.type === "cash-op" ? action.op.date
+    : action.type === "cash-count" ? action.date
+    : ["receipt", "deposit-receipt", "receipt-reverse", "deposit-reverse", "payment-reverse", "pay-order", "cash-op-reverse", "contract-sign"].includes(action.type) ? SNAPSHOT
+    : action.type === "contract" && !action.status && action.record.deposit > 0 ? SNAPSHOT
+    : undefined;
+  if (finDate && periodClosed(s, finDate))
+    throw Error(`El período ${monthOf(finDate)} está cerrado: no se registran ni corrigen operaciones en él. Un administrador puede reabrirlo con un motivo.`);
   // Canje por terreno: una unidad del propietario del terreno no puede venderse, reservarse ni canjearse.
   const targetUnit =
     action.type === "contract" ? action.record.id
@@ -1562,6 +1700,13 @@ export function applyAction(
     next.approved = [...s.approved, gid];
     next.paidOrders = [...s.paidOrders, gid];
     next.paidDates = { ...(s.paidDates ?? {}), [gid]: r.date };
+    const expAcc = useAccount(action.account, "PYG");
+    needFunds(expAcc, r.amount, r.date);
+    next.paidAccounts = { ...(s.paidAccounts ?? {}), [gid]: expAcc.id };
+    if (action.budgetLine) {
+      if (!budgetLinesRaw(s).some((l) => l.id === action.budgetLine && l.project === r.project)) throw Error("Rubro del presupuesto no válido para el proyecto.");
+      next.requestLines = { ...(s.requestLines ?? {}), [gid]: action.budgetLine };
+    }
     entity = gid;
     project = r.project;
     message = `Gasto de obra registrado (${r.category}); caja y presupuesto actualizados`;
@@ -1915,8 +2060,9 @@ export function applyAction(
     if (action.type === "pay-order") {
       if (status !== "Aprobado")
         throw Error("El pago requiere aprobación previa.");
-      if (netPayable(s, req) > summary(s, req.project).cash)
-        throw Error("Saldo de caja del proyecto insuficiente.");
+      const acc = useAccount(action.account, curOf(req, "PYG"));
+      needFunds(acc, netPayable(s, req));
+      next.paidAccounts = { ...(s.paidAccounts ?? {}), [req.id]: acc.id };
       next.paidOrders = [...s.paidOrders, req.id];
       next.paidDates = { ...(s.paidDates ?? {}), [req.id]: SNAPSHOT };
       message = "Pago registrado; caja y pagos programados actualizados";
@@ -2674,7 +2820,9 @@ export function applyAction(
     if (r.snapshot.currency === "PYG" && !Number.isInteger(action.amount)) throw Error("En guaraníes los montos no llevan decimales.");
     if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("La fecha de la devolución no puede ser futura.");
     if (!action.reference.trim()) throw Error("Indique el comprobante o el acta de la devolución.");
-    next.rescissions = list.map((x) => (x.id === r.id ? { ...x, status: "Cerrada" as const, closedAt: DEMO_NOW, refund: { amount: r2(action.amount), date: action.date, reference: action.reference.trim(), by: who } } : x));
+    const refAcc = useAccount(action.account, r.snapshot.currency);
+    if (action.amount > 0) needFunds(refAcc, action.amount, action.date);
+    next.rescissions = list.map((x) => (x.id === r.id ? { ...x, status: "Cerrada" as const, closedAt: DEMO_NOW, refund: { amount: r2(action.amount), date: action.date, reference: action.reference.trim(), by: who, account: refAcc.id } } : x));
     entity = r.contractId;
     project = r.project;
     auditUnit = r.contractId;
@@ -2687,7 +2835,7 @@ export function applyAction(
     if (cur === "PYG" && !Number.isInteger(action.amount)) throw Error("En guaraníes los montos no llevan decimales.");
     if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("La fecha del cobro no puede ser futura.");
     if (!(PAY_METHODS as readonly string[]).includes(action.method)) throw Error("Medio de pago no válido.");
-    if (!ACCOUNTS[cur].includes(action.account)) throw Error(`La cuenta debe ser de la moneda del contrato (${cur}); no se convierten monedas.`);
+    const payAcc = useAccount(action.account, cur);
     const ref = action.reference.trim();
     if (!ref && action.method !== "Efectivo") throw Error("Indique el número de comprobante o referencia del pago.");
     const pays = paymentsOf(s);
@@ -2716,7 +2864,7 @@ export function applyAction(
       next.contracts = s.contracts.map((v) => (v.id === c.id ? { ...v, deposit: r2(v.deposit + dep.amount) } : v));
       next.depositPayments = [...s.depositPayments, { id: `${pid}-ANT`, customerId: c.id, amount: dep.amount, date: action.date, paymentId: pid }];
     }
-    next.payments = [...pays, { id: pid, contractId: c.id, project: c.project, currency: cur, amount, date: action.date, method: action.method, account: action.account, reference: finalRef, ...(action.note?.trim() ? { note: action.note.trim() } : {}), mode: action.lines ? "manual" : "auto", lines, balanceAfter, by: who, at: DEMO_NOW }];
+    next.payments = [...pays, { id: pid, contractId: c.id, project: c.project, currency: cur, amount, date: action.date, method: action.method, account: payAcc.id, reference: finalRef, ...(action.note?.trim() ? { note: action.note.trim() } : {}), mode: action.lines ? "manual" : "auto", lines, balanceAfter, by: who, at: DEMO_NOW }];
     entity = c.id;
     project = c.project;
     auditUnit = c.id;
@@ -2743,6 +2891,202 @@ export function applyAction(
     auditModule = "tahsilat";
     reason = rev.reason;
     message = `Cobro ${p.id} anulado (${moneyOf(p.currency, p.amount)}); los saldos se restablecieron y la caja registra la contrapartida`;
+  } else if (action.type === "account-create") {
+    const a = action.account;
+    const list = accountsOf(s);
+    if (!a.name?.trim()) throw Error("Indique el nombre de la cuenta.");
+    if (list.some((x) => x.name.toLocaleLowerCase("es") === a.name.trim().toLocaleLowerCase("es"))) throw Error("Ya existe una cuenta con ese nombre.");
+    if (!CURRENCIES.includes(a.currency)) throw Error("Moneda no válida.");
+    if (!Number.isFinite(a.opening) || a.opening < 0) throw Error("El saldo de apertura no puede ser negativo.");
+    if (a.currency === "PYG" && !Number.isInteger(a.opening)) throw Error("En guaraníes los montos no llevan decimales.");
+    if (!isoDay(a.openingDate) || a.openingDate > SNAPSHOT) throw Error("Fecha de apertura no válida.");
+    if (periodClosed(s, a.openingDate)) throw Error("La fecha de apertura cae en un período cerrado.");
+    const n = Math.max(0, ...list.map((x) => Number(/^CTA-(\d+)$/.exec(x.id)?.[1] ?? 0))) + 1;
+    const acc: CashAccount = { id: `CTA-${String(n).padStart(2, "0")}`, name: a.name.trim(), kind: a.kind === "Caja" ? "Caja" : "Banco", currency: a.currency, ...(a.bank?.trim() ? { bank: a.bank.trim() } : {}), ...(a.number?.trim() ? { number: a.number.trim() } : {}), opening: r2(a.opening), openingDate: a.openingDate, created: SNAPSHOT, by: who };
+    next.accounts = [...list, acc];
+    entity = acc.id;
+    auditModule = "finans";
+    message = `Cuenta ${acc.name} creada (${acc.currency})`;
+  } else if (action.type === "account-update" || action.type === "account-archive" || action.type === "account-delete") {
+    const list = accountsOf(s);
+    const a = list.find((x) => x.id === action.id);
+    if (!a) throw Error("Cuenta no encontrada.");
+    const used = accountMovements(s, a.id).length > 0;
+    if (action.type === "account-delete") {
+      if (used) throw Error("La cuenta tiene movimientos: no se puede eliminar. Puede archivarla con saldo cero.");
+      if (a.opening) throw Error("La cuenta tiene saldo de apertura: no se puede eliminar.");
+      next.accounts = list.filter((x) => x.id !== a.id);
+      message = `Cuenta ${a.name} eliminada`;
+    } else if (action.type === "account-archive") {
+      if (action.archived && accountBalance(s, a.id) !== 0) throw Error("Solo se archiva una cuenta con saldo cero (transfiera el saldo antes).");
+      if (action.archived && a.isDefault) throw Error("Elija otra cuenta por defecto antes de archivar esta.");
+      next.accounts = list.map((x) => (x.id === a.id ? { ...x, archived: action.archived } : x));
+      message = action.archived ? `Cuenta ${a.name} archivada` : `Cuenta ${a.name} reactivada`;
+    } else {
+      const pt = action.patch;
+      if (pt.name !== undefined && !pt.name.trim()) throw Error("Indique el nombre de la cuenta.");
+      if ((pt.opening !== undefined && pt.opening !== a.opening) || (pt.openingDate !== undefined && pt.openingDate !== a.openingDate)) {
+        if (used) throw Error("El saldo y la fecha de apertura no se modifican en una cuenta con movimientos: registre un ajuste o una transferencia.");
+        if (pt.opening !== undefined && (!Number.isFinite(pt.opening) || pt.opening < 0)) throw Error("El saldo de apertura no puede ser negativo.");
+      }
+      before = `${a.name} · apertura ${moneyOf(a.currency, a.opening)}`;
+      next.accounts = list.map((x) => (x.id === a.id ? { ...x, ...pt, ...(pt.name ? { name: pt.name.trim() } : {}) } : pt.isDefault && x.currency === a.currency ? { ...x, isDefault: false } : x));
+      const na = next.accounts.find((x) => x.id === a.id)!;
+      after = `${na.name} · apertura ${moneyOf(na.currency, na.opening)}`;
+      message = `Cuenta ${na.name} actualizada`;
+    }
+    entity = a.id;
+    auditModule = "finans";
+  } else if (action.type === "cash-op") {
+    const o = action.op;
+    const from = useAccount(o.account, resolveAccount(s, o.account)?.currency ?? "USD");
+    if (!["Transferencia", "Gasto bancario", "Otro ingreso", "Otro egreso", "Ajuste de arqueo"].includes(o.type)) throw Error("Tipo de operación no válido.");
+    if (!Number.isFinite(o.amount) || o.amount <= 0) throw Error("Indique un monto positivo.");
+    if (from.currency === "PYG" && !Number.isInteger(o.amount)) throw Error("En guaraníes los montos no llevan decimales.");
+    if (!isoDay(o.date) || o.date > SNAPSHOT) throw Error("La fecha no puede ser futura.");
+    if (o.date < from.openingDate) throw Error("La fecha es anterior a la apertura de la cuenta.");
+    if (!o.description?.trim()) throw Error("Indique una descripción.");
+    if (o.project && o.project !== "all") scopeCheck(o.project);
+    let toAmount: number | undefined;
+    if (o.type === "Transferencia") {
+      const to = resolveAccount(s, o.toAccount);
+      if (!to || to.archived) throw Error("Elija la cuenta de destino.");
+      if (to.id === from.id) throw Error("La cuenta de destino debe ser distinta.");
+      if (to.currency === from.currency) toAmount = r2(o.amount);
+      else {
+        if (!Number.isFinite(o.toAmount) || !(o.toAmount! > 0)) throw Error(`Transferencia entre monedas: indique el monto acreditado en ${to.currency} (el tipo de cambio aplicado queda registrado).`);
+        if (to.currency === "PYG" && !Number.isInteger(o.toAmount)) throw Error("En guaraníes los montos no llevan decimales.");
+        toAmount = r2(o.toAmount!);
+      }
+    }
+    const outgoing = o.type === "Transferencia" || o.type === "Gasto bancario" || o.type === "Otro egreso" || (o.type === "Ajuste de arqueo" && o.direction !== "in");
+    if (outgoing) needFunds(from, o.amount, o.date);
+    const ops = s.cashOps ?? [];
+    const nid = `MOV-${String(Math.max(0, ...ops.map((x) => Number(/^MOV-(\d+)$/.exec(x.id)?.[1] ?? 0))) + 1).padStart(4, "0")}`;
+    const rec: CashOp = { ...o, id: nid, account: from.id, amount: r2(o.amount), ...(o.type === "Transferencia" ? { toAccount: resolveAccount(s, o.toAccount)!.id, toAmount } : {}), description: o.description.trim(), by: who, at: DEMO_NOW };
+    next.cashOps = [...ops, rec];
+    entity = nid;
+    project = o.project ?? "all";
+    auditModule = "finans";
+    message = o.type === "Transferencia" ? `Transferencia ${nid} registrada (no es ingreso ni gasto)` : `${o.type} ${nid} registrado`;
+  } else if (action.type === "cash-op-reverse") {
+    const ops = s.cashOps ?? [];
+    const o = ops.find((x) => x.id === action.id);
+    if (!o) throw Error("Operación no encontrada.");
+    if (o.reversal) throw Error("Esta operación ya fue anulada.");
+    if (!action.reason.trim()) throw Error("Indique el motivo de la anulación.");
+    if (periodClosed(s, o.date)) throw Error(`La operación pertenece al período cerrado ${monthOf(o.date)}.`);
+    if (o.type === "Transferencia" || o.type === "Otro ingreso" || (o.type === "Ajuste de arqueo" && o.direction === "in")) {
+      const back = o.type === "Transferencia" ? resolveAccount(s, o.toAccount)! : resolveAccount(s, o.account)!;
+      needFunds(back, o.type === "Transferencia" ? (o.toAmount ?? o.amount) : o.amount);
+    }
+    next.cashOps = ops.map((x) => (x.id === o.id ? { ...x, reversal: { date: SNAPSHOT, reason: action.reason.trim(), by: who } } : x));
+    entity = o.id;
+    reason = action.reason.trim();
+    auditModule = "finans";
+    message = `Operación ${o.id} anulada con contrapartida`;
+  } else if (action.type === "cash-count") {
+    const a = useAccount(action.account, resolveAccount(s, action.account)?.currency ?? "USD");
+    if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("Fecha no válida.");
+    if (!Number.isFinite(action.counted) || action.counted < 0) throw Error("Indique el monto contado.");
+    const system = accountBalance(s, a.id, action.date);
+    const difference = r2(action.counted - system);
+    const counts = s.cashCounts ?? [];
+    const cid = `ARQ-${String(counts.length + 1).padStart(3, "0")}`;
+    let adjustment: string | undefined;
+    if (action.adjust && difference !== 0) {
+      if (!action.note.trim()) throw Error("Explique la diferencia para registrar el ajuste.");
+      if (!isMgr) throw Error("El ajuste de arqueo requiere un responsable.");
+      const ops = s.cashOps ?? [];
+      adjustment = `MOV-${String(Math.max(0, ...ops.map((x) => Number(/^MOV-(\d+)$/.exec(x.id)?.[1] ?? 0))) + 1).padStart(4, "0")}`;
+      next.cashOps = [...ops, { id: adjustment, type: "Ajuste de arqueo", date: action.date, account: a.id, amount: Math.abs(difference), direction: difference > 0 ? "in" : "out", description: `Arqueo ${cid}: ${action.note.trim()}`, by: who, at: DEMO_NOW }];
+    }
+    next.cashCounts = [...counts, { id: cid, account: a.id, date: action.date, system, counted: r2(action.counted), difference, note: action.note.trim(), by: who, ...(adjustment ? { adjustment } : {}) }];
+    entity = cid;
+    auditModule = "finans";
+    message = difference === 0 ? `Arqueo ${cid}: sin diferencias` : `Arqueo ${cid}: diferencia de ${moneyOf(a.currency, difference)}${adjustment ? ` (ajuste ${adjustment})` : " (sin ajuste)"}`;
+  } else if (action.type === "reconcile") {
+    const a = resolveAccount(s, action.account);
+    if (!a) throw Error("Cuenta no encontrada.");
+    if (!/^\d{4}-\d{2}$/.test(action.month) || action.month > monthOf(SNAPSHOT)) throw Error("Mes no válido.");
+    if (!Number.isFinite(action.statement)) throw Error("Indique el saldo del extracto bancario.");
+    const end = action.month === monthOf(SNAPSHOT) ? SNAPSHOT : new Date(Date.UTC(Number(action.month.slice(0, 4)), Number(action.month.slice(5)), 0)).toISOString().slice(0, 10);
+    const system = accountBalance(s, a.id, end);
+    const ids = new Set(accountMovements(s, a.id).map((m) => m.id));
+    if (action.matched.some((m) => !ids.has(m))) throw Error("Hay movimientos marcados que no pertenecen a la cuenta.");
+    const list = s.reconciliations ?? [];
+    const rec: Reconciliation = { id: `CON-${String(list.length + 1).padStart(3, "0")}`, account: a.id, month: action.month, statement: r2(action.statement), system, difference: r2(action.statement - system), matched: action.matched, note: action.note.trim(), by: who, at: DEMO_NOW };
+    next.reconciliations = [...list.filter((x) => !(x.account === a.id && x.month === action.month)), rec];
+    entity = rec.id;
+    auditModule = "finans";
+    message = rec.difference === 0 ? `Conciliación ${a.name} ${action.month}: sin diferencias` : `Conciliación ${a.name} ${action.month}: diferencia ${moneyOf(a.currency, rec.difference)} a revisar`;
+  } else if (action.type === "period-close" || action.type === "period-reopen") {
+    if (!/^\d{4}-\d{2}$/.test(action.month) || action.month > monthOf(SNAPSHOT)) throw Error("Mes no válido.");
+    const list = s.closedPeriods ?? [];
+    if (action.type === "period-close") {
+      if (list.some((x) => x.month === action.month && !x.reopened)) throw Error("El período ya está cerrado.");
+      const earlier = list.length ? null : null;
+      void earlier;
+      next.closedPeriods = [...list.filter((x) => x.month !== action.month), { month: action.month, by: who, at: DEMO_NOW }];
+      message = `Período ${action.month} cerrado: sus operaciones ya no se modifican`;
+    } else {
+      if (!action.reason.trim()) throw Error("Indique el motivo de la reapertura.");
+      if (!list.some((x) => x.month === action.month && !x.reopened)) throw Error("El período no está cerrado.");
+      next.closedPeriods = list.map((x) => (x.month === action.month && !x.reopened ? { ...x, reopened: { by: who, at: DEMO_NOW, reason: action.reason.trim() } } : x));
+      reason = action.reason.trim();
+      message = `Período ${action.month} reabierto`;
+    }
+    entity = action.month;
+    auditModule = "finans";
+  } else if (action.type === "treasury-policy") {
+    const pol = action.policy;
+    if (![pol.minBalanceUSD, pol.minBalancePYG].every((v) => Number.isFinite(v) && v >= 0)) throw Error("Montos no válidos.");
+    before = JSON.stringify(treasuryPolicyOf(s));
+    next.treasuryPolicy = { minBalanceUSD: r2(pol.minBalanceUSD), minBalancePYG: Math.round(pol.minBalancePYG) };
+    after = JSON.stringify(next.treasuryPolicy);
+    entity = "POL-CAJA";
+    message = "Saldos mínimos de alerta actualizados (regla de la demo)";
+  } else if (action.type === "budget-line-create" || action.type === "budget-revise" || action.type === "budget-assign") {
+    const lines = budgetLinesRaw(s);
+    if (action.type === "budget-line-create") {
+      if (!projects.some((x) => x.id === action.project)) throw Error("Proyecto no válido.");
+      scopeCheck(action.project);
+      if (!action.name.trim()) throw Error("Indique el nombre del rubro.");
+      if (lines.some((l) => l.project === action.project && !l.archived && l.name.toLocaleLowerCase("es") === action.name.trim().toLocaleLowerCase("es"))) throw Error("Ya existe un rubro con ese nombre en el proyecto.");
+      if (!Number.isFinite(action.amount) || action.amount < 0 || !Number.isInteger(action.amount)) throw Error("Monto en guaraníes, entero y no negativo.");
+      const n = Math.max(0, ...lines.map((l) => Number(/^RB-(\d+)$/.exec(l.id)?.[1] ?? 0))) + 1;
+      const line: BudgetLine = { id: `RB-${String(n).padStart(2, "0")}`, project: action.project, name: action.name.trim(), initial: action.amount, current: action.amount, prior: 0, revisions: [] };
+      next.budgetLines = [...lines, line];
+      entity = line.id;
+      project = line.project;
+      message = `Rubro ${line.name} agregado al presupuesto`;
+    } else if (action.type === "budget-revise") {
+      const l = lines.find((x) => x.id === action.id);
+      if (!l) throw Error("Rubro no encontrado.");
+      scopeCheck(l.project);
+      needMgr("Aprobar una revisión del presupuesto");
+      if (!action.reason.trim()) throw Error("Indique el motivo de la revisión.");
+      if (!Number.isFinite(action.amount) || action.amount < 0 || !Number.isInteger(action.amount)) throw Error("Monto en guaraníes, entero y no negativo.");
+      if (action.amount === l.current) throw Error("El monto nuevo es igual al vigente.");
+      const rev = { date: SNAPSHOT, before: l.current, after: action.amount, reason: action.reason.trim(), by: who };
+      next.budgetLines = lines.map((x) => (x.id === l.id ? { ...x, current: action.amount, revisions: [...x.revisions, rev] } : x));
+      entity = l.id;
+      project = l.project;
+      before = moneyOf("PYG", l.current);
+      after = moneyOf("PYG", action.amount);
+      reason = rev.reason;
+      message = `Presupuesto de ${l.name} revisado`;
+    } else {
+      const r = requestList(s).find((x) => x.id === action.requestId) ?? allCurrencies(() => requestList(s)).find((x) => x.id === action.requestId);
+      const l = lines.find((x) => x.id === action.lineId);
+      if (!r || !l || l.project !== r.project) throw Error("El rubro debe pertenecer al proyecto del costo.");
+      scopeCheck(r.project);
+      next.requestLines = { ...(s.requestLines ?? {}), [r.id]: l.id };
+      entity = r.id;
+      project = r.project;
+      message = `${r.id} imputado a ${l.name}`;
+    }
+    auditModule = "presupuesto";
   } else if (action.type === "sales-policy") {
     const pol = action.policy;
     if (![pol.warnPct, pol.managerPct, pol.quoteDays].every(Number.isFinite) || pol.warnPct < 1 || pol.managerPct <= pol.warnPct || pol.managerPct > 100 || pol.quoteDays < 1 || pol.quoteDays > 90)

@@ -305,3 +305,55 @@
   .cb-page .sl-sum-note { display: none; }
   .cb-page .sl-page-head p { display: none; }
 }
+
+/* Etapa 8 · Caja, bancos y presupuesto */
+.fc-cur { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fc-block { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface, #fff); padding: 14px; display: grid; gap: 10px; min-width: 0; }
+.fc-block > header { display: flex; gap: 12px; align-items: center; }
+.fc-block > header > div { display: grid; }
+.fc-block > header small { font-size: 11.5px; color: var(--text-muted); font-weight: 650; }
+.fc-block > header b { font-size: 24px; letter-spacing: -0.01em; }
+.fc-cur-tag { background: #111; color: #e8d29b; font-weight: 800; font-size: 12px; padding: 6px 9px; border-radius: 8px; }
+.fc-accounts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fc-accounts button { width: 100%; display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid var(--border-subtle, #eeeae2); border-radius: 9px; background: #fcfbf8; font: inherit; font-size: 13.5px; cursor: pointer; text-align: left; }
+.fc-accounts button span { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.fc-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0; }
+.fc-row dt { font-size: 11.5px; color: var(--text-muted); font-weight: 650; }
+.fc-row dd { margin: 0; font-weight: 650; }
+.fc-row .pending dd { color: #8a2a1c; }
+.fc-proj td small { color: #8a2a1c; font-weight: 650; }
+.fc-risk td { background: #fcf1ee; }
+.fc-alerts p { margin: 0; }
+.fc-next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fc-up { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface, #fff); padding: 12px 14px; display: grid; gap: 6px; }
+.fc-up h3 { margin: 0; font-size: 14px; }
+.fc-up ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fc-up a { display: flex; justify-content: space-between; gap: 10px; color: inherit; text-decoration: none; font-size: 13.5px; padding: 4px 0; border-bottom: 1px solid var(--border-subtle, #eeeae2); }
+.fc-up a span { display: grid; min-width: 0; }
+.fc-up small { color: var(--text-muted); font-size: 11.5px; }
+.fc-up li.late small { color: #8a2a1c; }
+.fc-budget { display: flex; gap: 8px; align-items: center; text-decoration: none; color: inherit; }
+.fc-acc-list h3 { margin: 0 0 6px; font-size: 14px; }
+.fc-archived { opacity: .6; }
+.fc-mrow { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.fc-mrow .sl-op-main { flex: 1 1 260px; }
+.fc-mrow.neg .sl-op-amt { color: #8a2a1c; }
+.fc-mrow.pos .sl-op-amt { color: #1f5135; }
+.fc-mrow select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border-strong, #cfc9bc); border-radius: 8px; max-width: 220px; }
+.fc-check { cursor: pointer; }
+.fc-acc-link { border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--bronze-700, #7a5a1e); text-decoration: underline; cursor: pointer; padding: 0; }
+.bg-tot { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); display: grid; }
+.bg-tot small { font-size: 11px; color: var(--text-muted); }
+.bg-table tbody tr { cursor: pointer; }
+.bg-table tbody tr:hover td { background: #fbfaf7; }
+.bg-over td { background: #fdf5f2; }
+.bg-bar { height: 4px; background: #efeae0; border-radius: 3px; margin-top: 5px; overflow: hidden; max-width: 220px; }
+.bg-bar i { display: block; height: 100%; background: #b38a3c; }
+.bg-over .bg-bar i { background: #b5402c; }
+@media (max-width: 900px) { .fc-cur, .fc-next { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .fc-page .sl-page-head p { display: none; }
+  .fc-block > header b { font-size: 20px; }
+  .fc-proj th:nth-child(2), .fc-proj td:nth-child(2), .fc-proj th:nth-child(3), .fc-proj td:nth-child(3) { display: none; }
+}
+@media (max-width: 560px) { .fc-proj thead { display: table-header-group; } .fc-accounts button { align-items: flex-start; } .fc-accounts b { white-space: nowrap; } }

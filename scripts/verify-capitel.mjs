@@ -553,8 +553,8 @@ test("Roles: architect gets budget, works and certificates but not company cash 
   assert.equal(effectivePermissions({ role: "sales" }).modules.presupuesto, "none");
   // Per-user override from the Security Center
   assert.equal(effectivePermissions({ role: "architect", overrides: { finans: "view" } }).modules.finans, "view");
-  const budget = fs.readFileSync("components/falcon/BudgetView.tsx", "utf8");
-  assert(/showIncome && <div className="fc-kpi">/.test(budget), "sales income hidden without collections permission");
+  const budget = fs.readFileSync("components/treasury/project-budget.tsx", "utf8");
+  assert(!/financialReport|paymentRows|cashMovements|accountBalance/.test(budget), "the budget screen shows no sales income or bank balances");
 });
 
 console.log(`${checks} Capitel Urbano suites passed.`);
