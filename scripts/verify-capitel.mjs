@@ -22,6 +22,7 @@ import {
   activeReceipts,
 } from "../lib/enterprise.ts";
 import { financialReport } from "../lib/reports.ts";
+import { currencySummary, collectionSeries, dueBoard, projectStatus, inWindow, dueKind, DEMO_DATE } from "../lib/panel.ts";
 import { PORTFOLIO, LUZZO_FACTS, COMPANY } from "../lib/portfolio.ts";
 import { units, unitById, LUZZO_TYPES } from "../lib/units.ts";
 import { setCurrencyView, toPyg, toUsd, DEFAULT_FX } from "../lib/currency.ts";
@@ -369,6 +370,110 @@ test("Login: one-tap owner entry, roles apart, confirmed demo reset limited to t
   assert(src.includes("Sí, restablecer") && src.includes("Cancelar"), "reset asks for confirmation");
   assert(/!auth\.tourAllowed && !auth\.user && <DemoReset/.test(src), "reset offered only when accounts closed the presentation mode");
   for (const k of ["capitel-seguridad-v1", "capitel-sesion-v1", "capitel-enterprise-v1"]) assert(k.startsWith("capitel-"));
+});
+
+// ---------------- Panel general ----------------
+const openOverdueUsd = (s) => inView("USD", () => paymentRows(s).find((r) => r.installmentId && r.remaining > 0 && r.due < DEMO_DATE));
+
+test("Panel: USD and PYG summaries come from their own contracts and are never added together", () => {
+  const s = seed();
+  const usd = currencySummary(s, "USD"), pyg = currencySummary(s, "PYG");
+  assert.equal(usd.contracted, inView("USD", () => financialReport(s, { project: "all" }).contracted));
+  assert.equal(pyg.contracted, inView("PYG", () => financialReport(s, { project: "all" }).contracted));
+  assert.equal(usd.contracts + pyg.contracts, allCustomers(s).length);
+  assert.equal(usd.balance, r2(usd.contracted - usd.collected));
+  assert.equal(pyg.balance, r2(pyg.contracted - pyg.collected));
+  assert(usd.contracted < 1e8 && pyg.contracted > 1e8, "each row stays in its currency scale");
+  assert.equal(usd.overdue, inView("USD", () => financialReport(s, { project: "all" }).overdue));
+});
+
+test("Panel: cash and bank balance is the cash engine figure, not the accumulated collections", () => {
+  const s = seed();
+  for (const c of ["USD", "PYG"]) {
+    const x = currencySummary(s, c);
+    assert.equal(x.cash, inView(c, () => summary(s, "all").cash));
+    assert.notEqual(x.cash, x.collected);
+  }
+});
+
+test("Panel: a collection and its reversal move collected, month figures and chart, and net to zero", () => {
+  let s = seed();
+  const row = openOverdueUsd(s);
+  const before = currencySummary(s, "USD");
+  const chartBefore = collectionSeries(s, "USD").points.find((p) => p.current).actual;
+  s = applyAction(s, { type: "receipt", installmentId: row.installmentId, amount: row.remaining, method: "Transferencia bancaria", reference: "T-1" });
+  const after = currencySummary(s, "USD");
+  assert.equal(after.collected, r2(before.collected + row.remaining));
+  assert.equal(after.monthCollected, r2(before.monthCollected + row.remaining));
+  assert.equal(after.overdue, r2(before.overdue - row.remaining));
+  assert.equal(collectionSeries(s, "USD").points.find((p) => p.current).actual, r2(chartBefore + row.remaining));
+  assert.equal(currencySummary(s, "PYG").collected, currencySummary(seed(), "PYG").collected, "PYG untouched");
+  const rec = s.receipts[s.receipts.length - 1];
+  s = applyAction(s, { type: "receipt-reverse", id: rec.id, reason: "prueba" });
+  const rev = currencySummary(s, "USD");
+  assert.equal(rev.collected, before.collected);
+  assert.equal(rev.overdue, before.overdue);
+  assert.equal(rev.monthCollected, before.monthCollected);
+  assert.equal(collectionSeries(s, "USD").points.find((p) => p.current).actual, chartBefore);
+});
+
+test("Panel: chart shows collected for 6 past months and pending for the next 6, from payment plans", () => {
+  const s = seed();
+  const { points, overdue } = collectionSeries(s, "USD");
+  assert.equal(points.length, 12);
+  assert(points.slice(0, 6).every((p) => p.actual !== null) && points.slice(6).every((p) => p.actual === null));
+  assert(points.slice(5).every((p) => p.expected !== null) && points.slice(0, 5).every((p) => p.expected === null));
+  const dec = points.find((p) => p.month === "2026-12");
+  assert.equal(dec.expected, inView("USD", () => r2(paymentRows(s).filter((r) => r.due.startsWith("2026-12")).reduce((a, r) => a + r.remaining, 0))));
+  assert.equal(overdue, currencySummary(s, "USD").overdue);
+});
+
+test("Panel: due windows are exact, 30 days includes the first 7, building simulation is kept apart", () => {
+  const s = seed();
+  const b = dueBoard(s);
+  assert(b.windows.vencidos.items.every((d) => d.due < DEMO_DATE));
+  assert(b.windows.hoy.items.every((d) => d.due === DEMO_DATE));
+  const ids30 = new Set(b.windows["30"].items.map((d) => d.id));
+  assert(b.windows["7"].items.every((d) => ids30.has(d.id)), "30 incluye 7");
+  assert(b.windows.hoy.items.every((d) => !ids30.has(d.id)), "hoy no está en 1–30");
+  assert(inWindow({ due: "2026-11-22" }, "7") && !inWindow({ due: "2026-11-23" }, "7") && inWindow({ due: "2026-12-15" }, "30") && !inWindow({ due: "2026-12-16" }, "30"));
+  const all = Object.values(b.windows).flatMap((w) => w.items);
+  assert(all.every((d) => dueKind(d) !== "edificio"), "no building items in company board");
+  assert(b.windows.vencidos.cobros.every((d) => d.cat === "Cuotas de clientes" || d.cat === "Contratos"));
+  assert(b.windows["30"].pagos.some((d) => d.cat === "Impuestos") && b.windows["30"].pagos.some((d) => d.cat.startsWith("Vehículos")));
+  assert(b.windows["30"].cobros.some((d) => d.currency === "PYG") && b.windows["30"].cobros.some((d) => d.currency === "USD"), "both currencies listed");
+});
+
+test("Panel: LUZZO status updates with sales, expenses and construction progress", () => {
+  let s = seed();
+  const p0 = projectStatus(s);
+  assert.equal(p0.progress.value, 35);
+  assert.equal(p0.stock.sold + p0.stock.reserved + p0.stock.available + p0.stock.delivered, 60);
+  assert.equal(p0.pending.length, p0.pendingTotals.certificados + p0.pendingTotals.compras);
+  s = applyAction(s, { type: "contract", record: sale(FREE) });
+  const p1 = projectStatus(s);
+  assert.equal(p1.stock.sold, p0.stock.sold + 1);
+  assert.equal(p1.stock.available, p0.stock.available - 1);
+  assert.equal(currencySummary(s, "USD").contracted, r2(currencySummary(seed(), "USD").contracted + 140000));
+  const cash0 = currencySummary(s, "PYG").cash;
+  s = applyAction(s, { type: "expense", record: { project: "luzzo", category: "Gasto menor de obra", company: "Ferretería", name: "Arena", amount: 5000000, date: DEMO_DATE } });
+  assert.equal(projectStatus(s).budget.spent, r2(p1.budget.spent + 5000000));
+  assert.equal(currencySummary(s, "PYG").cash, r2(cash0 - 5000000));
+  assert.equal(currencySummary(s, "USD").cash, currencySummary(applyAction(seed(), { type: "contract", record: sale(FREE) }), "USD").cash, "PYG expense does not touch USD cash");
+  s = applyAction(s, { type: "work", id: "w2", patch: { progress: 100 } });
+  assert.equal(projectStatus(s).progress.value, Math.round(15 + 35 + 20 * 0.12 + 20 * 0.04));
+});
+
+test("Panel: company financial blocks are gated by role; roles without finance do not see them", () => {
+  for (const r of ["sales", "buildings", "viewer"]) assert.equal(ROLE_DEFAULTS[r].modules.finans, "none", r);
+  assert.equal(ROLE_DEFAULTS.admin.modules.finans, "edit");
+  const home = fs.readFileSync("components/capitel/home.tsx", "utf8");
+  const mobile = fs.readFileSync("components/capitel/mobile-home.tsx", "utf8");
+  assert(/access\.fin \? \(\s*<section className="pg-fin"/.test(home), "finance table gated");
+  assert(/\{access\.fin && \(\s*<section className="pg-panel pg-chart"/.test(home), "chart gated");
+  assert(/\{access\.fin && \(\s*<section className="pgm-fin"/.test(mobile) && /\{access\.fin && \(\s*<Link href="\/caja"/.test(mobile), "mobile finance and cash gated");
+  assert(/access\.fin \? cur\.pagos/.test(home), "company payments gated");
+  assert(!/(\d{3}\.\d{3}|US\$ \d)/.test(home + mobile), "no hard-coded amounts in panel sources");
 });
 
 console.log(`${checks} Capitel Urbano suites passed.`);

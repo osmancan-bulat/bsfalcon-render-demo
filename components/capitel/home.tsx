@@ -1,250 +1,341 @@
 "use client";
-// Panel general (escritorio) de Grupo Capitel Urbano. Todos los montos salen del mismo motor e informes
-// (financialReport / salesReport, paymentRows, vencimientos) y se calculan EN LA MONEDA ELEGIDA.
-// Las monedas no se suman; la equivalencia solo usa el tipo de cambio de referencia definido por el usuario.
+// Panel general (escritorio) de Grupo Capitel Urbano. Todas las cifras salen de lib/panel.ts, que reutiliza los
+// motores existentes (financialReport, summary, paymentRows, dueItems, budgetReport, salesReport). USD y PYG se
+// muestran en filas separadas y nunca se suman. La fecha es la del escenario de la demo, no la de hoy.
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, FilePlus2, Wallet, CalendarDays, Building, Info, CircleAlert, MapPin } from "lucide-react";
+import { ArrowRight, Wallet, FilePlus2, ReceiptText, CalendarDays, Building2, HardHat, ClipboardCheck, ChevronRight } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
-import { Badge, Panel } from "../enterprise/shared";
-import { SNAPSHOT, pname, paymentRows, customerList, allCustomers, activeReceipts, installmentList, projectProgress } from "@/lib/enterprise";
-import { financialReport, salesReport } from "@/lib/reports";
-import { PORTFOLIO, COMPANY } from "@/lib/portfolio";
-import { money, compact, date, moneyIn } from "@/lib/data";
-import { unitShort, units } from "@/lib/units";
-import { CURRENCIES, CURRENCY_LABEL, DEFAULT_FX, toPyg, toUsd } from "@/lib/currency";
-import { isDelivered } from "@/lib/aftersales";
-import { dueItems, dueSummary } from "@/lib/vencimientos";
+import { CURRENCIES, type Currency } from "@/lib/currency";
+import { date, moneyIn } from "@/lib/data";
 import { buildingSummary, seedBuildings } from "@/lib/buildings";
-import { inCurrency } from "./use-in-currency";
+import { DEMO_DATE, WINDOWS, currencySummary, collectionSeries, dueBoard, dueKind, projectStatus, type DueWindow } from "@/lib/panel";
+import type { DueItem } from "@/lib/vencimientos";
 
-const MONTH_END = "2026-11-30";
+/** Monto abreviado en una moneda dada (no depende de la vista activa). */
+export function short(n: number, c: Currency) {
+  const nf = (d: number) => new Intl.NumberFormat("es-PY", { maximumFractionDigits: d });
+  if (c === "PYG") {
+    if (Math.abs(n) >= 1e9) return `₲ ${nf(2).format(n / 1e9)} mil M`;
+    if (Math.abs(n) >= 1e6) return `₲ ${nf(1).format(n / 1e6)} M`;
+    return moneyIn(n, c);
+  }
+  if (Math.abs(n) >= 1e6) return `US$ ${nf(2).format(n / 1e6)} M`;
+  return moneyIn(Math.round(n), c);
+}
+export const dayMonth = (iso: string) => date(iso).replace(/ \d{4}$/, "");
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1]}${ym.endsWith("-01") ? ` ${ym.slice(2, 4)}` : ""}`;
+export const totalsText = (t: Partial<Record<Currency, number>>) =>
+  CURRENCIES.filter((c) => t[c]).map((c) => moneyIn(t[c]!, c)).join(" · ") || "—";
+
+export function usePanelAccess() {
+  const auth = useAuthOptional();
+  const can = (m: Parameters<NonNullable<typeof auth>["can"]>[0]) => !auth || auth.can(m, "view");
+  return {
+    fin: can("finans"),
+    collect: can("tahsilat") || can("finans"),
+    works: can("hakedis") || can("santiye"),
+    building: can("edificio"),
+  };
+}
 
 export default function CapitelHome() {
   const { state, currency, setCurrency, setProject } = useApp();
-  const auth = useAuthOptional();
-  const showFin = !auth || auth.can("finans", "view");
-  const fx = state.fx ?? DEFAULT_FX;
-
-  // ---- Moneda elegida ----
-  const fin = financialReport(state, { project: "all" });
-  const rows = paymentRows(state);
-  const people = new Map(customerList(state).map((c) => [c.id, c]));
-  const open = rows.filter((r) => r.remaining > 0);
-  const overdue = open.filter((r) => r.due < SNAPSHOT).sort((a, b) => a.due.localeCompare(b.due));
-  const thisMonth = open.filter((r) => r.due >= SNAPSHOT && r.due <= MONTH_END);
-  const sumOf = (xs: { remaining: number }[]) => xs.reduce((a, r) => a + r.remaining, 0);
-  const insById = new Map(installmentList(state).map((i) => [i.id, i]));
-  const recent = [
-    ...activeReceipts(state)
-      .filter((r) => insById.has(r.installmentId))
-      .map((r) => ({ id: r.id, date: r.date, amount: r.amount, who: insById.get(r.installmentId)!.customerId, what: insById.get(r.installmentId)!.kind === "Pago intermedio" ? "Pago intermedio" : "Cobro de cuota" })),
-    ...state.depositPayments.filter((d) => !d.reversal && people.has(d.customerId)).map((d) => ({ id: d.id, date: d.date, amount: d.amount, who: d.customerId, what: "Anticipo" })),
-  ]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 6);
-
-  // ---- Inventario físico (independiente de la moneda) ----
-  const sold = allCustomers(state);
-  const t = inCurrency(null, () => salesReport(state, { project: "luzzo" }).total);
-  const delivered = sold.filter((c) => c.project === "luzzo" && isDelivered(state.aftersales, c.id)).length;
-  const stock = { total: t.total, available: t.available, reserved: t.reserved + t.inSigning, sold: t.sold - delivered, delivered };
-  const parking = units.filter((u) => u.project === "luzzo" && u.parking).length;
-
-  // ---- Cartera por moneda (cada fila en su moneda) ----
-  const byCur = CURRENCIES.map((c) =>
-    inCurrency(c, () => {
-      const f = financialReport(state, { project: "all" });
-      const od = paymentRows(state).filter((r) => r.remaining > 0 && r.due < SNAPSHOT);
-      return { c, contracts: customerList(state).length, contracted: f.contracted, collected: f.collected, balance: f.balance, overdue: od.reduce((a, r) => a + r.remaining, 0) };
-    }),
-  );
-
-  const dues = dueSummary(dueItems(state));
+  const access = usePanelAccess();
+  const sums = useMemo(() => CURRENCIES.map((c) => currencySummary(state, c)), [state]);
+  const board = useMemo(() => dueBoard(state), [state]);
+  const luzzo = useMemo(() => projectStatus(state), [state]);
+  const [chartCur, setChartCur] = useState<Currency>(currency);
+  const series = useMemo(() => collectionSeries(state, chartCur), [state, chartCur]);
   const b = state.buildings ?? seedBuildings;
   const bs = buildingSummary(b, b.buildings[0].id);
-  const progress = projectProgress(state, "luzzo");
-  const planned = PORTFOLIO.filter((p) => p.status === "En planificación");
+  const go = (c: Currency) => () => setCurrency(c);
 
   return (
-    <div className="bg-home cu-home">
-      <header className="bg-hero">
-        <img className="bg-hero-img" src="/images/capitel/fachada-ok.webp" alt="Fachada de LUZZO (imagen oficial de Grupo Capitel Urbano)" />
-        <div className="bg-hero-shade" />
-        <div className="bg-hero-body">
-          <span className="bg-eyebrow">{date(SNAPSHOT)} · Centro de Gestión Integral · Ciudad del Este</span>
-          <h1>Grupo Capitel Urbano</h1>
+    <div className="pg">
+      <header className="pg-head">
+        <div>
+          <h1>Panel general</h1>
           <p>
-            Obra, ventas, cuotas, vencimientos y administración de edificios en un solo lugar. Datos publicados de LUZZO y
-            fotos oficiales; ventas, cobros y finanzas son <b>datos de demostración</b>.
+            Grupo Capitel Urbano · <span className="pg-demo-date">Fecha de la demo: {date(DEMO_DATE)}</span> · escenario fijo con datos de ejemplo
           </p>
-          <nav className="bg-hero-actions" aria-label="Acciones rápidas">
-            <Link className="btn primary" href="/unidades"><FilePlus2 size={15} /> Elegir unidad y vender</Link>
-            <Link className="btn ghost-light" href="/cobros"><Wallet size={15} /> Registrar cobro</Link>
-            <Link className="btn ghost-light" href="/vencimientos"><CalendarDays size={15} /> Vencimientos</Link>
-            <Link className="btn ghost-light" href="/edificios"><Building size={15} /> Edificios</Link>
-          </nav>
         </div>
-        <span className="bg-img-tag">Imagen oficial · {COMPANY.web}</span>
+        <nav className="pg-actions" aria-label="Acciones rápidas">
+          {access.collect && <Link className="pg-btn gold" href="/cobros"><Wallet size={16} /> Registrar cobro</Link>}
+          <Link className="pg-btn" href="/unidades" onClick={() => setProject("luzzo")}><FilePlus2 size={16} /> Nueva venta</Link>
+          {access.fin && <Link className="pg-btn" href="/presupuestos"><ReceiptText size={16} /> Registrar gasto</Link>}
+          <Link className="pg-btn" href="/vencimientos"><CalendarDays size={16} /> Vencimientos</Link>
+        </nav>
       </header>
 
-      <section className="bg-stock" aria-label="Inventario de LUZZO">
-        <div className="bg-stock-lead">
-          <b>{stock.total}</b>
-          <span>Departamentos LUZZO<small>20 × 1 dorm. · 40 × 2 dorm. (publicado)</small></span>
-        </div>
-        <div className="bg-stock-lead">
-          <b>{parking}</b>
-          <span>Cocheras<small>numeración y asignación de ejemplo</small></span>
-        </div>
-        <div className="bg-stock-bar">
-          <div className="bg-bar" role="img" aria-label={`Disponibles ${stock.available}, reservadas ${stock.reserved}, vendidas ${stock.sold}, entregadas ${stock.delivered}`}>
-            <i className="s-av" style={{ flex: stock.available }} />
-            <i className="s-re" style={{ flex: stock.reserved }} />
-            <i className="s-so" style={{ flex: stock.sold }} />
-            <i className="s-de" style={{ flex: stock.delivered }} />
+      {access.fin ? (
+        <section className="pg-fin" aria-label="Finanzas por moneda">
+          <div className="pg-fin-head">
+            <h2>Finanzas por moneda</h2>
+            <small>Cada fila en su moneda · USD y PYG no se suman</small>
           </div>
-          <ul>
-            <li><i className="s-av" /> Disponibles <b>{stock.available}</b></li>
-            <li><i className="s-re" /> Reservadas / en firma <b>{stock.reserved}</b></li>
-            <li><i className="s-so" /> Vendidas <b>{stock.sold}</b></li>
-            <li><i className="s-de" /> Entregadas <b>{stock.delivered}</b></li>
-          </ul>
-        </div>
-      </section>
-
-      {!showFin && <p className="sec-info">Los indicadores financieros de la empresa están ocultos para su rol. Las pantallas permitidas aparecen en el menú.</p>}
-      {showFin && (
-        <>
-          <div className="bg-cur-note">
-            <Info size={14} /> Montos calculados con contratos en <b>{CURRENCY_LABEL[currency]}</b>. La otra moneda no se suma: cámbiela en la barra superior.
+          <div className="pg-fin-table" role="table">
+            <div className="pg-fin-row pg-fin-labels" role="row">
+              <span role="columnheader">Moneda</span>
+              <span role="columnheader">Contratado</span>
+              <span role="columnheader">Cobrado</span>
+              <span role="columnheader">Saldo por cobrar</span>
+              <span role="columnheader">Vencido</span>
+              <span role="columnheader">Cobrado en {MONTHS[Number(DEMO_DATE.slice(5, 7)) - 1]}.</span>
+              <span role="columnheader">Caja y bancos</span>
+            </div>
+            {sums.map((x) => (
+              <div className="pg-fin-row" role="row" key={x.currency}>
+                <span role="cell" className="pg-cur"><b>{x.currency}</b><small>{x.contracts} contratos</small></span>
+                <Link role="cell" data-l="Contratado" href="/contratos" onClick={go(x.currency)}><b>{short(x.contracted, x.currency)}</b><small>precio de contratos firmados</small></Link>
+                <Link role="cell" data-l="Cobrado" href="/cuentas-corrientes" onClick={go(x.currency)}>
+                  <b>{short(x.collected, x.currency)}</b>
+                  <small>{x.contracted ? Math.round((x.collected / x.contracted) * 100) : 0} % del contratado</small>
+                  <i className="pg-meter"><i style={{ width: `${x.contracted ? Math.min(100, (x.collected / x.contracted) * 100) : 0}%` }} /></i>
+                </Link>
+                <Link role="cell" data-l="Saldo por cobrar" href="/cuentas-corrientes" onClick={go(x.currency)}><b>{short(x.balance, x.currency)}</b><small>incluye saldo contra entrega</small></Link>
+                <Link role="cell" data-l="Vencido" href="/cobros?estado=Vencida" onClick={go(x.currency)} className={x.overdue ? "bad" : ""}>
+                  <b>{x.overdue ? moneyIn(x.overdue, x.currency) : "Sin atrasos"}</b>
+                  <small>{x.overdue ? `${x.overdueCount} pagos · ${x.overdueClients} clientes` : "al " + dayMonth(DEMO_DATE)}</small>
+                </Link>
+                <Link role="cell" data-l="Cobrado en el mes de la demo" href="/cobros" onClick={go(x.currency)}>
+                  <b>{short(x.monthCollected, x.currency)}</b>
+                  <small>vence en el mes {short(x.monthExpected, x.currency)} · falta {short(x.monthPending, x.currency)}</small>
+                </Link>
+                <Link role="cell" data-l="Caja y bancos" href="/caja" onClick={go(x.currency)}><b>{short(x.cash, x.currency)}</b><small>saldo calculado de caja</small></Link>
+              </div>
+            ))}
           </div>
-          <section className="bg-kpis">
-            <Link href="/contratos" className="bg-kpi"><span>Total contratado</span><b>{compact(fin.contracted)}</b><small>{people.size} contratos · {currency}</small></Link>
-            <Link href="/cobros" className="bg-kpi pos"><span>Cobrado</span><b>{compact(fin.collected)}</b><small>{Math.round(fin.collectionRate * 100)} % del contratado</small><div className="progress"><i style={{ width: `${fin.collectionRate * 100}%` }} /></div></Link>
-            <Link href="/cuentas-corrientes" className="bg-kpi"><span>Saldo por cobrar</span><b>{compact(fin.balance)}</b><small>incluye saldo contra entrega</small></Link>
-            <Link href="/cobros" className="bg-kpi"><span>Esperado este mes</span><b>{money(sumOf(thisMonth))}</b><small>{thisMonth.length} pagos · 15–30 nov</small></Link>
-            <Link href="/cobros?estado=Vencida" className="bg-kpi danger"><span>Cuotas vencidas</span><b>{money(sumOf(overdue))}</b><small>{new Set(overdue.map((r) => r.customerId)).size} clientes · {overdue.length} pagos</small></Link>
-          </section>
-        </>
+        </section>
+      ) : (
+        <p className="pg-note">Los indicadores financieros de la empresa no están habilitados para su rol.</p>
       )}
 
-      <div className="bg-row">
-        <Panel title="Centro de Vencimientos" subtitle="Cuotas, impuestos, vehículos, proveedores, contratos y edificio" className="cu-due-mini">
-          <div className="cu-due-counts">
-            <Link href="/vencimientos?ver=Vencidos" className="bad"><b>{dues.overdue.length}</b><span>Vencidos</span></Link>
-            <Link href="/vencimientos?ver=Hoy"><b>{dues.today.length}</b><span>Hoy</span></Link>
-            <Link href="/vencimientos?ver=Próximos 7 días"><b>{dues.week.length}</b><span>Próximos 7 días</span></Link>
-            <Link href="/vencimientos?ver=Próximos 30 días"><b>{dues.month.length}</b><span>Próximos 30 días</span></Link>
-          </div>
-          <ul className="fh-list">
-            {[...dues.overdue, ...dues.today, ...dues.week].slice(0, 6).map((d) => (
-              <li key={d.id}>
-                <span className={`fh-date ${d.due < SNAPSHOT ? "red" : ""}`}>{date(d.due).replace(/ \d{4}$/, "")}</span>
-                <span><b>{d.title}</b><small>{d.cat} · {d.owner}</small></span>
-                {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em>—</em>}
-              </li>
-            ))}
-          </ul>
-          <Link className="e-text-link" href="/vencimientos">Abrir el Centro de Vencimientos <ArrowRight size={14} /></Link>
-        </Panel>
-        {showFin && (
-          <Panel title="Cartera por moneda" subtitle="Cada fila en su propia moneda · no se suman">
-            <div className="e-table-wrap">
-              <table className="bg-cur-table">
-                <thead><tr><th>Moneda</th><th className="numeric">Contratado</th><th className="numeric">Cobrado</th><th className="numeric">Saldo</th><th className="numeric">Vencido</th></tr></thead>
-                <tbody>
-                  {byCur.map((r) => (
-                    <tr key={r.c} className={r.c === currency ? "on" : ""}>
-                      <td><button type="button" className="e-text-link" onClick={() => setCurrency(r.c)}>{r.c}</button><small>{r.contracts} contratos</small></td>
-                      <td className="numeric">{moneyIn(r.contracted, r.c)}</td>
-                      <td className="numeric">{moneyIn(r.collected, r.c)}</td>
-                      <td className="numeric">{moneyIn(r.balance, r.c)}<small>≈ {r.c === "USD" ? moneyIn(Math.round(toPyg(r.balance, r.c, fx)), "PYG") : moneyIn(Math.round(toUsd(r.balance, r.c, fx)), "USD")}</small></td>
-                      <td className="numeric">{r.overdue ? <em className="neg">{moneyIn(r.overdue, r.c)}</em> : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="fc-note">≈ equivalencia informativa con el tipo de cambio de referencia del {date(fx.date)}: 1 USD = ₲ {fx.PYG.toLocaleString("es-PY")} (se cambia en Configuración; no hay cotización automática).</p>
-          </Panel>
+      <DueBoardPanel board={board} access={access} />
+
+      <div className="pg-grid">
+        {access.fin && (
+          <section className="pg-panel pg-chart" aria-label="Cobranza mensual">
+            <header>
+              <div>
+                <h2>Cobranza mensual</h2>
+                <small>Cobrado en los últimos 6 meses y pendiente en los próximos 6 · {chartCur}</small>
+              </div>
+              <div className="pg-seg" role="group" aria-label="Moneda del gráfico">
+                {CURRENCIES.map((c) => (
+                  <button key={c} type="button" aria-pressed={chartCur === c} className={chartCur === c ? "on" : ""} onClick={() => setChartCur(c)}>{c}</button>
+                ))}
+              </div>
+            </header>
+            <CollectionChart points={series.points} currency={chartCur} />
+            <p className="pg-foot">
+              Cobrado: ingresos registrados por mes (los cobros anulados se descuentan en el mes de la anulación). Pendiente: saldo de cuotas y anticipos con vencimiento en el mes, desde la fecha de la demo.
+              {series.overdue > 0 && <> Vencido no incluido: <b>{moneyIn(series.overdue, chartCur)}</b>.</>}
+            </p>
+          </section>
+        )}
+        {access.works && (
+          <section className="pg-panel" aria-label="Pendientes de aprobación">
+            <header><div><h2>Pendientes de aprobación</h2><small>Certificados y compras de LUZZO</small></div></header>
+            <ul className="pg-list">
+              {luzzo.pending.map((p) => (
+                <li key={p.id}>
+                  <Link href="/certificaciones">
+                    <span className="pg-chip">{p.type === "Certificado de obra" ? "Cert." : "Compra"}</span>
+                    <span><b>{p.id} · {p.company}</b></span>
+                    <em>{moneyIn(p.amount, p.currency)}</em>
+                  </Link>
+                </li>
+              ))}
+              {luzzo.pending.length === 0 && <li className="pg-empty">No hay solicitudes pendientes.</li>}
+            </ul>
+          </section>
         )}
       </div>
 
-      <section className="bg-projects cu-projects">
-        <article className="bg-pcard">
-          <div className="bg-pcard-img">
-            <img src="/images/capitel/fachada-hum-1.webp" alt="LUZZO al atardecer (imagen oficial)" loading="lazy" />
-            <span className="bg-img-tag">Imagen oficial</span>
-          </div>
-          <div className="bg-pcard-body">
+      <div className="pg-grid pg-grid-b">
+        <section className="pg-panel pg-project" aria-label="Estado de LUZZO">
+          <Link href="/luzzo" className="pg-project-img" onClick={() => setProject("luzzo")} aria-label="Abrir el centro del proyecto LUZZO">
+            <img src="/images/capitel/fachada-hum-1.webp" alt="LUZZO · imagen oficial" loading="lazy" />
+            <span>Imagen oficial</span>
+          </Link>
+          <div className="pg-project-body">
             <header>
-              <img className="cu-luzzo-logo" src="/images/capitel/luzzo-logo.png" alt="LUZZO" />
-              <Badge tone="info">En obra · venta en pozo</Badge>
+              <img className="pg-luzzo" src="/images/capitel/luzzo-logo.png" alt="LUZZO" />
+              <span className="pg-tag">En obra · entrega a confirmar</span>
             </header>
-            <p><MapPin size={13} /> Calle José Bozzano, Barrio Boquerón · 13 niveles · 60 departamentos · 60 cocheras</p>
-            <div className="bg-bar small" aria-hidden>
-              <i className="s-av" style={{ flex: stock.available }} /><i className="s-re" style={{ flex: stock.reserved }} /><i className="s-so" style={{ flex: stock.sold }} /><i className="s-de" style={{ flex: stock.delivered }} />
+            <div className="pg-stock" role="img" aria-label={`Vendidas ${luzzo.stock.sold}, reservadas o en firma ${luzzo.stock.reserved}, disponibles ${luzzo.stock.available}, entregadas ${luzzo.stock.delivered}`}>
+              <i className="so" style={{ flex: luzzo.stock.sold }} />
+              <i className="de" style={{ flex: luzzo.stock.delivered }} />
+              <i className="re" style={{ flex: luzzo.stock.reserved }} />
+              <i className="av" style={{ flex: luzzo.stock.available }} />
             </div>
-            <small className="muted">{stock.available} disponibles · {stock.reserved} reservadas/en firma · {stock.sold} vendidas · avance de obra {progress} % (ejemplo) · entrega a confirmar</small>
-            <div className="bg-pcard-actions">
-              <Link className="btn primary" href="/luzzo" onClick={() => setProject("luzzo")}>Centro del proyecto <ArrowRight size={14} /></Link>
-              <Link className="btn" href="/unidades" onClick={() => setProject("luzzo")}>Departamentos y cocheras</Link>
+            <ul className="pg-stock-legend">
+              <li><i className="so" /> Vendidas <b>{luzzo.stock.sold}</b></li>
+              <li><i className="re" /> Reservadas / en firma <b>{luzzo.stock.reserved}</b></li>
+              <li><i className="av" /> Disponibles <b>{luzzo.stock.available}</b></li>
+              <li>Cocheras vinculadas <b>{luzzo.parking.linked} / {luzzo.parking.total}</b></li>
+            </ul>
+            <div className="pg-two">
+              <div>
+                <span className="pg-k"><HardHat size={14} /> Avance de obra</span>
+                <b className="pg-big">{luzzo.progress.value ?? "—"} %</b>
+                <small>Ponderado de {luzzo.progress.packages} rubros (pesos {luzzo.progress.weight} %)</small>
+                <ul className="pg-packages">
+                  {luzzo.packages.map((p) => (
+                    <li key={p.id} title={`${p.name} · ${p.progress} % · peso ${p.weight} %`}>
+                      <span>{p.name.split(" · ")[0]}</span>
+                      <i className="pg-meter"><i style={{ width: `${p.progress}%` }} /></i>
+                      <em>{p.progress} %</em>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {access.works && (
+                <div>
+                  <span className="pg-k">Presupuesto de obra</span>
+                  <b className="pg-big">{short(luzzo.budget.spent, "PYG")}</b>
+                  <small>ejecutado de {short(luzzo.budget.budget, "PYG")} ({Math.round(luzzo.budget.usedRate * 100)} %)</small>
+                  <i className="pg-meter wide"><i style={{ width: `${Math.min(100, luzzo.budget.usedRate * 100)}%` }} /></i>
+                  <small>Aprobado sin pagar: {short(luzzo.budget.committed, "PYG")}</small>
+                </div>
+              )}
             </div>
+            <Link className="pg-btn dark" href="/luzzo" onClick={() => setProject("luzzo")}>Centro del proyecto LUZZO <ArrowRight size={15} /></Link>
           </div>
-        </article>
-        <div className="cu-planned">
-          {planned.map((p) => (
-            <article key={p.id}>
-              <Badge tone="neutral">{p.status}</Badge>
-              <b>{p.name}</b>
-              <small>{p.kind}. {p.facts}</small>
-            </article>
-          ))}
-          <p className="fc-note">Los proyectos 2027 y 2028 se cargarán cuando la empresa defina nombre, terreno y tipologías (Proyectos › Agregar proyecto).</p>
-        </div>
-      </section>
+        </section>
 
-      <section className="bg-bottom">
-        {showFin && (
-          <Panel title="Cuotas vencidas" subtitle={`${currency} · fecha del escenario ${date(SNAPSHOT)}`}>
-            <ul className="fh-list">
-              {overdue.slice(0, 6).map((r) => (
-                <li key={r.id}>
-                  <span className="fh-date red">{-r.days} d</span>
-                  <span><b>{people.get(r.customerId)?.name ?? r.customerId}</b><small>{r.label} · {unitShort(r.customerId)} · {pname(r.project)}</small></span>
-                  <em className="neg">{money(r.remaining)}</em>
-                </li>
-              ))}
-              {overdue.length === 0 && <li className="muted">No hay cuotas vencidas en esta moneda.</li>}
-            </ul>
-            <Link className="e-text-link" href="/cobros?estado=Vencida">Ir a cobranzas <ArrowRight size={14} /></Link>
-          </Panel>
-        )}
-        {showFin && (
-          <Panel title="Últimos movimientos" subtitle={`Cobros · ${currency}`}>
-            <ul className="fh-list">
-              {recent.map((r) => (
-                <li key={r.id}>
-                  <span className="fh-date">{date(r.date).replace(/ \d{4}$/, "")}</span>
-                  <span><b>{people.get(r.who)?.name ?? r.who}</b><small>{r.what} · {unitShort(r.who)}</small></span>
-                  <em className="pos">{money(r.amount)}</em>
-                </li>
-              ))}
-              {recent.length === 0 && <li className="muted">Sin movimientos registrados en esta moneda.</li>}
-            </ul>
-          </Panel>
-        )}
-        <Panel title="Administración de edificios" subtitle="LUZZO después de la entrega · escenario futuro simulado">
-          <ul className="fh-list">
-            <li><span className="fh-date">{bs.units}</span><span><b>Unidades en la simulación</b><small>{bs.owners} propietarios residentes · {bs.tenants} inquilinos</small></span></li>
-            <li><span className="fh-date red">{bs.morosos}</span><span><b>Unidades con expensas vencidas</b><small>{moneyIn(bs.overdue, "PYG")} pendientes</small></span></li>
-            <li><span className="fh-date">{bs.openOrders}</span><span><b>Órdenes de mantenimiento abiertas</b><small>{bs.openIncidents} incidencias abiertas</small></span></li>
-            <li><CircleAlert size={15} className="muted" /><span><b>LUZZO no está entregado</b><small>Las expensas están separadas de las cuotas de compraventa</small></span></li>
-          </ul>
-          <Link className="e-text-link" href="/edificios">Abrir Administración de edificios <ArrowRight size={14} /></Link>
-        </Panel>
-      </section>
+        <div className="pg-side">
+          {access.building && (
+            <section className="pg-panel pg-sim" aria-label="Administración de edificios · escenario futuro">
+              <header>
+                <div><h2><Building2 size={16} /> Administración de edificios</h2><small>Escenario futuro simulado · LUZZO aún no fue entregado</small></div>
+              </header>
+              <ul className="pg-sim-facts">
+                <li><b>{bs.units}</b><span>unidades simuladas</span></li>
+                <li><b>{bs.morosos}</b><span>con expensas vencidas</span></li>
+                <li><b>{bs.openOrders}</b><span>órdenes abiertas</span></li>
+              </ul>
+              <p>Expensas y gastos del consorcio quedan fuera de las finanzas de la constructora. {board.building.overdue + board.building.next30} vencimientos del edificio se ven solo en ese espacio.</p>
+              <Link className="pg-btn" href="/edificios">Abrir el espacio Edificios <ArrowRight size={15} /></Link>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
+}
+
+type Board = ReturnType<typeof dueBoard>;
+type Access = ReturnType<typeof usePanelAccess>;
+
+export function DueBoardPanel({ board, access, compactView = false }: { board: Board; access: Access; compactView?: boolean }) {
+  const [w, setW] = useState<DueWindow>(board.windows.vencidos.items.length ? "vencidos" : "7");
+  const cur = board.windows[w];
+  const cobros = access.collect ? cur.cobros : [];
+  const pagos = access.fin ? cur.pagos : cur.pagos.filter((d) => dueKind(d) === "aviso");
+  const count = (id: DueWindow) => (access.collect ? board.windows[id].cobros.length : 0) + (access.fin ? board.windows[id].pagos.length : board.windows[id].pagos.filter((d) => dueKind(d) === "aviso").length);
+  const max = compactView ? 3 : 5;
+  const ver = { vencidos: "Vencidos", hoy: "Hoy", "7": "Próximos 7 días", "30": "Próximos 30 días" }[w];
+  return (
+    <section className={`pg-panel pg-due ${compactView ? "compact" : ""}`} aria-label="Vencimientos">
+      <header>
+        <div><h2>Vencimientos</h2><small>Al {date(DEMO_DATE)} (fecha de la demo)</small></div>
+        <Link className="pg-link" href={`/vencimientos?ver=${encodeURIComponent(ver)}`}>Ver todos <ChevronRight size={14} /></Link>
+      </header>
+      <div className="pg-tabs" role="tablist" aria-label="Período">
+        {WINDOWS.map((x) => (
+          <button key={x.id} type="button" role="tab" aria-label={`${x.label} (${x.hint}): ${count(x.id)}`} aria-selected={w === x.id} className={`${w === x.id ? "on" : ""} ${x.id === "vencidos" && count(x.id) ? "bad" : ""}`} onClick={() => setW(x.id)}>
+            <b>{count(x.id)}</b>
+            <span>{x.label}</span>
+            <small>{x.hint}</small>
+          </button>
+        ))}
+      </div>
+      <div className="pg-due-cols">
+        {access.collect && <DueColumn title="A cobrar · clientes" items={cobros} totals={cur.cobroTotals} max={max} />}
+        <DueColumn title={access.fin ? "A pagar · empresa" : "Recordatorios"} items={pagos} totals={access.fin ? cur.pagoTotals : {}} max={max} />
+      </div>
+    </section>
+  );
+}
+
+function DueColumn({ title, items, totals, max }: { title: string; items: DueItem[]; totals: Partial<Record<Currency, number>>; max: number }) {
+  return (
+    <div className="pg-due-col">
+      <div className="pg-due-title"><span>{title}</span><b>{totalsText(totals)}</b></div>
+      <ul className="pg-list">
+        {items.slice(0, max).map((d) => (
+          <li key={d.id}>
+            <Link href={d.href}>
+              <span className={`pg-date ${d.due < DEMO_DATE ? "bad" : ""}`}>{dayMonth(d.due)}</span>
+              <span><b>{d.title}</b><small>{d.cat}</small></span>
+              {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}
+            </Link>
+          </li>
+        ))}
+        {items.length === 0 && <li className="pg-empty">Nada en este período.</li>}
+        {items.length > max && <li className="pg-more">y {items.length - max} más</li>}
+      </ul>
+    </div>
+  );
+}
+
+/** Barras mensuales: cobrado (sólido) y pendiente (dorado rayado). Sin librerías; escala desde 0. */
+export function CollectionChart({ points, currency, height = 220 }: { points: { month: string; actual: number | null; expected: number | null; current: boolean }[]; currency: Currency; height?: number }) {
+  const W = 640, H = height, top = 14, bottom = 26, left = 64;
+  const max = Math.max(1, ...points.map((p) => (p.actual ?? 0) + (p.expected ?? 0)));
+  const step = niceStep(max / 3);
+  const ceil = step * Math.ceil(max / step);
+  const y = (v: number) => top + (H - top - bottom) * (1 - v / ceil);
+  const bw = (W - left - 8) / points.length;
+  const [hover, setHover] = useState<number | null>(null);
+  const h = hover !== null ? points[hover] : null;
+  return (
+    <div className="pg-chart-box">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Cobranza mensual en ${currency}`} preserveAspectRatio="none">
+        <defs>
+          <pattern id="pg-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill="#f3ead4" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#c6a14b" strokeWidth="2.4" />
+          </pattern>
+        </defs>
+        {[0, 1, 2, 3].map((k) => k * step <= ceil && (
+          <g key={k}>
+            <line x1={left} x2={W} y1={y(k * step)} y2={y(k * step)} className="pg-grid-line" />
+            <text x={left - 8} y={y(k * step) + 4} textAnchor="end" className="pg-axis">{short(k * step, currency).replace("US$ ", "").replace("₲ ", "")}</text>
+          </g>
+        ))}
+        {points.map((p, i) => {
+          const x = left + i * bw + bw * 0.18, w = bw * 0.64;
+          const a = p.actual ?? 0, e = p.expected ?? 0;
+          return (
+            <g key={p.month} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0} aria-label={`${monthLabel(p.month)}: cobrado ${p.actual !== null ? moneyIn(a, currency) : "—"}, pendiente ${p.expected !== null ? moneyIn(e, currency) : "—"}`}>
+              <rect x={left + i * bw} y={top} width={bw} height={H - top - bottom} className={`pg-hit ${hover === i ? "on" : ""}`} />
+              {a > 0 && <rect x={x} y={y(a)} width={w} height={y(0) - y(a)} rx="2" className="pg-bar-actual" />}
+              {e > 0 && <rect x={x} y={y(a + e)} width={w} height={y(a) - y(a + e)} rx="2" fill="url(#pg-hatch)" className="pg-bar-expected" />}
+              <text x={left + i * bw + bw / 2} y={H - 8} textAnchor="middle" className={`pg-axis ${p.current ? "cur" : ""}`}>{monthLabel(p.month)}</text>
+            </g>
+          );
+        })}
+        {(() => {
+          const i = points.findIndex((p) => p.current);
+          const x = left + i * bw + bw;
+          return i >= 0 ? <line x1={x} x2={x} y1={top} y2={H - bottom} className="pg-today" /> : null;
+        })()}
+      </svg>
+      <div className="pg-chart-legend">
+        <span><i className="actual" /> Cobrado</span>
+        <span><i className="expected" /> Pendiente de cobro</span>
+        <span className="pg-chart-read">{h ? `${monthLabel(h.month)}: ${h.actual !== null ? `cobrado ${moneyIn(h.actual, currency)}` : ""}${h.actual !== null && h.expected !== null ? " · " : ""}${h.expected !== null ? `pendiente ${moneyIn(h.expected, currency)}` : ""}` : "Pase el cursor sobre un mes para ver el detalle"}</span>
+      </div>
+    </div>
+  );
+}
+function niceStep(v: number) {
+  const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1))));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
 }

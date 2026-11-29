@@ -1,117 +1,101 @@
 "use client";
-// Inicio móvil: pensado para el teléfono (no es la versión de escritorio achicada). Resumen financiero en la moneda
-// elegida, avisos de vencimientos, cobro rápido de cuotas, gasto rápido de obra y accesos directos.
-import { useState } from "react";
+// Inicio móvil: pensado para el teléfono del propietario. Orden: vencimientos urgentes → finanzas USD y PYG →
+// cobro y gasto rápidos → LUZZO → caja y bancos → edificios (simulación). Mismos cálculos que el escritorio (lib/panel.ts).
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Wallet, ReceiptText, FilePlus2, CalendarDays, Building, Truck, Percent, ChevronRight, Check, Bell } from "lucide-react";
+import { Wallet, ReceiptText, FilePlus2, Percent, Truck, UsersRound, ChevronRight, Check, Building2, Landmark } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
-import { SNAPSHOT, paymentRows, customerList, pname } from "@/lib/enterprise";
-import { financialReport } from "@/lib/reports";
-import { compact, money, date, moneyIn } from "@/lib/data";
+import { SNAPSHOT, paymentRows, customerList } from "@/lib/enterprise";
+import { date, money, moneyIn } from "@/lib/data";
 import { unitById } from "@/lib/units";
-import { dueItems, dueSummary } from "@/lib/vencimientos";
-
-const greeting = () => {
-  const h = new Date().getHours();
-  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
-};
+import { CURRENCIES } from "@/lib/currency";
+import { buildingSummary, seedBuildings } from "@/lib/buildings";
+import { DEMO_DATE, currencySummary, dueBoard, projectStatus } from "@/lib/panel";
+import { DueBoardPanel, usePanelAccess, short, dayMonth } from "./home";
 
 export default function MobileHome() {
-  const { state, currency, act } = useApp();
+  const { state, currency, act, setProject } = useApp();
   const auth = useAuthOptional();
-  const showFin = !auth || auth.can("finans", "view");
+  const access = usePanelAccess();
   const canCollect = !auth || auth.can("tahsilat", "edit");
   const canSpend = !auth || auth.can("finans", "edit");
-  const fin = financialReport(state, { project: "all" });
-  const all = paymentRows(state).filter((r) => r.remaining > 0);
-  // Mismo criterio que el panel de escritorio: cuotas, pagos intermedios y anticipos vencidos
-  const overdueAll = all.filter((r) => r.due < SNAPSHOT);
-  const rows = all.filter((r) => r.installmentId);
+  const sums = useMemo(() => CURRENCIES.map((c) => currencySummary(state, c)), [state]);
+  const board = useMemo(() => dueBoard(state), [state]);
+  const luzzo = useMemo(() => projectStatus(state), [state]);
+  const b = state.buildings ?? seedBuildings;
+  const bs = buildingSummary(b, b.buildings[0].id);
+
+  // Cobro rápido: cuotas en la moneda activa (el recibo se emite en la moneda del contrato)
+  const rows = paymentRows(state).filter((r) => r.remaining > 0 && r.installmentId);
   const people = new Map(customerList(state).map((c) => [c.id, c.name]));
-  const overdue = rows.filter((r) => r.due < SNAPSHOT);
-  const next = rows.filter((r) => r.due >= SNAPSHOT).sort((a, b) => a.due.localeCompare(b.due));
-  const dues = dueSummary(dueItems(state));
+  const quick = [...rows.filter((r) => r.due < SNAPSHOT), ...rows.filter((r) => r.due >= SNAPSHOT)].slice(0, 4);
   const [pay, setPay] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [ref, setRef] = useState("");
   const [expense, setExpense] = useState({ open: false, name: "", company: "", amount: "" });
-  const quick = [...overdue.sort((a, b) => a.due.localeCompare(b.due)), ...next].slice(0, 5);
+  const [tool, setTool] = useState<"cobro" | "gasto" | null>(null);
 
   return (
-    <div className="cu-mhome">
-      <section className="cu-mhello">
-        <small>{date(SNAPSHOT)} · Ciudad del Este</small>
-        <h1>{greeting()}{auth?.user && !auth.user.email.endsWith("@presentacion.test") ? `, ${auth.user.name.split(" ")[0]}` : ""}</h1>
-        <p>Grupo Capitel Urbano · Centro de Gestión</p>
+    <div className="pgm">
+      <section className="pgm-hello">
+        <h1>Panel general</h1>
+        <small>Fecha de la demo: {date(DEMO_DATE)} · datos de ejemplo</small>
       </section>
 
-      {showFin && (
-        <section className="cu-mcards" aria-label={`Resumen financiero en ${currency}`}>
-          <Link href="/cobros" className="cu-mcard"><span>Cobrado</span><b>{compact(fin.collected)}</b><small>{Math.round(fin.collectionRate * 100)} % · {currency}</small></Link>
-          <Link href="/cobros?estado=Vencida" className="cu-mcard bad"><span>Vencido</span><b>{money(overdueAll.reduce((a, r) => a + r.remaining, 0))}</b><small>{overdueAll.length} pagos · {new Set(overdueAll.map((r) => r.customerId)).size} clientes</small></Link>
-          <Link href="/cuentas-corrientes" className="cu-mcard"><span>Saldo por cobrar</span><b>{compact(fin.balance)}</b><small>{people.size} contratos</small></Link>
-        </section>
-      )}
+      <DueBoardPanel board={board} access={access} compactView />
 
-      <section className="cu-msection">
-        <header><h2><Bell size={16} /> Avisos</h2><Link href="/vencimientos">Ver todo <ChevronRight size={14} /></Link></header>
-        <div className="cu-mchips">
-          <Link href="/vencimientos?ver=Vencidos" className="bad"><b>{dues.overdue.length}</b> vencidos</Link>
-          <Link href="/vencimientos?ver=Hoy"><b>{dues.today.length}</b> hoy</Link>
-          <Link href="/vencimientos?ver=Próximos 7 días"><b>{dues.week.length}</b> en 7 días</Link>
-        </div>
-        <ul className="cu-mlist">
-          {dues.alerts.slice(0, 5).map((d) => (
-            <li key={d.id}>
-              <Link href={d.href}>
-                <span className={`cu-mdate ${d.due < SNAPSHOT ? "bad" : ""}`}>{date(d.due).replace(/ \d{4}$/, "")}</span>
-                <span><b>{d.title}</b><small>{d.cat}</small></span>
-                {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : null}
-              </Link>
-            </li>
+      {access.fin && (
+        <section className="pgm-fin" aria-label="Finanzas por moneda">
+          {sums.map((x) => (
+            <article key={x.currency}>
+              <header><b>{x.currency}</b><small>{x.contracts} contratos · no se suma con la otra moneda</small></header>
+              <dl>
+                <Link href="/cobros?estado=Vencida" className={x.overdue ? "bad" : ""}><dt>Vencido</dt><dd>{x.overdue ? moneyIn(x.overdue, x.currency) : "Sin atrasos"}</dd></Link>
+                <Link href="/cuentas-corrientes"><dt>Cobrado</dt><dd>{short(x.collected, x.currency)}</dd></Link>
+                <Link href="/cuentas-corrientes"><dt>Saldo por cobrar</dt><dd>{short(x.balance, x.currency)}</dd></Link>
+                <Link href="/cobros" className="wide"><dt>Cobrado en nov. · vence en el mes</dt><dd>{short(x.monthCollected, x.currency)} <em>de {short(x.monthExpected, x.currency)}</em></dd></Link>
+              </dl>
+            </article>
           ))}
-        </ul>
-      </section>
-
-      {canCollect && (
-        <section className="cu-msection">
-          <header><h2><Wallet size={16} /> Cobro rápido</h2><small>{currency}</small></header>
-          <ul className="cu-mlist">
-            {quick.map((r) => (
-              <li key={r.id} className={pay === r.id ? "open" : ""}>
-                <button type="button" onClick={() => { setPay(pay === r.id ? null : r.id); setAmount(String(r.remaining)); setRef(""); }}>
-                  <span className={`cu-mdate ${r.due < SNAPSHOT ? "bad" : ""}`}>{date(r.due).replace(/ \d{4}$/, "")}</span>
-                  <span><b>{people.get(r.customerId) ?? r.customerId}</b><small>Depto. {unitById(r.customerId)?.label} · {r.label}</small></span>
-                  <em>{money(r.remaining)}</em>
-                </button>
-                {pay === r.id && (
-                  <form
-                    className="cu-mpay"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (act({ type: "receipt", installmentId: r.installmentId!, amount: Number(amount.replace(",", ".")), method: "Transferencia bancaria", reference: ref })) setPay(null);
-                    }}
-                  >
-                    <label>Monto ({currency})<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
-                    <label>Comprobante<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="N.º de transferencia" required /></label>
-                    <button className="btn primary" type="submit"><Check size={15} /> Registrar cobro</button>
-                    <small>Un monto menor al saldo queda como pago parcial. El recibo se emite en {currency}.</small>
-                  </form>
-                )}
-              </li>
-            ))}
-            {quick.length === 0 && <li className="muted">No hay cuotas pendientes en {currency}.</li>}
-          </ul>
         </section>
       )}
 
-      {canSpend && (
-        <section className="cu-msection">
-          <header><h2><ReceiptText size={16} /> Gasto rápido de obra</h2><small>PYG · LUZZO</small></header>
-          {!expense.open ? (
-            <button className="btn" type="button" onClick={() => setExpense({ ...expense, open: true })}>Registrar un gasto</button>
-          ) : (
+      {(canCollect || canSpend) && (
+        <section className="pgm-tools" aria-label="Operaciones rápidas">
+          <div className="pgm-tool-btns">
+            {canCollect && <button type="button" className={tool === "cobro" ? "on" : ""} aria-expanded={tool === "cobro"} onClick={() => setTool(tool === "cobro" ? null : "cobro")}><Wallet size={18} /> Cobro rápido</button>}
+            {canSpend && <button type="button" className={tool === "gasto" ? "on" : ""} aria-expanded={tool === "gasto"} onClick={() => setTool(tool === "gasto" ? null : "gasto")}><ReceiptText size={18} /> Gasto de obra</button>}
+          </div>
+          {tool === "cobro" && (
+            <ul className="pg-list pgm-quick">
+              {quick.map((r) => (
+                <li key={r.id} className={pay === r.id ? "open" : ""}>
+                  <button type="button" onClick={() => { setPay(pay === r.id ? null : r.id); setAmount(String(r.remaining)); setRef(""); }}>
+                    <span className={`pg-date ${r.due < SNAPSHOT ? "bad" : ""}`}>{dayMonth(r.due)}</span>
+                    <span><b>{people.get(r.customerId) ?? r.customerId}</b><small>Depto. {unitById(r.customerId)?.label} · {r.label}</small></span>
+                    <em>{money(r.remaining)}</em>
+                  </button>
+                  {pay === r.id && (
+                    <form
+                      className="cu-mpay"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (act({ type: "receipt", installmentId: r.installmentId!, amount: Number(amount.replace(",", ".")), method: "Transferencia bancaria", reference: ref })) setPay(null);
+                      }}
+                    >
+                      <label>Monto ({currency})<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
+                      <label>Comprobante<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="N.º de transferencia" required /></label>
+                      <button className="btn primary" type="submit"><Check size={15} /> Registrar cobro</button>
+                      <small>Un monto menor al saldo queda como pago parcial. El recibo se emite en {currency}.</small>
+                    </form>
+                  )}
+                </li>
+              ))}
+              {quick.length === 0 && <li className="pg-empty">No hay cuotas pendientes en {currency}. Cambie la moneda arriba.</li>}
+            </ul>
+          )}
+          {tool === "gasto" && (
             <form
               className="cu-mpay"
               onSubmit={(e) => {
@@ -124,26 +108,46 @@ export default function MobileHome() {
               <label>Proveedor<input value={expense.company} onChange={(e) => setExpense({ ...expense, company: e.target.value })} required /></label>
               <label>Monto (₲)<input inputMode="numeric" value={expense.amount} onChange={(e) => setExpense({ ...expense, amount: e.target.value })} required /></label>
               <button className="btn primary" type="submit"><Check size={15} /> Guardar gasto</button>
-              <small>Se registra pagado hoy en Caja y en el presupuesto de LUZZO.</small>
+              <small>Se registra pagado en la fecha de la demo, en Caja y en el presupuesto de LUZZO.</small>
             </form>
           )}
         </section>
       )}
 
-      <section className="cu-mgrid" aria-label="Accesos directos">
-        <Link href="/unidades"><FilePlus2 size={20} /><span>Nueva venta</span></Link>
-        <Link href="/vencimientos"><CalendarDays size={20} /><span>Vencimientos</span></Link>
-        <Link href="/impuestos"><Percent size={20} /><span>Impuestos</span></Link>
-        <Link href="/vehiculos"><Truck size={20} /><span>Vehículos</span></Link>
-        <Link href="/edificios"><Building size={20} /><span>Edificio</span></Link>
-        <Link href="/clientes"><Wallet size={20} /><span>Clientes</span></Link>
-      </section>
-
-      <Link href="/luzzo" className="cu-mproject">
-        <img src="/images/capitel/fachada-hum-2.webp" alt="LUZZO (imagen oficial)" loading="lazy" />
-        <span><b>LUZZO</b><small>Barrio Boquerón · centro del proyecto</small></span>
-        <ChevronRight size={18} />
+      <Link href="/luzzo" className="pgm-project" onClick={() => setProject("luzzo")}>
+        <img src="/images/capitel/fachada-hum-1.webp" alt="LUZZO · imagen oficial" loading="lazy" />
+        <div>
+          <header><img src="/images/capitel/luzzo-logo.png" alt="LUZZO" /><ChevronRight size={18} /></header>
+          <div className="pg-stock" aria-hidden>
+            <i className="so" style={{ flex: luzzo.stock.sold }} /><i className="de" style={{ flex: luzzo.stock.delivered }} /><i className="re" style={{ flex: luzzo.stock.reserved }} /><i className="av" style={{ flex: luzzo.stock.available }} />
+          </div>
+          <p><b>{luzzo.stock.sold}</b> vendidas · <b>{luzzo.stock.reserved}</b> reservadas · <b>{luzzo.stock.available}</b> disponibles</p>
+          <p>Obra <b>{luzzo.progress.value ?? "—"} %</b>{access.works && <> · <b>{luzzo.pending.length}</b> por aprobar</>}</p>
+        </div>
       </Link>
+
+      {access.fin && (
+        <Link href="/caja" className="pgm-cash">
+          <Landmark size={18} />
+          <span><small>Caja y bancos</small>{sums.map((x) => <b key={x.currency}>{short(x.cash, x.currency)}</b>)}</span>
+          <ChevronRight size={16} />
+        </Link>
+      )}
+
+      <nav className="pgm-short" aria-label="Accesos directos">
+        <Link href="/unidades" onClick={() => setProject("luzzo")}><FilePlus2 size={18} /><span>Venta</span></Link>
+        <Link href="/clientes"><UsersRound size={18} /><span>Clientes</span></Link>
+        <Link href="/impuestos"><Percent size={18} /><span>Impuestos</span></Link>
+        <Link href="/vehiculos"><Truck size={18} /><span>Vehículos</span></Link>
+      </nav>
+
+      {access.building && (
+        <Link href="/edificios" className="pgm-sim">
+          <Building2 size={18} />
+          <span><b>Edificios · escenario futuro</b><small>Simulación: {bs.morosos} unidades con expensas vencidas · {bs.openOrders} órdenes abiertas</small></span>
+          <ChevronRight size={16} />
+        </Link>
+      )}
     </div>
   );
 }
