@@ -22,7 +22,8 @@ import CustomerPanel from "./customer-panel";
 import DraftPanel from "./draft-panel";
 import RequestPanel from "./request-panel";
 import { BarterDrawer } from "./barter";
-import { UnitDrawer, useUnitStates } from "./units-view";
+import UnitDetail from "./inventory/unit-detail";
+import { ParkingDetail } from "./inventory/parking";
 import {
   projects,
   customerList,
@@ -41,7 +42,7 @@ import { useAuthOptional } from "../security/auth";
 import { Truck } from "lucide-react";
 
 export type FileRef = {
-  type: "customer" | "draft" | "barter" | "request" | "unit";
+  type: "customer" | "draft" | "barter" | "request" | "unit" | "parking";
   id: string;
   focus?: string;
 };
@@ -357,8 +358,6 @@ export function FileHost({
   setFile: (f: FileRef | null) => void;
 }) {
   const close = () => setFile(null);
-  const projectId = file?.type === "unit" ? file.id.split("-")[0] : "";
-  const { map } = useUnitStates(projectId);
   return (
     <>
       {file?.type === "customer" && (
@@ -384,21 +383,17 @@ export function FileHost({
         id={file?.type === "barter" ? file.id : null}
         onClose={close}
       />
-      <UnitDrawer
-        unit={
-          file?.type === "unit"
-            ? (units.find((u) => u.id === file.id) ?? null)
-            : null
-        }
-        state={
-          file?.type === "unit"
-            ? map.find((m) => m.unit.id === file.id)?.state
-            : undefined
-        }
+      {/* Ficha única de la unidad: no redirige a la ficha del cliente (se abre aparte, con su permiso). */}
+      <UnitDetail
+        key={file?.type === "unit" ? file.id : "none"}
+        unitId={file?.type === "unit" ? file.id : null}
         onClose={close}
-        onSold={(id, draft) =>
-          setFile({ type: draft ? "draft" : "customer", id })
-        }
+        onSold={(id, draft) => setFile({ type: draft ? "draft" : "customer", id })}
+      />
+      <ParkingDetail
+        id={file?.type === "parking" ? file.id : null}
+        onClose={close}
+        onOpenUnit={(id) => setFile({ type: "unit", id })}
       />
     </>
   );

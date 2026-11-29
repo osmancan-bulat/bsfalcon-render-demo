@@ -15,6 +15,7 @@ import {
   workContracts,
   documents,
   reservedUnits,
+  parkingsOf,
   pname,
   type EnterpriseState,
 } from "./enterprise.ts";
@@ -65,8 +66,11 @@ export function buildIndex(s: EnterpriseState): Entry[] {
       // Sin nombre del comprador: los datos del cliente solo se ven con permiso de ventas
       const state = sold.has(u.id) ? "vendido" : drafts.has(u.id) ? "en firma" : reserved.has(u.id) ? "reservado" : "disponible";
       add({ key: `u-${u.id}`, kind: "unit", category: "Departamento", title: `${depto(u.id)} · ${pname(u.project)}`, detail: `${u.type} · ${state}`, project: u.project, href: open("unidades", "unit", u.id), weight: 6 }, u.label, `depto ${u.label}`, `departamento ${u.label}`);
-      if (u.parking)
-        add({ key: `pk-${u.id}`, kind: "parking", category: "Cochera", title: `Cochera ${u.parking} · ${pname(u.project)}`, detail: `vinculada al ${depto(u.id)} · ${state}`, project: u.project, href: open("unidades", "unit", u.id), weight: 4 }, u.parking, "cochera estacionamiento garaje");
+    }
+    // Cocheras: registros propios (0, 1 o varias por unidad); el resultado abre la ficha de la cochera.
+    for (const pk of parkingsOf(s).filter((x) => !x.archived)) {
+      const u = pk.unitId ? units.find((x) => x.id === pk.unitId) : undefined;
+      add({ key: `pk-${pk.id}`, kind: "parking", category: "Cochera", title: `Cochera ${pk.code} · ${pname(pk.project)}`, detail: `${pk.level} · ${u ? `vinculada al ${depto(u.id)}` : "sin unidad"}`, project: pk.project, href: open("unidades", "parking", pk.id), weight: 4 }, pk.code, "cochera estacionamiento garaje");
     }
 
     for (const c of sold.values()) {

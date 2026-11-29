@@ -18,9 +18,15 @@ const num = (v: string) =>
 export default function NewSaleForm({
   unitId,
   onDone,
+  prefill,
+  reservationId,
 }: {
   unitId: string;
   onDone: (name: string, draft: boolean) => void;
+  /** Datos tomados de la reserva (cliente, precio conversado y moneda). */
+  prefill?: { name?: string; price?: number; currency?: Currency };
+  /** Reserva activa que se convierte en esta venta (si la venta falla, la reserva sigue activa). */
+  reservationId?: string;
 }) {
   const { act, state, currency: viewCur, setCurrency } = useApp();
   const u = unitById(unitId)!;
@@ -28,23 +34,24 @@ export default function NewSaleForm({
   const fx = state.fx ?? DEFAULT_FX;
   // Moneda del contrato: por defecto, la vista elegida. Los precios de lista son USD; en guaraníes el precio
   // sugerido se calcula solo con el tipo de cambio definido por el usuario (sin cotización automática) y es editable.
-  const [cur, setCur] = useState<Currency>(viewCur);
-  const listIn = (c: Currency) => Math.round(c === "USD" ? u.listPrice : u.listPrice * fx.PYG);
+  const [cur, setCur] = useState<Currency>(prefill?.currency ?? viewCur);
+  const listCur: Currency = u.currency ?? "USD";
+  const listIn = (c: Currency) => Math.round(c === listCur ? u.listPrice : c === "PYG" ? u.listPrice * fx.PYG : u.listPrice / fx.PYG);
   const step = (c: Currency) => (c === "PYG" ? 1000000 : 500);
   // Plan sugerido (ejemplo de aviso, no condición oficial): 20 % anticipo · cuotas en obra · 20 % contra entrega
   const suggestFor = (c: Currency) => String(Math.max(0, Math.round((listIn(c) * 0.2) / step(c)) * step(c)));
   const money = (n: number) => moneyIn(n, cur);
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState(String(listIn(viewCur)));
+  const [name, setName] = useState(prefill?.name ?? "");
+  const [price, setPrice] = useState(String(prefill?.price ?? listIn(prefill?.currency ?? viewCur)));
   // Anticipo sugerido: ~20 % del precio de lista (redondeado); el usuario puede cambiarlo.
-  const suggested = suggestFor(viewCur);
+  const suggested = suggestFor(prefill?.currency ?? viewCur);
   const [deposits, setDeposits] = useState<Row[]>([
     { amount: suggested, due: SNAPSHOT },
   ]);
   const [count, setCount] = useState("30");
   const [firstDue, setFirstDue] = useState("2026-12-15");
   const entrega = (c: Currency): Interim => ({ amount: suggestFor(c), due: "2028-11-15", label: "Saldo contra entrega (fecha de entrega a confirmar)" });
-  const [interim, setInterim] = useState<Interim[]>([entrega(viewCur)]);
+  const [interim, setInterim] = useState<Interim[]>([entrega(prefill?.currency ?? viewCur)]);
   const [mode, setMode] = useState<"Activo" | "Borrador">("Activo");
   const [paidNow, setPaidNow] = useState(suggested);
   const [showAll, setShowAll] = useState(false);
@@ -87,6 +94,7 @@ export default function NewSaleForm({
     const paid = mode === "Activo" ? num(paidNow || "0") : 0;
     const ok = act({
       type: "contract",
+      reservationId,
       status: mode === "Borrador" ? "Borrador" : undefined,
       record: {
         id: u.id,

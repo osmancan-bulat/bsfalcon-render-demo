@@ -14,6 +14,7 @@ import "./capitel.css";
 import "./capitel-ui.css";
 import "./capitel-login.css";
 import "./capitel-panel.css";
+import "./inventory.css";
 import "./capitel-nav.css";
 import "./capitel-project.css";
 import Pwa from "@/components/capitel/pwa";

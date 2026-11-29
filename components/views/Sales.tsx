@@ -579,26 +579,18 @@ export default function Sales() {
                   </Link>
                 ) : (
                   <div className="form-actions">
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        if (
-                          act({
-                            type: isReserved ? "release" : "reserve",
-                            id: unit,
-                          })
-                        )
-                          setUnit(null);
-                      }}
-                    >
-                      {isReserved ? "Liberar reserva" : "Reservar"}
-                    </button>
-                    <button
-                      className="btn primary"
-                      onClick={() => setContract(true)}
-                    >
-                      Crear venta <ArrowUpRight size={16} />
-                    </button>
+                    {/* Reservas con cliente, vendedor y vencimiento: se gestionan en la ficha de la unidad. */}
+                    <Link className="btn" href={`/unidades/?abrir=unit:${unit}`}>
+                      {isReserved ? "Ver reserva / convertir en venta" : "Reservar"}
+                    </Link>
+                    {!isReserved && (
+                      <button
+                        className="btn primary"
+                        onClick={() => setContract(true)}
+                      >
+                        Crear venta <ArrowUpRight size={16} />
+                      </button>
+                    )}
                   </div>
                 )}
               </>

@@ -109,14 +109,15 @@ export const SECTION_MODULE: Record<string, ModuleId> = {
 /** Tipo de operación → permiso requerido. */
 export function actionRequirement(type: string): { module: ModuleId; level: "edit"; approve?: boolean; admin?: boolean } {
   if (["receipt", "deposit-receipt", "receipt-reverse", "deposit-reverse", "reschedule"].includes(type)) return { module: "tahsilat", level: "edit" };
-  if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer"].includes(type)) return { module: "satis", level: "edit" };
+  if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer", "reservation-create", "reservation-extend", "reservation-cancel", "reservation-release"].includes(type)) return { module: "satis", level: "edit" };
+  if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };
   if (["handover-step", "ticket-create", "ticket-update"].includes(type)) return { module: "satis", level: "edit" };
   if (["approve", "reject", "pay-order"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
   if (["request", "edit-request", "deliver", "barter", "barter-progress", "barter-offset", "work-create", "work"].includes(type)) return { module: "hakedis", level: "edit" };
   if (type === "expense") return { module: "presupuesto", level: "edit" };
   if (["share-assign", "share-step", "obligation-toggle"].includes(type)) return { module: "kat", level: "edit" };
   if (type === "process-step") return { module: "santiye", level: "edit" };
-  if (["project-create", "project-update", "project-status", "project-delete", "block-create", "unit-update", "profile-set"].includes(type)) return { module: "projeler", level: "edit" };
+  if (["project-create", "project-update", "project-status", "project-delete", "block-create", "unit-update", "profile-set", "parking-assign", "units-create", "unit-archive"].includes(type)) return { module: "projeler", level: "edit" };
   if (["reminder", "reminder-done", "due-meta"].includes(type)) return { module: "takvim", level: "edit" };
   if (type === "tax-create" || type === "tax-done") return { module: "impuesto", level: "edit" };
   if (type === "document") return { module: "belge", level: "edit" };

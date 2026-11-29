@@ -22,7 +22,8 @@ import { currencyView, setCurrencyView, curOf, type Currency } from "./currency.
 import { units } from "./units.ts";
 import { canSeeDue, type Viewer } from "./access.ts";
 import { isDelivered } from "./aftersales.ts";
-import { reservedUnits, isLandownerUnit } from "./enterprise.ts";
+import { reservedUnits, isLandownerUnit, reservationsOf, parkingsOf, parkingHeld } from "./enterprise.ts";
+import { reservationHolds, reservationStatus } from "./inventory-model.ts";
 
 /** Fecha del escenario de la demo (no es la fecha real de hoy). */
 export const DEMO_DATE = SNAPSHOT;
@@ -55,45 +56,61 @@ const addMonths = (ym: string, n: number) => {
 /* ------------------------------------------------------------------ */
 /* 0. Inventario por proyecto (fuente única de estados de unidades y cocheras) */
 /* ------------------------------------------------------------------ */
-export type UnitStatus = "Entregada" | "Vendida" | "En firma" | "Reservada" | "Canje" | "Propietario del terreno" | "Disponible";
-export const UNIT_STATUSES: UnitStatus[] = ["Vendida", "Entregada", "En firma", "Reservada", "Canje", "Propietario del terreno", "Disponible"];
+/** Estado comercial (un solo valor por unidad). La entrega y los atrasos de pago son dimensiones aparte. */
+export type UnitStatus = "Disponible" | "Reservada" | "En firma" | "Vendida" | "Canje" | "Propietario del terreno";
+export const UNIT_STATUSES: UnitStatus[] = ["Disponible", "Reservada", "En firma", "Vendida", "Canje", "Propietario del terreno"];
 
-/** Estado de cada unidad del proyecto (independiente de la moneda). Una unidad tiene un solo estado. */
+/** Inventario del proyecto: una fila por unidad con estado comercial, entrega, atraso de pago, reserva y cocheras.
+ *  Fuente única para panel, centro del proyecto, Ventas y la pantalla de unidades. */
 export function projectInventory(s: EnterpriseState, project: string) {
   return withView(null, () => {
     const sold = new Set(allCustomers(s).map((c) => c.id));
     const drafts = new Set((s.drafts ?? []).map((d) => d.id));
     const barter = new Set(s.barters.map((b) => b.unitId));
     const reserved = new Set(reservedUnits(s, project));
+    const late = new Set(paymentRows(s).filter((r) => r.project === project && r.remaining > 0 && r.due < DEMO_DATE).map((r) => r.customerId));
+    const res = new Map(reservationsOf(s).filter((r) => r.project === project && reservationHolds(r)).map((r) => [r.unitId, r]));
+    const pks = parkingsOf(s).filter((p) => p.project === project && !p.archived);
+    const statusOf = (id: string): UnitStatus =>
+      sold.has(id) ? "Vendida" : drafts.has(id) ? "En firma" : barter.has(id) ? "Canje" : reserved.has(id) ? "Reservada" : isLandownerUnit(s, id) ? "Propietario del terreno" : "Disponible";
     const list = units
       .filter((u) => u.project === project)
       .map((u) => {
-        const status: UnitStatus = sold.has(u.id)
-          ? isDelivered(s.aftersales, u.id) ? "Entregada" : "Vendida"
-          : drafts.has(u.id) ? "En firma"
-          : barter.has(u.id) ? "Canje"
-          : reserved.has(u.id) ? "Reservada"
-          : isLandownerUnit(s, u.id) ? "Propietario del terreno"
-          : "Disponible";
-        return { unit: u, status };
+        const status = statusOf(u.id);
+        const r = res.get(u.id);
+        return {
+          unit: u,
+          status,
+          delivered: status === "Vendida" && isDelivered(s.aftersales, u.id),
+          overdue: late.has(u.id),
+          reservation: status === "Reservada" && r ? { ...r, state: reservationStatus(r) } : undefined,
+          parkings: pks.filter((p) => p.unitId === u.id),
+        };
       });
     const count = (st: UnitStatus) => list.filter((x) => x.status === st).length;
-    const withParking = list.filter((x) => x.unit.parking);
-    const pcount = (st: UnitStatus) => withParking.filter((x) => x.status === st).length;
+    const byUnit = new Map(list.map((x) => [x.unit.id, x.status]));
+    const parkingStatus = (p: (typeof pks)[number]): UnitStatus =>
+      p.unitId ? (byUnit.get(p.unitId) ?? "Disponible") : parkingHeld(s, p.id) ? (reservationsOf(s).some((r) => reservationHolds(r) && r.parkings.includes(p.id)) ? "Reservada" : "Vendida") : "Disponible";
+    const parkingRows = pks.map((p) => ({ parking: p, status: parkingStatus(p) }));
+    const pcount = (st: UnitStatus) => parkingRows.filter((x) => x.status === st).length;
     return {
       list,
       total: list.length,
       counts: Object.fromEntries(UNIT_STATUSES.map((st) => [st, count(st)])) as Record<UnitStatus, number>,
+      delivered: list.filter((x) => x.delivered).length,
+      overdue: list.filter((x) => x.overdue).length,
       parking: {
-        total: withParking.length,
-        /** Vinculadas: la cochera sigue a su unidad (vendida, entregada, en firma, reservada o canje). */
-        linked: withParking.filter((x) => x.status !== "Disponible").length,
+        total: pks.length,
+        rows: parkingRows,
+        /** Vinculadas a una unidad (asignación de inventario). */
+        assigned: pks.filter((p) => p.unitId).length,
+        /** Comprometidas: siguen a una unidad reservada, en firma, vendida o en canje (o reservadas como adicional). */
+        linked: parkingRows.filter((x) => x.status !== "Disponible" && x.status !== "Propietario del terreno").length,
         byStatus: Object.fromEntries(UNIT_STATUSES.map((st) => [st, pcount(st)])) as Record<UnitStatus, number>,
       },
     };
   });
 }
-
 
 /* ------------------------------------------------------------------ */
 /* 1. Resumen financiero por moneda                                    */
@@ -269,7 +286,8 @@ export function projectStatus(s: EnterpriseState, project = "luzzo") {
     // Mismo inventario que el centro de proyecto (una sola regla de estados)
     const inv = projectInventory(s, project);
     const c = inv.counts;
-    const stock = { total: inv.total, available: c["Disponible"], reserved: c["Reservada"] + c["En firma"], sold: c["Vendida"], delivered: c["Entregada"] };
+    // Vendidas y entregadas no se cuentan dos veces: la barra muestra vendidas sin entregar + entregadas
+    const stock = { total: inv.total, available: c["Disponible"], reserved: c["Reservada"] + c["En firma"], sold: c["Vendida"] - inv.delivered, delivered: inv.delivered };
     const progress = progressInfo(s, project);
     const packages = workList(s)
       .filter((w) => w.project === project)

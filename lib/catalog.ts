@@ -16,20 +16,24 @@ const BUILTIN_UNITS: Unit[] = units.map((u) => ({ ...u }));
 export const BUILTIN_PROJECT_IDS = BUILTIN_PROJECTS.map((p) => p.id);
 
 let synced: object | null = null;
+/** Todas las unidades, incluidas las archivadas (las cocheras y el historial no dependen de que la unidad esté visible). */
+export const allUnits: Unit[] = BUILTIN_UNITS.map((u) => ({ ...u }));
 /** Sincroniza el catálogo con el estado dado (no recalcula para el mismo estado). */
 export function syncCatalog(s: CatalogState) {
   if (synced === s) return;
   synced = s;
-  const us = [...BUILTIN_UNITS, ...(s.unitsCustom ?? [])].map((u) => ({
+  const every = [...BUILTIN_UNITS, ...(s.unitsCustom ?? [])].map((u) => ({
     ...u,
     ...(s.unitEdits?.[u.id] ?? {}),
   }));
+  const us = every.filter((u) => !u.archived);
   const ps = [
     ...BUILTIN_PROJECTS.map((p) => ({ ...p, ...(s.projectEdits?.[p.id] ?? {}) })),
     ...(s.projectsCustom ?? []).map((p) => ({ ...p, ...(s.projectEdits?.[p.id] ?? {}) })),
   ].map((p) => ({ ...p, total: us.filter((u) => u.project === p.id).length }));
   projects.splice(0, projects.length, ...ps);
   units.splice(0, units.length, ...us);
+  allUnits.splice(0, allUnits.length, ...every);
   rebuildUnitIndex();
 }
 /** Fuerza la resincronización en la próxima llamada (pruebas y restablecimiento). */

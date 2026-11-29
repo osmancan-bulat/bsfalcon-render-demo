@@ -73,6 +73,7 @@ export function canSeeDue(v: Viewer, d: { cat: string; project?: string }) {
 
 /** Paneles de detalle existentes (ficha de cliente, contrato en firma, solicitud, unidad, canje). */
 export function canOpenFile(v: Viewer, f: { type: string; id: string }, project?: string) {
-  const kind: RecordKind | null = f.type === "customer" ? "customer" : f.type === "draft" ? "draft" : f.type === "request" ? "request" : f.type === "unit" ? "unit" : f.type === "barter" ? "request" : null;
-  return kind !== null && canSeeRecord(v, kind, project ?? (f.type === "unit" || f.type === "customer" || f.type === "draft" ? f.id.split("-")[0] : undefined));
+  const kind: RecordKind | null = f.type === "customer" ? "customer" : f.type === "draft" ? "draft" : f.type === "request" ? "request" : f.type === "unit" ? "unit" : f.type === "parking" ? "parking" : f.type === "barter" ? "request" : null;
+  const pid = f.type === "parking" ? f.id.split(":")[0] : f.type === "unit" || f.type === "customer" || f.type === "draft" ? f.id.split("-")[0] : undefined;
+  return kind !== null && canSeeRecord(v, kind, project ?? pid);
 }

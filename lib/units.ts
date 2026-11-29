@@ -19,8 +19,13 @@ export type Unit = {
   corner: boolean;
   /** Precio de lista referencial (USD). */
   listPrice: number;
-  /** Cochera asignada (numeración de demostración). */
+  /** Cochera asignada (numeración de demostración). Desde la versión de inventario, las cocheras son registros propios
+   *  (lib/inventory-model); este campo solo se usa para migrar las asignaciones existentes. */
   parking?: string;
+  /** Moneda del precio de lista (por defecto USD). */
+  currency?: "USD" | "PYG";
+  /** Unidad archivada (no se borra: conserva su historial). */
+  archived?: boolean;
 };
 
 const round50 = (n: number) => Math.round(n / 50) * 50;

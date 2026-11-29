@@ -65,13 +65,14 @@ import Operations from "./views/Operations";
 import Documents from "./views/Documents";
 import Finance from "./enterprise/finance";
 import ArchiveView from "./enterprise/archive";
-import UnitsView from "./enterprise/units-view";
+import UnitsView from "./enterprise/inventory/inventory-view";
 import { CustomersPage, PaymentsPage, ContractsPage } from "./views/Pages";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileHost, type FileRef } from "./enterprise/finder";
 import GlobalSearch from "./capitel/global-search";
 import MoreSheet from "./capitel/more-sheet";
 import RecordHost, { parseRecord, type RecordRef } from "./capitel/record-host";
+import { canSeeAudit } from "@/lib/inventory-access";
 import MyAccount from "./capitel/my-account";
 import { useDismiss, leaveSheet } from "./capitel/use-dismiss";
 import { useViewer } from "./security/use-viewer";
@@ -162,12 +163,14 @@ function Shell({ section }: { section: string }) {
     return () => document.removeEventListener("keydown", key);
   }, []);
   const projectHub = urlValid;
+  // El historial respeta los permisos: módulo de cada registro y proyectos asignados.
+  const visibleAudit = state.audit.filter((e) => canSeeAudit(viewer, e) && (!viewer || !e.project || e.project === "all" || canProject(viewer, e.project)));
   const abrir = sp.get("abrir");
   useEffect(() => {
     if (!ready || !signedIn || !abrir) return;
     const ref = parseRecord(abrir);
     if (!ref) return;
-    const fileKinds: Record<string, FileRef["type"]> = { customer: "customer", draft: "draft", request: "request", unit: "unit" };
+    const fileKinds: Record<string, FileRef["type"]> = { customer: "customer", draft: "draft", request: "request", unit: "unit", parking: "parking" };
     if (fileKinds[ref.kind]) {
       const f: FileRef = { type: fileKinds[ref.kind], id: ref.id };
       if (viewer === undefined || canOpenFile(viewer, f)) setFile(f);
@@ -354,7 +357,7 @@ function Shell({ section }: { section: string }) {
             </button>
           </div>
           <button className="cu-history" onClick={() => { closeMobile(); setOverlay("audit"); }}>
-            <History size={14} /> Historial de operaciones <small>{state.audit.length}</small>
+            <History size={14} /> Historial de operaciones <small>{visibleAudit.length}</small>
           </button>
         </div>
       </aside>
@@ -449,8 +452,8 @@ function Shell({ section }: { section: string }) {
         {overlay === "search" && <GlobalSearch scope={scope} onClose={() => setOverlay("")} />}
         {overlay === "audit" && (
           <>
-            <p className="drawer-intro">Registro de los cambios hechos en este navegador. Se guardan las últimas 100 operaciones.</p>
-            <AuditTrail items={state.audit} />
+            <p className="drawer-intro">Registro de los cambios hechos en este navegador (demo). Se guardan las últimas 200 operaciones; solo ve las de los módulos y proyectos que su perfil permite.</p>
+            <AuditTrail items={visibleAudit} />
           </>
         )}
         {overlay === "alerts" && <NotificationCenter space={space} scope={scope} onPick={() => setOverlay("")} />}

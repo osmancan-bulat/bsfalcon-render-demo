@@ -200,7 +200,7 @@ test("Parking: every space belongs to exactly one unit and cannot be assigned tw
   assert.equal(inv.parking.linked + inv.parking.byStatus["Disponible"], inv.parking.total);
 });
 
-test("Browser storage full: images are not added and the user gets a clear message; records warn before loss", () => {
+test("Browser storage full: images are not added and the user gets a clear message; records are rolled back (stage 5)", () => {
   const media = fs.readFileSync("lib/media.ts", "utf8");
   assert(/t\.onabort = \(\) => \{ d\.close\(\); reject\(Error\(STORAGE_FULL\)\)/.test(media), "abort (quota) handled");
   assert(/catch \{\s*d\.close\(\);\s*return reject\(Error\(STORAGE_FULL\)\)/.test(media), "synchronous quota error handled");
@@ -210,7 +210,8 @@ test("Browser storage full: images are not added and the user gets a clear messa
   assert(/await putMedia\(key, f\);\s*out\.push/.test(editor));
   assert(/for \(const k of removedKeys\) await deleteMedia\(k\)/.test(editor) && editor.indexOf("deleteMedia(k)") > editor.indexOf('act({ type: "profile-set"'), "files removed only after a successful save");
   const ctx = fs.readFileSync("components/enterprise/context.tsx", "utf8");
-  assert(/se perderá al recargar/.test(ctx), "record save failure is explained");
+  // Etapa 5: si el guardado falla, la operación no se aplica (ya no queda visible "hasta recargar").
+  assert(/La operación NO se aplicó y los datos anteriores están intactos/.test(ctx), "record save failure is explained and rolled back");
 });
 
 console.log(`${checks} project suites passed.`);

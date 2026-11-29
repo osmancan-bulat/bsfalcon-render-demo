@@ -29,6 +29,7 @@ import {
   makeBlockUnits,
   floorLabel,
   BUILTIN_PROJECT_IDS,
+  allUnits,
 } from "./catalog.ts";
 import type { Unit } from "./units.ts";
 import {
@@ -55,6 +56,22 @@ import { applyBuilding, seedBuildings, type BuildingAction, type BuildingState }
 import { applyTax, seedTaxes, type TaxAction, type TaxState } from "./taxes.ts";
 import { markAdministration } from "./aftersales.ts";
 import { validateProfile, type ProjectProfile } from "./project-profile.ts";
+import {
+  DEMO_NOW,
+  DEFAULT_INVENTORY_SETTINGS,
+  addHours,
+  fmtDateTime,
+  reservationStatus,
+  reservationHolds,
+  validateReservationInput,
+  planProblems,
+  type Reservation,
+  type Parking,
+  type InventorySettings,
+  type PlannedUnit,
+  type PlannedParking,
+} from "./inventory-model.ts";
+import { actionRequirement, type ModuleId } from "./security.ts";
 import { applyFleetAction, seedFleet, type FleetAction, type FleetState } from "./fleet.ts";
 import { CURRENCIES, curOf, inView, DEFAULT_FX, type Currency, type FxTable } from "./currency.ts";
 import { applyAftersales, seedAftersales, type AftersalesAction, type AftersalesState } from "./aftersales.ts";
@@ -122,6 +139,15 @@ export type Audit = {
   project: string;
   /** İşlemi yapan kullanıcı (demo oturumu; sunucu doğrulaması yoktur). */
   user?: string;
+  /** Fecha de la demo del registro. */
+  date?: string;
+  /** Unidad relacionada (historial de la unidad). */
+  unit?: string;
+  /** Módulo requerido para ver el registro (el historial respeta los permisos). */
+  module?: ModuleId;
+  before?: string;
+  after?: string;
+  reason?: string;
 };
 export type Barter = {
   id: string;
@@ -226,6 +252,16 @@ export type EnterpriseState = {
   taxes?: TaxState;
   /** Perfiles de proyecto editados en el sistema (identidad, fotos, tipologías, planos, amenities, pago). */
   profiles?: Record<string, ProjectProfile>;
+  /** Reservas con ciclo de vida (si falta, se migran desde `reserved`/`released` y el escenario de ejemplo). */
+  reservations?: Reservation[];
+  /** Cocheras: cambios sobre los registros derivados (asignación, nivel, archivo) y cocheras nuevas. */
+  parkingEdits?: Record<string, { unitId?: string | null; level?: string; archived?: boolean }>;
+  parkingsCustom?: Parking[];
+  /** Cocheras incluidas en cada contrato al firmarse (no cambian si luego se reasignan). */
+  contractParkings?: Record<string, string[]>;
+  inventorySettings?: InventorySettings;
+  /** Revisión del estado guardado (protege contra sobrescribir cambios de otra pestaña). */
+  rev?: number;
 };
 export type WorkItem = {
   id: string;
@@ -423,8 +459,8 @@ export type Action =
     }
   | { type: "note"; text: string; project: string }
   | { type: "delete-note"; id: string }
-  | { type: "reserve" | "release"; id: string }
-  | { type: "contract"; record: Customer; status?: "Borrador" | "Pendiente de firma" }
+  | { type: "reserve" | "release"; id: string; actor?: Actor }
+  | { type: "contract"; record: Customer; status?: "Borrador" | "Pendiente de firma"; reservationId?: string }
   | { type: "contract-status"; id: string; status: "Pendiente de firma" }
   | { type: "contract-sign"; id: string; depositPaid: number }
   | { type: "contract-cancel"; id: string; reason: string }
@@ -481,10 +517,19 @@ export type Action =
       parking?: boolean;
     }
   | { type: "profile-set"; project: string; profile: ProjectProfile }
+  | { type: "reservation-create"; unitId: string; customer: Reservation["customer"]; expiresAt?: string; price?: number; currency: Currency; notes?: string; parkings?: string[]; actor?: Actor }
+  | { type: "reservation-extend"; id: string; expiresAt: string; reason: string; actor?: Actor }
+  | { type: "reservation-cancel"; id: string; reason: string; actor?: Actor }
+  | { type: "reservation-release"; id: string; actor?: Actor }
+  | { type: "parking-assign"; parkingId: string; unitId: string | null; reason: string; actor?: Actor }
+  | { type: "units-create"; project: string; block: string; units: PlannedUnit[]; parkings: PlannedParking[]; currency: Currency; facade: string }
+  | { type: "unit-archive"; id: string; reason: string }
+  | { type: "inventory-settings"; settings: InventorySettings }
   | {
       type: "unit-update";
       id: string;
       patch: { type: string; gross: number; listPrice: number; facade: string };
+      reason?: string;
     };
 export const pname = (id: string) =>
   projects.find((p) => p.id === id)?.name ?? "Todos los proyectos";
@@ -626,7 +671,88 @@ export function progressInfo(s: EnterpriseState, id: string) {
     value: ws.length && weight === 100 ? projectProgress(s, id) : null,
   };
 }
+/** Usuario que opera (lo agrega la sesión; el motor lo usa para reglas de propiedad de reservas). */
+export type Actor = { id: string; name: string; manager: boolean };
+export const inventorySettingsOf = (s: EnterpriseState): InventorySettings => ({ ...DEFAULT_INVENTORY_SETTINGS, ...(s.inventorySettings ?? {}) });
+
+const SEED_RES_PEOPLE = [
+  { name: "Gabriela Ocampo", phone: "+595 981 000 101", seller: "Ventas · Laura Gómez (ejemplo)", hours: 54, created: "2026-11-13T10:30" },
+  { name: "Ricardo Benegas", phone: "+595 982 000 202", seller: "Ventas · Laura Gómez (ejemplo)", hours: 6 * 24 + 6, created: "2026-11-14T16:00" },
+  { name: "Mirta Cáceres", phone: "+595 983 000 303", seller: "Ventas · Diego Acosta (ejemplo)", hours: -20, created: "2026-11-11T09:15" },
+];
+/** Reservas del escenario inicial y migración de versiones anteriores (`reserved`/`released`): sin duplicados. */
+export function reservationsOf(s: EnterpriseState): Reservation[] {
+  if (s.reservations) return s.reservations;
+  syncCatalog(s);
+  const out: Reservation[] = [];
+  for (const p of projects) {
+    const ids = baseReservedUnits(s, p.id);
+    ids.forEach((unitId, i) => {
+      const seed = p.builtIn ? SEED_RES_PEOPLE[i % SEED_RES_PEOPLE.length] : undefined;
+      const migrated = !seed || s.reserved.includes(unitId) && !baseSeedIds(p.id).includes(unitId);
+      const u = unitById(unitId);
+      out.push({
+        id: `RES-${String(out.length + 1).padStart(4, "0")}`,
+        project: p.id,
+        unitId,
+        parkings: [],
+        customer: migrated ? { name: "Cliente sin registrar (migrada)" } : { name: seed!.name, phone: seed!.phone },
+        seller: { id: "demo", name: migrated ? "Sin dato (versión anterior)" : seed!.seller },
+        createdAt: migrated ? DEMO_NOW : seed!.created,
+        expiresAt: migrated ? addHours(DEMO_NOW, DEFAULT_INVENTORY_SETTINGS.reservationHours) : addHours(DEMO_NOW, seed!.hours),
+        price: u?.listPrice,
+        currency: u?.currency ?? "USD",
+        status: "Activa",
+        history: [{ at: migrated ? DEMO_NOW : seed!.created, by: migrated ? "Migración" : seed!.seller, action: migrated ? "Migrada desde la versión anterior" : "Creada (ejemplo)" }],
+        origin: migrated ? "migrada" : "ejemplo",
+      });
+    });
+  }
+  return out;
+}
+/** Unidades del escenario base que empiezan reservadas (fijas). */
+function baseSeedIds(id: string) {
+  const p = projects.find((p) => p.id === id);
+  if (!p || !p.builtIn) return [];
+  const seedTaken = new Set([...customers, ...demoContracts, ...demoDrafts].map((c) => c.id));
+  return units
+    .filter((u) => u.project === id && !seedTaken.has(u.id))
+    .sort((x, y) => x.no - y.no)
+    .slice(0, p.reserved)
+    .map((u) => u.id);
+}
+/** Reserva que hoy bloquea la unidad (activa, o vencida todavía sin liberar). */
+export const activeReservation = (s: EnterpriseState, unitId: string) =>
+  reservationsOf(s).find((r) => r.unitId === unitId && reservationHolds(r));
 export function reservedUnits(s: EnterpriseState, id: string) {
+  syncCatalog(s);
+  return reservationsOf(s)
+    .filter((r) => r.project === id && reservationHolds(r) && units.some((u) => u.id === r.unitId))
+    .map((r) => r.unitId)
+    .filter((k) => !s.contracts.some((c) => c.id === k) && !s.barters.some((b) => b.unitId === k) && !(s.drafts ?? []).some((d) => d.id === k));
+}
+/** Cocheras: registros derivados de las asignaciones existentes + cocheras nuevas, con sus cambios aplicados. */
+export function parkingsOf(s: EnterpriseState): Parking[] {
+  syncCatalog(s);
+  // Las cocheras se derivan de todas las unidades (también archivadas): archivar una unidad no borra su cochera.
+  const base: Parking[] = allUnits
+    .filter((u) => u.parking)
+    .map((u) => ({ id: `${u.project}:${u.block}:${u.parking}`, project: u.project, block: u.block, code: u.parking!, level: "Nivel a confirmar", unitId: u.id, demo: true }));
+  return [...base, ...(s.parkingsCustom ?? [])].map((p) => {
+    const e = s.parkingEdits?.[p.id];
+    if (!e) return p;
+    return { ...p, ...(e.level ? { level: e.level } : {}), ...(e.archived ? { archived: true } : {}), unitId: e.unitId === null ? undefined : (e.unitId ?? p.unitId) };
+  }).map((p) => (p.unitId && !units.some((u) => u.id === p.unitId) ? { ...p, unitId: undefined } : p));
+}
+export const unitParkings = (s: EnterpriseState, unitId: string) => parkingsOf(s).filter((p) => p.unitId === unitId && !p.archived);
+/** ¿La cochera está tomada por una reserva activa (como adicional) o por un contrato? */
+export function parkingHeld(s: EnterpriseState, parkingId: string) {
+  const inRes = reservationsOf(s).some((r) => reservationHolds(r) && r.parkings.includes(parkingId));
+  const inContract = Object.entries(s.contractParkings ?? {}).some(([unit, ids]) => ids.includes(parkingId) && unitTaken(s, unit));
+  return inRes || inContract;
+}
+/** Unidades que antes se calculaban como reservadas (escenario base + `reserved` − `released`). */
+function baseReservedUnits(s: EnterpriseState, id: string) {
   syncCatalog(s);
   const p = projects.find((p) => p.id === id);
   if (!p) return [];
@@ -806,6 +932,17 @@ export function applyAction(
     message = "",
     entity = "",
     project = "all";
+  // Detalle del historial: unidad, valores anterior/nuevo y motivo
+  let auditUnit: string | undefined, before: string | undefined, after: string | undefined, reason: string | undefined, auditModule: ModuleId | undefined;
+  const actor = (action as { actor?: Actor }).actor;
+  /** Reglas de propiedad de reservas: el vendedor que la creó o un responsable (administrador / aprobador). */
+  const mayManage = (r: Reservation) => !actor || actor.manager || actor.id === r.seller.id;
+  const putReservation = (r: Reservation) => { next.reservations = reservationsOf(s).map((x) => (x.id === r.id ? r : x)); };
+  const findRes = (rid: string) => {
+    const r = reservationsOf(s).find((x) => x.id === rid);
+    if (!r) throw Error("Reserva no encontrada.");
+    return r;
+  };
   syncCatalog(s);
   const req =
     "id" in action ? requestList(s).find((r) => r.id === action.id) : undefined;
@@ -818,6 +955,7 @@ export function applyAction(
   const targetUnit =
     action.type === "contract" ? action.record.id
     : action.type === "reserve" ? action.id
+    : action.type === "reservation-create" ? action.unitId
     : action.type === "barter" ? action.record.unitId
     : null;
   if (targetUnit && isLandownerUnit(s, targetUnit))
@@ -828,6 +966,7 @@ export function applyAction(
     entity = r.entity;
     project = r.entity.startsWith("PV-") ? (r.next.tickets.find((t) => t.id === r.entity)?.project ?? "all") : r.entity.split("-")[0];
     message = r.message;
+    if (action.type === "handover-step") auditUnit = action.unit;
   } else if (action.type.startsWith("bld-")) {
     const r = applyBuilding(s.buildings ?? seedBuildings, action as BuildingAction, (id) => !!(s.aftersales ?? seedAftersales).handover[id]?.llaves);
     next.buildings = r.next;
@@ -1344,27 +1483,144 @@ export function applyAction(
     next.notes = s.notes.filter((n) => n.id !== action.id);
     entity = action.id;
     message = "Nota de gerencia eliminada";
-  } else if (action.type === "reserve" || action.type === "release") {
-    const projectId = action.id.split("-")[0];
-    const p = projects.find((p) => p.id === projectId);
-    const u = unitById(action.id);
-    if (!p || !u || u.project !== p.id || unitTaken(s, action.id))
-      throw Error("No se puede operar sobre una unidad vendida o inválida.");
-    if (p.status === "Archivado")
-      throw Error("No se puede reservar en un proyecto archivado; reactívelo primero.");
-    project = p.id;
-    entity = action.id;
-    if (action.type === "reserve") {
-      if (reservedUnits(s, p.id).includes(action.id))
-        throw Error("Esta unidad ya está reservada.");
-      next.reserved = [...new Set([...s.reserved, action.id])];
-      next.released = s.released.filter((k) => k !== action.id);
-      message = "Unidad reservada";
-    } else {
-      next.reserved = s.reserved.filter((k) => k !== action.id);
-      next.released = [...new Set([...s.released, action.id])];
-      message = "Reserva liberada";
+  } else if (action.type === "reservation-create" || action.type === "reserve") {
+    type ResInput = { customer: Reservation["customer"]; expiresAt?: string; price?: number; currency: Currency; notes?: string; parkings?: string[] };
+    const create = action.type === "reservation-create" ? (action as Extract<Action, { type: "reservation-create" }>) : null;
+    const unitId = create ? create.unitId : (action as { id: string }).id;
+    const u = unitById(unitId);
+    const p = u && projects.find((x) => x.id === u.project);
+    if (!u || !p) throw Error("No se puede operar sobre una unidad vendida o inválida.");
+    if (p.status === "Archivado") throw Error("No se puede reservar en un proyecto archivado; reactívelo primero.");
+    if (p.status !== "Activo") throw Error("Solo se reserva en proyectos activos.");
+    if (unitTaken(s, u.id)) throw Error("No se puede operar sobre una unidad vendida o inválida.");
+    const cur = activeReservation(s, u.id);
+    if (cur) throw Error(`Esta unidad ya está reservada (${cur.id} · ${reservationStatus(cur).toLowerCase()}).`);
+    const settings = inventorySettingsOf(s);
+    const input: ResInput = create ?? { customer: { name: "Cliente sin registrar" }, currency: (u.currency ?? "USD") as Currency };
+    const expiresAt = input.expiresAt ?? addHours(DEMO_NOW, settings.reservationHours);
+    const customer = { name: input.customer.name.trim(), ...(input.customer.doc?.trim() ? { doc: input.customer.doc.trim() } : {}), ...(input.customer.phone?.trim() ? { phone: input.customer.phone.trim() } : {}), ...(input.customer.email?.trim() ? { email: input.customer.email.trim() } : {}) };
+    validateReservationInput({ customer, expiresAt, price: input.price });
+    if (!CURRENCIES.includes(input.currency)) throw Error("Moneda no válida (USD o PYG).");
+    const linked = unitParkings(s, u.id).map((x) => x.id);
+    const extras = (input.parkings ?? []).filter((x) => !linked.includes(x));
+    if (extras.length && !settings.parkingIndependentSale)
+      throw Error("Las cocheras adicionales no se pueden reservar: la venta independiente de cocheras está deshabilitada (política a confirmar por la empresa).");
+    for (const pid of extras) {
+      const pk = parkingsOf(s).find((x) => x.id === pid);
+      if (!pk || pk.archived || pk.project !== u.project) throw Error("Cochera no válida para este proyecto.");
+      if (pk.unitId) throw Error(`La cochera ${pk.code} está vinculada a otra unidad.`);
+      if (parkingHeld(s, pid)) throw Error(`La cochera ${pk.code} ya está reservada o vendida.`);
     }
+    const all = reservationsOf(s);
+    const n = Math.max(0, ...all.map((r) => Number(r.id.slice(4)) || 0)) + 1;
+    const by = actor ?? { id: "sistema", name: "Sistema (demo)", manager: true };
+    const r: Reservation = {
+      id: `RES-${String(n).padStart(4, "0")}`, project: u.project, unitId: u.id, parkings: [...linked, ...extras], customer,
+      seller: { id: by.id, name: by.name }, createdAt: DEMO_NOW, expiresAt, ...(input.price ? { price: input.price } : {}), currency: input.currency,
+      ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}), status: "Activa",
+      history: [{ at: DEMO_NOW, by: by.name, action: "Creada", detail: `vence ${fmtDateTime(expiresAt)}` }],
+    };
+    next.reservations = [...all, r];
+    entity = r.id;
+    project = u.project;
+    auditUnit = u.id;
+    after = `Reserva ${r.id} · vence ${fmtDateTime(expiresAt)}`;
+    message = `Reserva ${r.id} creada · Depto. ${u.label} · ${customer.name}`;
+  } else if (action.type === "reservation-extend") {
+    const r = findRes(action.id);
+    if (!reservationHolds(r)) throw Error("Solo se extiende una reserva activa o vencida sin liberar.");
+    if (!mayManage(r)) throw Error("Solo el vendedor que creó la reserva o un responsable puede extenderla.");
+    if (action.reason.trim().length < 3) throw Error("Indique el motivo de la extensión.");
+    validateReservationInput({ customer: r.customer, expiresAt: action.expiresAt });
+    if (action.expiresAt <= r.expiresAt) throw Error("La nueva fecha debe ser posterior al vencimiento actual.");
+    putReservation({ ...r, expiresAt: action.expiresAt, history: [...r.history, { at: DEMO_NOW, by: actor?.name ?? "Sistema", action: "Extendida", detail: `${fmtDateTime(r.expiresAt)} → ${fmtDateTime(action.expiresAt)} · ${action.reason.trim()}` }] });
+    entity = r.id; project = r.project; auditUnit = r.unitId;
+    before = fmtDateTime(r.expiresAt); after = fmtDateTime(action.expiresAt); reason = action.reason.trim();
+    message = `Reserva ${r.id} extendida`;
+  } else if (action.type === "reservation-cancel" || action.type === "release") {
+    const r = action.type === "release" ? activeReservation(s, action.id) : findRes(action.id);
+    if (!r) throw Error("La unidad no tiene una reserva activa.");
+    if (!reservationHolds(r)) throw Error("La reserva ya está cerrada.");
+    if (!mayManage(r)) throw Error("Solo el vendedor que creó la reserva o un responsable puede cancelarla.");
+    const why = action.type === "release" ? "Liberada" : ((action as { reason?: string }).reason ?? "").trim();
+    if (why.length < 3) throw Error("Indique el motivo de la cancelación.");
+    putReservation({ ...r, status: "Cancelada", closedAt: DEMO_NOW, closedBy: actor?.name ?? "Sistema", reason: why, history: [...r.history, { at: DEMO_NOW, by: actor?.name ?? "Sistema", action: "Cancelada", detail: why }] });
+    entity = r.id; project = r.project; auditUnit = r.unitId; reason = why;
+    before = "Reservada"; after = "Disponible";
+    message = action.type === "release" ? "Reserva liberada" : `Reserva ${r.id} cancelada`;
+  } else if (action.type === "reservation-release") {
+    const r = findRes(action.id);
+    if (reservationStatus(r) !== "Vencida") throw Error("Solo se libera una reserva vencida; una activa se cancela con motivo.");
+    if (!mayManage(r)) throw Error("Solo el vendedor que creó la reserva o un responsable puede liberarla.");
+    putReservation({ ...r, status: "Liberada", closedAt: DEMO_NOW, closedBy: actor?.name ?? "Sistema", history: [...r.history, { at: DEMO_NOW, by: actor?.name ?? "Sistema", action: "Liberada por vencimiento" }] });
+    entity = r.id; project = r.project; auditUnit = r.unitId;
+    before = "Reserva vencida"; after = "Disponible";
+    message = `Reserva ${r.id} vencida: unidad liberada (el historial se conserva)`;
+  } else if (action.type === "parking-assign") {
+    const pk = parkingsOf(s).find((x) => x.id === action.parkingId);
+    if (!pk || pk.archived) throw Error("Cochera no encontrada.");
+    if (action.reason.trim().length < 3) throw Error("Indique el motivo del cambio.");
+    const busy = (unitId?: string) => !!unitId && (unitTaken(s, unitId) || !!activeReservation(s, unitId));
+    if (busy(pk.unitId) || parkingHeld(s, pk.id))
+      throw Error(`La cochera ${pk.code} está incluida en una reserva o contrato: cambiarla requiere una adenda del contrato (no disponible en la demo).`);
+    if (action.unitId !== null) {
+      const t = unitById(action.unitId);
+      if (!t || t.project !== pk.project) throw Error("La unidad no pertenece al proyecto de la cochera.");
+      if (busy(t.id)) throw Error(`La unidad ${t.label} está reservada, en firma o vendida: asignarle cocheras requiere modificar la reserva o una adenda.`);
+      if (pk.unitId === t.id) throw Error("La cochera ya está vinculada a esa unidad.");
+    }
+    next.parkingEdits = { ...(s.parkingEdits ?? {}), [pk.id]: { ...(s.parkingEdits?.[pk.id] ?? {}), unitId: action.unitId } };
+    entity = pk.id; project = pk.project; auditUnit = action.unitId ?? pk.unitId;
+    before = pk.unitId ? `Depto. ${unitById(pk.unitId)?.label ?? pk.unitId}` : "Sin vincular";
+    after = action.unitId ? `Depto. ${unitById(action.unitId)?.label}` : "Sin vincular";
+    reason = action.reason.trim();
+    message = `Cochera ${pk.code}: ${before} → ${after}`;
+  } else if (action.type === "units-create") {
+    const p = projects.find((x) => x.id === action.project);
+    if (!p) throw Error("Proyecto no encontrado.");
+    if (p.status === "Archivado") throw Error("No se pueden agregar unidades a un proyecto archivado.");
+    const block = action.block.trim().toLocaleUpperCase("es");
+    const existing = {
+      unitLabels: units.filter((u) => u.project === p.id).map((u) => u.label),
+      parkingCodes: parkingsOf(s).filter((x) => x.project === p.id).map((x) => x.code),
+      blocks: [...new Set(units.filter((u) => u.project === p.id).map((u) => u.block))],
+    };
+    const rows = [...new Set(action.units.map((u) => u.floor))].map((f) => ({ floor: f, units: [] }));
+    const problems = planProblems({ block, rows, numbering: "", currency: action.currency, facade: action.facade, parkingPerUnit: 0, parkingExtra: 0, parkingTemplate: "", parkingLevel: "" }, { units: action.units, parkings: action.parkings }, existing);
+    if (problems.length) throw Error(problems[0]);
+    let no = Math.max(0, ...units.filter((u) => u.project === p.id).map((u) => u.no));
+    const created: Unit[] = action.units.map((u, i) => {
+      no++;
+      return { id: `${p.id}-${no}`, project: p.id, no, label: u.label.trim(), block, floor: u.floor, floorLabel: floorLabel(u.floor), type: u.type.trim(), gross: Math.round(u.gross * 10) / 10, net: Math.round(u.gross * 0.82), facade: action.facade.trim() || "—", corner: false, listPrice: r2(u.listPrice), currency: action.currency };
+    });
+    const byLabel = new Map(created.map((u) => [u.label, u.id]));
+    const pks: Parking[] = action.parkings.map((x) => ({ id: `${p.id}:${block}:${x.code}`, project: p.id, block, code: x.code, level: x.level.trim() || "A definir", ...(x.unitLabel ? { unitId: byLabel.get(x.unitLabel) } : {}) }));
+    next.unitsCustom = [...(s.unitsCustom ?? []), ...created];
+    next.parkingsCustom = [...(s.parkingsCustom ?? []), ...pks];
+    entity = p.id; project = p.id;
+    after = `${created.length} unidades · ${pks.length} cocheras`;
+    message = `Torre ${block} creada: ${created.length} unidades y ${pks.length} cocheras`;
+  } else if (action.type === "unit-archive") {
+    const u = unitById(action.id);
+    if (!u) throw Error("Unidad no encontrada.");
+    if (unitTaken(s, u.id) || activeReservation(s, u.id) || reservationsOf(s).some((r) => r.unitId === u.id && r.status === "Convertida en venta"))
+      throw Error("Una unidad reservada, en firma, vendida o con ventas anteriores no se archiva.");
+    if (action.reason.trim().length < 3) throw Error("Indique el motivo del archivo.");
+    next.unitEdits = { ...(s.unitEdits ?? {}), [u.id]: { ...(s.unitEdits?.[u.id] ?? {}), archived: true } };
+    const edits = { ...(s.parkingEdits ?? {}) };
+    for (const pk of unitParkings(s, u.id)) edits[pk.id] = { ...(edits[pk.id] ?? {}), unitId: null };
+    next.parkingEdits = edits;
+    entity = u.id; project = u.project; auditUnit = u.id; reason = action.reason.trim();
+    before = "Activa"; after = "Archivada";
+    message = `Unidad ${u.label} archivada (conserva su historial)`;
+  } else if (action.type === "inventory-settings") {
+    const h = action.settings.reservationHours;
+    if (!Number.isInteger(h) || h < 1 || h > 24 * 60) throw Error("La duración de la reserva va de 1 hora a 60 días.");
+    const prev = inventorySettingsOf(s);
+    next.inventorySettings = { reservationHours: h, parkingIndependentSale: !!action.settings.parkingIndependentSale };
+    before = `${prev.reservationHours} h · cocheras independientes ${prev.parkingIndependentSale ? "sí" : "no"}`;
+    after = `${h} h · cocheras independientes ${action.settings.parkingIndependentSale ? "sí" : "no"}`;
+    message = "Políticas de inventario actualizadas";
   } else if (action.type === "contract") {
     const c = action.record,
       p = projects.find((p) => p.id === c.project);
@@ -1373,6 +1629,16 @@ export function applyAction(
       throw Error("La unidad está vendida o no es válida.");
     if (p.status !== "Activo")
       throw Error("Solo se pueden registrar ventas en proyectos activos.");
+    // Unidad reservada: solo se vende desde su reserva (mismo cliente y condiciones); todo en una sola operación
+    const resv = activeReservation(s, c.id);
+    if (resv && action.reservationId !== resv.id)
+      throw Error(`La unidad tiene la reserva ${resv.id} de ${resv.customer.name}; conviértala en venta desde la reserva o cancélela primero.`);
+    if (action.reservationId && !resv) throw Error("La reserva indicada ya no está activa para esta unidad.");
+    if (resv) {
+      putReservation({ ...resv, status: "Convertida en venta", closedAt: DEMO_NOW, closedBy: actor?.name ?? "Sistema", history: [...resv.history, { at: DEMO_NOW, by: actor?.name ?? "Sistema", action: "Convertida en venta", detail: action.status ? `contrato en ${action.status.toLowerCase()}` : "contrato activo" }] });
+    }
+    next.contractParkings = { ...(s.contractParkings ?? {}), [c.id]: resv ? resv.parkings : unitParkings(s, c.id).map((x) => x.id) };
+    auditUnit = c.id;
     if (c.currency !== undefined && !CURRENCIES.includes(c.currency))
       throw Error("Moneda del contrato no válida (USD o PYG).");
     const expected = c.depositExpected ?? c.deposit;
@@ -1659,6 +1925,11 @@ export function applyAction(
     };
     entity = u.id;
     project = u.project;
+    auditUnit = u.id;
+    const cur = u.currency ?? "USD";
+    before = `${u.type} · ${Math.round(u.gross)} m² · ${u.facade} · lista ${cur} ${u.listPrice}`;
+    after = `${pt.type.trim()} · ${Math.round(pt.gross)} m² · ${pt.facade.trim() || u.facade} · lista ${cur} ${r2(pt.listPrice)}`;
+    if (action.reason?.trim()) reason = action.reason.trim();
     message = `Unidad ${u.label} actualizada (el precio de lista solo afecta ventas nuevas)`;
   }
   const result: EnterpriseState = {
@@ -1673,9 +1944,15 @@ export function applyAction(
           hour: "2-digit",
           minute: "2-digit",
         }),
+        date: SNAPSHOT,
+        module: auditModule ?? actionRequirement(action.type).module,
+        ...(auditUnit ? { unit: auditUnit } : {}),
+        ...(before !== undefined ? { before } : {}),
+        ...(after !== undefined ? { after } : {}),
+        ...(reason ? { reason } : {}),
       },
       ...s.audit,
-    ].slice(0, 100),
+    ].slice(0, 200),
   };
   // Sonraki saf hesaplar (ve testler) yeni durumun kataloğunu görsün
   syncCatalog(result);

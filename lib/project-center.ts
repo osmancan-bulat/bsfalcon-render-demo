@@ -64,7 +64,7 @@ export function commercial(s: EnterpriseState, project: string, x: CenterAccess)
   const pr = profileOf(s, p);
   const byType = pr.typologies.map((t) => {
     const us = inv.list.filter((i) => typologyForUnit(pr, i.unit)?.id === t.id);
-    return { typology: t, total: us.length, available: us.filter((i) => i.status === "Disponible").length, sold: us.filter((i) => i.status === "Vendida" || i.status === "Entregada").length };
+    return { typology: t, total: us.length, available: us.filter((i) => i.status === "Disponible").length, sold: us.filter((i) => i.status === "Vendida").length };
   });
   const untyped = inv.list.filter((i) => !typologyForUnit(pr, i.unit)).length;
   const clients = x.clients

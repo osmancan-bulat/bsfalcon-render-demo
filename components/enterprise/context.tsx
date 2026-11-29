@@ -56,6 +56,19 @@ export function Provider({ children }: { children: ReactNode }) {
   const auth = useAuthOptional();
   // El catálogo (proyectos y unidades) se sincroniza con este estado en cada render.
   syncCatalog(state);
+  // Otra pestaña guardó cambios: se cargan aquí para no trabajar (ni guardar) sobre datos viejos.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "capitel-enterprise-v1" || !e.newValue) return;
+      const loaded = migrateSaved(e.newValue);
+      if (!loaded) return;
+      current.current = loaded.state;
+      setState(loaded.state);
+      notify("Se cargaron los cambios guardados en otra pestaña.");
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   useEffect(() => {
     try {
       const raw = localStorage.getItem("capitel-enterprise-v1");
@@ -139,24 +152,44 @@ export function Provider({ children }: { children: ReactNode }) {
         return false;
       }
     }
+    // Otra pestaña guardó una revisión más nueva: se recarga y no se aplica la operación sobre datos viejos.
+    try {
+      const raw = localStorage.getItem("capitel-enterprise-v1");
+      const storedRev = Number(/"rev":(\d+)/.exec(raw ?? "")?.[1] ?? 0);
+      if (raw && storedRev > (current.current.rev ?? 0)) {
+        const loaded = migrateSaved(raw);
+        if (loaded) {
+          current.current = loaded.state;
+          setState(loaded.state);
+          notify("Había cambios más recientes hechos en otra pestaña: se cargaron. Revise y repita la operación.");
+          return false;
+        }
+      }
+    } catch {}
+    // Quién opera (para reglas de propiedad de reservas y el historial). DEMO: la sesión vive en el navegador.
+    const actor = auth?.user ? { id: auth.user.id, name: auth.user.name, manager: auth.user.role === "admin" || !!auth.perms?.flags.approve } : undefined;
+    const withActor = actor && !("actor" in a && a.actor) ? ({ ...a, actor } as Action) : a;
     // Las operaciones se validan con todos los registros, sin el filtro de moneda de la vista.
     const prevView = currencyView();
     try {
       setCurrencyView(null);
-      let next = applyAction(current.current, a);
+      let next = applyAction(current.current, withActor);
       setCurrencyView(prevView);
       if (auth?.user && next.audit.length && next.audit[0] !== current.current.audit[0])
         next = { ...next, audit: [{ ...next.audit[0], user: `${auth.user.name} · ${roleLabel(auth.user.role)}` }, ...next.audit.slice(1)] };
-      current.current = next;
-      setState(next);
+      next = { ...next, rev: (current.current.rev ?? 0) + 1 };
+      // Se guarda ANTES de mostrar el cambio: si el navegador no puede guardar, la operación no se aplica.
       try {
         localStorage.setItem("capitel-enterprise-v1", JSON.stringify(next));
       } catch {
+        syncCatalog(current.current);
         notify(
-          "Atención: el navegador no tiene espacio para guardar este cambio. Sigue visible en esta sesión, pero se perderá al recargar la página. Libere espacio (por ejemplo, quite imágenes del proyecto) y repita la operación.",
+          "No se guardó: el navegador no tiene espacio suficiente. La operación NO se aplicó y los datos anteriores están intactos. Libere espacio (por ejemplo, quite imágenes del proyecto) e intente de nuevo.",
         );
-        return true;
+        return false;
       }
+      current.current = next;
+      setState(next);
       notify(
         a.type === "reset"
           ? "La demo volvió a su estado inicial."

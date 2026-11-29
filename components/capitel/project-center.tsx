@@ -129,6 +129,7 @@ function InventoryCard({ projectId, layoutVerified }: { projectId: string; layou
   const { state } = useApp();
   const inv = projectInventory(state, projectId);
   const shown = UNIT_STATUSES.filter((s) => inv.counts[s] > 0 || ["Vendida", "En firma", "Reservada", "Disponible"].includes(s));
+  // Entregadas: subconjunto de vendidas (no se suman aparte)
   return (
     <section className="pg-panel pc-inv">
       <header><div><h2>Departamentos y cocheras</h2><small>{inv.total} unidades · {inv.parking.total} cocheras · un estado por unidad</small></div></header>
@@ -140,7 +141,7 @@ function InventoryCard({ projectId, layoutVerified }: { projectId: string; layou
       </ul>
       {inv.parking.total > 0 && (
         <p className="pc-park">
-          <b>Cocheras:</b> {inv.parking.linked} vinculadas a unidades ({["Vendida", "Entregada", "En firma", "Reservada", "Canje"].filter((s) => inv.parking.byStatus[s as keyof typeof inv.parking.byStatus]).map((s) => `${inv.parking.byStatus[s as keyof typeof inv.parking.byStatus]} ${s.toLowerCase()}`).join(" · ")}) · {inv.parking.byStatus["Disponible"]} libres. Cada cochera sigue a su unidad.
+          <b>Cocheras:</b> {inv.parking.linked} vinculadas a unidades ({["Vendida", "En firma", "Reservada", "Canje"].filter((s) => inv.parking.byStatus[s as keyof typeof inv.parking.byStatus]).map((s) => `${inv.parking.byStatus[s as keyof typeof inv.parking.byStatus]} ${s.toLowerCase()}`).join(" · ")}) · {inv.parking.byStatus["Disponible"]} libres. Cada cochera sigue a su unidad.
         </p>
       )}
       {!layoutVerified && <p className="pc-note"><Info size={13} /> Distribución por piso, numeración de unidades y asignación de cocheras: <b>de ejemplo</b>, no confirmadas por la empresa.</p>}
