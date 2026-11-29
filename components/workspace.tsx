@@ -53,7 +53,7 @@ import { Provider, useApp } from "./enterprise/context";
 import { Logo, Drawer, SearchBox, AuditTrail } from "./enterprise/shared";
 import { requestList, requestStatus, pname, paymentRows } from "@/lib/enterprise";
 import BudgetView from "./falcon/BudgetView";
-import ProjectFocus from "./falcon/ProjectFocus";
+import ProjectCenter from "./capitel/project-center";
 import { hubHref, isScopeValid, scopeProblem } from "@/lib/catalog";
 import ScopePicker from "./enterprise/scope-picker";
 import ReportsView from "./enterprise/reports-view";
@@ -64,7 +64,6 @@ import SiteProgress from "./views/SiteProgress";
 import Operations from "./views/Operations";
 import Documents from "./views/Documents";
 import Finance from "./enterprise/finance";
-import CommandCenter from "./enterprise/command-center";
 import ArchiveView from "./enterprise/archive";
 import UnitsView from "./enterprise/units-view";
 import { CustomersPage, PaymentsPage, ContractsPage } from "./views/Pages";
@@ -300,8 +299,7 @@ function Shell({ section }: { section: string }) {
         {section === "contratos" && <ContractsPage />}
         {section === "documentos" && <ArchiveView />}
         {section === "expedientes" && <Documents />}
-        {projectHub && <ProjectFocus projectId={scope} />}
-        {projectHub && <CommandCenter projectId={scope} />}
+        {projectHub && <ProjectCenter projectId={scope} />}
         {section === "proyecto" && hubId !== null && !projectHub && (
           <Empty title="Proyecto no encontrado" detail="El proyecto pudo haber sido eliminado o el enlace es incorrecto. Elíjalo en Proyectos y unidades › Proyectos." />
         )}

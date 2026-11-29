@@ -1,4 +1,6 @@
 "use client";
+import { profileOf, typologyForUnit, mediaById, type MediaRef } from "@/lib/project-profile";
+import MediaViewer, { MediaImg } from "../capitel/media-viewer";
 import { currencyView, setCurrencyView } from "@/lib/currency";
 import { isDelivered } from "@/lib/aftersales";
 import { m2 } from "@/lib/units";
@@ -74,7 +76,7 @@ export function useUnitStates(projectId: string) {
 }
 
 export default function UnitsView() {
-  const { project } = useApp();
+  const { project, state } = useApp();
   // Şirket genelinde arşivdeki projeler listelenmez; arşivdeki proje seçiliyse yalnızca o gösterilir.
   // LUZZO primero
   const ORDER = ["luzzo"];
@@ -91,10 +93,16 @@ export default function UnitsView() {
         <div>
           <h1>Unidades y disponibilidad</h1>
           <p>
-            Plano por piso. Haga clic en una unidad: cliente, contrato, plan de pagos, cobros y saldo
+            Esquema por piso. Haga clic en una unidad: cliente, contrato, plan de pagos, cobros y saldo
             se abren en una sola ficha (en la moneda del contrato). Para una venta nueva elija una unidad
             disponible (blanca). Los precios de lista son referenciales, en USD.
           </p>
+          {ids.some((id) => { const pj = projects.find((x) => x.id === id); return pj && !profileOf(state, pj).layoutVerified; }) && (
+            <p className="cu-layout-note">
+              Distribución por piso, numeración de unidades y asignación de cocheras: <b>de ejemplo</b>, no confirmadas por la
+              empresa. Los planos de cada tipología (en el centro del proyecto) son los oficiales.
+            </p>
+          )}
         </div>
       </header>
       {ids.map((id) => (
@@ -441,6 +449,7 @@ export function UnitDrawer({
               <dd className="num big">{moneyIn(u.listPrice, "USD")}</dd>
             </div>
           </dl>
+          <UnitPlan unit={u} />
           {projectStatus === "Activo" ? (
             <div className="form-actions">
               <button className="btn" onClick={() => setEditing(true)}>
@@ -462,6 +471,32 @@ export function UnitDrawer({
   );
 }
 
+/** Plano oficial de la tipología de la unidad (perfil del proyecto), con visor a pantalla completa. */
+function UnitPlan({ unit: u }: { unit: Unit }) {
+  const { state } = useApp();
+  const [open, setOpen] = useState(false);
+  const pj = projects.find((x) => x.id === u.project);
+  if (!pj) return null;
+  const pr = profileOf(state, pj);
+  const t = typologyForUnit(pr, u);
+  const plan = t && mediaById(pr, t.plan);
+  if (!t || !plan) return null;
+  const items = [plan, ...t.photos.map((id) => mediaById(pr, id)).filter(Boolean)] as MediaRef[];
+  return (
+    <div className="cu-unit-plan">
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Ver plano de ${t.name}`}>
+        <MediaImg m={plan} alt={`Plano ${t.name}`} loading="lazy" />
+      </button>
+      <div>
+        <b>Plano de la tipología · {t.name} · {t.m2} m²</b>
+        <small>{t.verified ? "Plano oficial" : "Plano cargado en el sistema"}. La ubicación de la unidad en el piso{pr.layoutVerified ? "" : " es de ejemplo"}.</small>
+        <button type="button" className="btn small" onClick={() => setOpen(true)}>Ampliar plano</button>
+      </div>
+      <MediaViewer items={items} index={open ? 0 : null} onClose={() => setOpen(false)} />
+    </div>
+  );
+}
+
 /** Projeye yeni blok: kat ve kattaki daire sayısından daireler üretilir (numaralar kaldığı yerden devam eder). */
 function BlockDrawer({
   projectId,
@@ -472,16 +507,19 @@ function BlockDrawer({
   existingBlocks: string[];
   onClose: () => void;
 }) {
-  const { act } = useApp();
+  const { act, state } = useApp();
+  const pj = projects.find((x) => x.id === projectId);
+  const typologies = pj ? profileOf(state, pj).typologies : [];
   const [v, setV] = useState({
     block: String.fromCharCode(65 + existingBlocks.length).slice(0, 1),
     floors: 5,
     perFloor: 4,
     startFloor: 0,
-    unitType: "2+1",
-    gross: 115,
-    listPrice: 3500000,
+    unitType: typologies[0]?.name ?? "2 dormitorios",
+    gross: typologies[0]?.m2 ?? 81,
+    listPrice: typologies[0]?.priceFrom ?? 140000,
     facade: "Frente",
+    parking: true,
   });
   const total = v.floors * v.perFloor;
   const set = (k: keyof typeof v, num = false) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -511,13 +549,15 @@ function BlockDrawer({
           <label>
             Primer piso
             <input type="number" min={-3} max={40} value={v.startFloor} onChange={set("startFloor", true)} required />
-            <small className="muted">0 = zemin, −1 = bodrum</small>
+            <small className="muted">0 = planta baja, −1 = subsuelo</small>
           </label>
         </div>
         <div className="form-row">
           <label>
             Tipología
-            <input value={v.unitType} onChange={set("unitType")} required maxLength={12} />
+            <input value={v.unitType} onChange={(e) => { const t = typologies.find((x) => x.name === e.target.value); setV({ ...v, unitType: e.target.value, ...(t ? { gross: t.m2, ...(t.priceFrom ? { listPrice: t.priceFrom } : {}) } : {}) }); }} required maxLength={40} list="cu-typologies" />
+            <datalist id="cu-typologies">{typologies.map((t) => <option key={t.id} value={t.name}>{t.m2} m²</option>)}</datalist>
+            <small className="muted">Use el nombre de una tipología del perfil para vincular su plano.</small>
           </label>
           <label>
             Superficie m²
@@ -530,6 +570,9 @@ function BlockDrawer({
           <label>
             Orientación
             <input value={v.facade} onChange={set("facade")} maxLength={20} />
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={v.parking} onChange={(e) => setV({ ...v, parking: e.target.checked })} /> Una cochera por unidad
           </label>
         </div>
         <p className="form-preview">

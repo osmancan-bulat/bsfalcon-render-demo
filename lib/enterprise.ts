@@ -54,6 +54,7 @@ import {
 import { applyBuilding, seedBuildings, type BuildingAction, type BuildingState } from "./buildings.ts";
 import { applyTax, seedTaxes, type TaxAction, type TaxState } from "./taxes.ts";
 import { markAdministration } from "./aftersales.ts";
+import { validateProfile, type ProjectProfile } from "./project-profile.ts";
 import { applyFleetAction, seedFleet, type FleetAction, type FleetState } from "./fleet.ts";
 import { CURRENCIES, curOf, inView, DEFAULT_FX, type Currency, type FxTable } from "./currency.ts";
 import { applyAftersales, seedAftersales, type AftersalesAction, type AftersalesState } from "./aftersales.ts";
@@ -223,6 +224,8 @@ export type EnterpriseState = {
   buildings?: BuildingState;
   /** Obligaciones tributarias y ajustes del Centro de Vencimientos. */
   taxes?: TaxState;
+  /** Perfiles de proyecto editados en el sistema (identidad, fotos, tipologías, planos, amenities, pago). */
+  profiles?: Record<string, ProjectProfile>;
 };
 export type WorkItem = {
   id: string;
@@ -474,7 +477,10 @@ export type Action =
       gross: number;
       listPrice: number;
       facade: string;
+      /** Una cochera por unidad (numeración de la torre). */
+      parking?: boolean;
     }
+  | { type: "profile-set"; project: string; profile: ProjectProfile }
   | {
       type: "unit-update";
       id: string;
@@ -1589,9 +1595,23 @@ export function applyAction(
     const edits = { ...(s.projectEdits ?? {}) };
     delete edits[p.id];
     next.projectEdits = edits;
+    if (s.profiles?.[p.id]) {
+      const pr = { ...s.profiles };
+      delete pr[p.id];
+      next.profiles = pr;
+    }
     entity = p.id;
     project = "all";
     message = `Proyecto ${p.name} eliminado (no tenía registros)`;
+  } else if (action.type === "profile-set") {
+    const p = projects.find((x) => x.id === action.project);
+    if (!p) throw Error("Proyecto no encontrado.");
+    if (action.profile.project !== p.id) throw Error("El perfil no corresponde a este proyecto.");
+    validateProfile(action.profile);
+    next.profiles = { ...(s.profiles ?? {}), [p.id]: { ...action.profile, updated: SNAPSHOT } };
+    entity = p.id;
+    project = p.id;
+    message = `Perfil de ${p.name} actualizado`;
   } else if (action.type === "block-create") {
     const p = projects.find((x) => x.id === action.project);
     if (!p) throw Error("Proyecto no encontrado.");
@@ -1614,7 +1634,7 @@ export function applyAction(
       gross: Math.round(action.gross),
       listPrice: r2(action.listPrice),
       facade: action.facade.trim() || "—",
-    });
+    }).map((u, i) => (action.parking ? { ...u, parking: `${block}-C${String(i + 1).padStart(2, "0")}` } : u));
     next.unitsCustom = [...(s.unitsCustom ?? []), ...created];
     entity = p.id;
     project = p.id;

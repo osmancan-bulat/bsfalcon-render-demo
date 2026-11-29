@@ -459,7 +459,7 @@ export default function CommandCenter({ projectId }: { projectId: string }) {
             <dt>Cobrado</dt>
             <dd className="num">{compact(s.collected)}</dd>
             <Progress value={pct(s.collected, s.revenue)} />
-            <small>Antes de la implementación {compact(cb.prior)} dahil</small>
+            <small>Antes de la implementación {compact(cb.prior)} incluido</small>
           </div>
           <div>
             <dt>Saldo por cobrar</dt>

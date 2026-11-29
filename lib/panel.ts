@@ -22,6 +22,7 @@ import { currencyView, setCurrencyView, curOf, type Currency } from "./currency.
 import { units } from "./units.ts";
 import { canSeeDue, type Viewer } from "./access.ts";
 import { isDelivered } from "./aftersales.ts";
+import { reservedUnits, isLandownerUnit } from "./enterprise.ts";
 
 /** Fecha del escenario de la demo (no es la fecha real de hoy). */
 export const DEMO_DATE = SNAPSHOT;
@@ -52,6 +53,49 @@ const addMonths = (ym: string, n: number) => {
 };
 
 /* ------------------------------------------------------------------ */
+/* 0. Inventario por proyecto (fuente única de estados de unidades y cocheras) */
+/* ------------------------------------------------------------------ */
+export type UnitStatus = "Entregada" | "Vendida" | "En firma" | "Reservada" | "Canje" | "Propietario del terreno" | "Disponible";
+export const UNIT_STATUSES: UnitStatus[] = ["Vendida", "Entregada", "En firma", "Reservada", "Canje", "Propietario del terreno", "Disponible"];
+
+/** Estado de cada unidad del proyecto (independiente de la moneda). Una unidad tiene un solo estado. */
+export function projectInventory(s: EnterpriseState, project: string) {
+  return withView(null, () => {
+    const sold = new Set(allCustomers(s).map((c) => c.id));
+    const drafts = new Set((s.drafts ?? []).map((d) => d.id));
+    const barter = new Set(s.barters.map((b) => b.unitId));
+    const reserved = new Set(reservedUnits(s, project));
+    const list = units
+      .filter((u) => u.project === project)
+      .map((u) => {
+        const status: UnitStatus = sold.has(u.id)
+          ? isDelivered(s.aftersales, u.id) ? "Entregada" : "Vendida"
+          : drafts.has(u.id) ? "En firma"
+          : barter.has(u.id) ? "Canje"
+          : reserved.has(u.id) ? "Reservada"
+          : isLandownerUnit(s, u.id) ? "Propietario del terreno"
+          : "Disponible";
+        return { unit: u, status };
+      });
+    const count = (st: UnitStatus) => list.filter((x) => x.status === st).length;
+    const withParking = list.filter((x) => x.unit.parking);
+    const pcount = (st: UnitStatus) => withParking.filter((x) => x.status === st).length;
+    return {
+      list,
+      total: list.length,
+      counts: Object.fromEntries(UNIT_STATUSES.map((st) => [st, count(st)])) as Record<UnitStatus, number>,
+      parking: {
+        total: withParking.length,
+        /** Vinculadas: la cochera sigue a su unidad (vendida, entregada, en firma, reservada o canje). */
+        linked: withParking.filter((x) => x.status !== "Disponible").length,
+        byStatus: Object.fromEntries(UNIT_STATUSES.map((st) => [st, pcount(st)])) as Record<UnitStatus, number>,
+      },
+    };
+  });
+}
+
+
+/* ------------------------------------------------------------------ */
 /* 1. Resumen financiero por moneda                                    */
 /* ------------------------------------------------------------------ */
 export type CurrencySummary = {
@@ -80,23 +124,23 @@ export type CurrencySummary = {
   monthInflow: number;
 };
 
-export function currencySummary(s: EnterpriseState, c: Currency): CurrencySummary {
+export function currencySummary(s: EnterpriseState, c: Currency, project = "all"): CurrencySummary {
   return withView(c, () => {
-    const all = financialReport(s, { project: "all" });
-    const month = financialReport(s, { project: "all", from: MONTH_START, to: DEMO_DATE });
-    const rows = paymentRows(s);
+    const all = financialReport(s, { project });
+    const month = financialReport(s, { project, from: MONTH_START, to: DEMO_DATE });
+    const rows = paymentRows(s).filter((r) => project === "all" || r.project === project);
     const overdueRows = rows.filter((r) => r.remaining > 0 && r.due < DEMO_DATE);
     const monthRows = rows.filter((r) => monthOf(r.due) === monthOf(DEMO_DATE));
     return {
       currency: c,
-      contracts: customerList(s).length,
+      contracts: customerList(s).filter((x) => project === "all" || x.project === project).length,
       contracted: all.contracted,
       collected: all.collected,
       balance: all.balance,
       overdue: sum(overdueRows, (r) => r.remaining),
       overdueCount: overdueRows.length,
       overdueClients: new Set(overdueRows.map((r) => r.customerId)).size,
-      cash: summary(s, "all").cash,
+      cash: summary(s, project).cash,
       monthExpected: sum(monthRows, (r) => r.amount),
       monthPaid: sum(monthRows, (r) => r.paid),
       monthPending: sum(monthRows, (r) => r.remaining),
@@ -222,10 +266,10 @@ export function dueBoard(s: EnterpriseState, o: DueScope = {}) {
 /* ------------------------------------------------------------------ */
 export function projectStatus(s: EnterpriseState, project = "luzzo") {
   return withView(null, () => {
-    const t = salesReport(s, { project }).total;
-    const delivered = allCustomers(s).filter((c) => c.project === project && isDelivered(s.aftersales, c.id)).length;
-    const stock = { total: t.total, available: t.available, reserved: t.reserved + t.inSigning, sold: t.sold - delivered, delivered };
-    const parkingTotal = units.filter((u) => u.project === project && u.parking).length;
+    // Mismo inventario que el centro de proyecto (una sola regla de estados)
+    const inv = projectInventory(s, project);
+    const c = inv.counts;
+    const stock = { total: inv.total, available: c["Disponible"], reserved: c["Reservada"] + c["En firma"], sold: c["Vendida"], delivered: c["Entregada"] };
     const progress = progressInfo(s, project);
     const packages = workList(s)
       .filter((w) => w.project === project)
@@ -236,7 +280,7 @@ export function projectStatus(s: EnterpriseState, project = "luzzo") {
     const budget = withView("PYG", () => budgetReport(s, project));
     return {
       stock,
-      parking: { total: parkingTotal, linked: Math.min(parkingTotal, stock.reserved + stock.sold + stock.delivered) },
+      parking: { total: inv.parking.total, linked: inv.parking.linked },
       progress,
       packages,
       pending,
