@@ -73,7 +73,7 @@ const sanitizeStore = (s: SecurityStore | null): SecurityStore => {
 };
 
 /** Usuario de ejemplo creado en el modo de presentación (no es una cuenta real). */
-const isTourUser = (u: { email: string }) => u.email.endsWith("@presentacion.test");
+export const isTourUser = (u: { email: string }) => u.email.endsWith("@presentacion.test");
 /** El modo de presentación se cierra solo cuando existe un administrador general real (configuración inicial). */
 const tourOpen = (users: { email: string; role: string; active: boolean }[]) => !users.some((u) => !isTourUser(u) && u.role === "admin" && u.active);
 
