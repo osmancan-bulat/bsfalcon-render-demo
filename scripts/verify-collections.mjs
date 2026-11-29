@@ -9,7 +9,9 @@ import { dueItems } from "../lib/vencimientos.ts";
 import { setCurrencyView } from "../lib/currency.ts";
 import { resetCatalogCache, syncCatalog } from "../lib/catalog.ts";
 import { projectInventory } from "../lib/panel.ts";
-import { allocate, reminderText } from "../lib/collections.ts";
+import { allocate, reminderText, waPhone } from "../lib/collections.ts";
+import { financialReport } from "../lib/reports.ts";
+import { paymentRows, customerList } from "../lib/enterprise.ts";
 import { checkAction } from "../lib/security.ts";
 
 let checks = 0;
@@ -164,6 +166,96 @@ test("Permissions by role and the reminder text never claims it was sent", () =>
   assert.doesNotMatch(t, /enviado|enviamos automáticamente/i);
   const ctx = fs.readFileSync("components/enterprise/context.tsx", "utf8");
   assert(ctx.indexOf('localStorage.setItem("capitel-enterprise-v1"') < ctx.indexOf("setState(next)"), "saved before showing: a storage failure applies nothing");
+});
+
+test("Statuses and totals: partial and overdue rows add up to each contract balance (both currencies)", () => {
+  let { s, id } = sold(seed());
+  ({ s } = sold(s, "PYG", 1));
+  const first = installmentList(s).find((i) => i.customerId === id);
+  s = pay(s, id, 20000 + 3000, { lines: [{ target: "deposit", amount: 20000 }, { target: first.id, amount: 3000 }] });
+  const row = paymentRows(s).find((r) => r.id === first.id || r.installmentId === first.id);
+  assert.equal(row.status, "Pago parcial");
+  assert.equal(row.remaining, first.amount - 3000);
+  setCurrencyView(null);
+  for (const c of customerList(s)) {
+    const rows = paymentRows(s).filter((r) => r.customerId === c.id);
+    const sum = Math.round(rows.reduce((a, r) => a + r.remaining, 0) * 100);
+    assert.equal(sum, Math.round(contractMoney(s, c.id).balance * 100), `${c.id} rows = balance`);
+  }
+  const late = paymentRows(s).filter((r) => r.status === "Vencida");
+  assert(late.every((r) => r.remaining > 0 && r.due < "2026-11-15"));
+});
+
+test("A payment is counted once everywhere: panel, report, client, contract, cash", () => {
+  let { s, id } = sold(seed());
+  const f = { project: "all" };
+  const before = { sum: summary(s), rep: financialReport(s, f), cash: cashMovements(s).filter((m) => m.type === "Cobro").reduce((a, m) => a + m.amount, 0) };
+  s = pay(s, id, 25000);
+  const rep = financialReport(s, f);
+  assert.equal(summary(s).collected - before.sum.collected, 25000);
+  assert.equal(Math.round((rep.collected ?? rep.cobrado ?? 0) - (before.rep.collected ?? before.rep.cobrado ?? 0)), 25000);
+  assert.equal(cashMovements(s).filter((m) => m.type === "Cobro").reduce((a, m) => a + m.amount, 0) - before.cash, 25000);
+  assert.equal(contractMoney(s, id).collected, 10000 + 25000);
+});
+
+test("Receipt keeps the balance at payment time; later payments do not change it; reversed receipts stay marked", () => {
+  let { s, id } = sold(seed());
+  s = pay(s, id, 20000);
+  const p1 = paymentsOf(s).at(-1);
+  assert.equal(p1.balanceAfter, 130000 - 10000 - 20000);
+  assert.equal(p1.lines[0].remainingAfter, 0);
+  s = pay(s, id, 10000, { ref: "B" });
+  assert.equal(paymentsOf(s).find((p) => p.id === p1.id).balanceAfter, 100000, "unchanged by the next payment");
+  s = applyAction(s, { type: "payment-reverse", id: p1.id, reason: "error", actor: FIN });
+  const r = paymentsOf(s).find((p) => p.id === p1.id);
+  assert(r.reversal && r.balanceAfter === 100000);
+});
+
+test("Double submit, wrong account, reversal after a later payment and refunds cannot be duplicated", () => {
+  let { s, id } = sold(seed());
+  const a = { type: "payment", contractId: id, amount: 5000, date: "2026-11-15", method: "Transferencia bancaria", account: BANK.USD, reference: "DBL-1", actor: FIN };
+  s = applyAction(s, a);
+  assert.throws(() => applyAction(s, a), /ya fue registrado/, "same action twice = rejected by the engine");
+  assert.throws(() => applyAction(s, { ...a, reference: "DBL-2", account: "Caja · guaraníes (demo)" }), /moneda del contrato/);
+  assert.throws(() => applyAction(s, { ...a, reference: "DBL-3", date: "2026-12-01" }), /futura/);
+  const p1 = paymentsOf(s).at(-1);
+  s = pay(s, id, 15000, { ref: "C" });
+  s = applyAction(s, { type: "payment-reverse", id: p1.id, reason: "rechazado", actor: FIN });
+  assert.equal(openItems(s, id)[0].remaining, 5000, "only the reversed part is pending again");
+  const BOSS = { id: "b", name: "Dirección", manager: true };
+  s = applyAction(s, { type: "rescission-create", contractId: id, reason: "x", actor: BOSS });
+  const rs = s.rescissions.at(-1);
+  s = applyAction(s, { type: "rescission-decide", id: rs.id, approve: true, note: "ok", actor: BOSS });
+  s = applyAction(s, { type: "rescission-refund", id: rs.id, amount: 1000, date: "2026-11-15", reference: "A1", actor: FIN });
+  assert.throws(() => applyAction(s, { type: "rescission-refund", id: rs.id, amount: 1000, date: "2026-11-15", reference: "A1", actor: FIN }), /No hay una devolución pendiente/);
+  const ctx = fs.readFileSync("components/enterprise/context.tsx", "utf8");
+  assert(/last\.current\?\.key === key && now - last\.current\.at < 1000/.test(ctx), "UI ignores an identical action within 1 s");
+  assert(/disabled=\{busy/.test(fs.readFileSync("components/collections/payment-form.tsx", "utf8")), "button locked while saving");
+});
+
+test("WhatsApp reminder carries name, unit, amounts with currency and due dates from the records", () => {
+  let { s, id } = sold(seed(), "PYG");
+  const rows = paymentRows(s).filter((r) => r.customerId === id && r.remaining > 0).slice(0, 2);
+  const t = reminderText({ name: "Cliente Cobranza", unit: "604", project: "LUZZO", overdue: true, items: rows.map((r) => ({ label: r.label, due: r.due, amount: `₲ ${r.remaining.toLocaleString("es-PY")}` })) });
+  assert.match(t, /Hola Cliente/);
+  assert.match(t, /departamento 604 en LUZZO/);
+  assert.equal(waPhone("0981 444 555"), "595981444555");
+  assert.equal(waPhone("+595 981 444555"), "595981444555");
+  assert.match(t, /₲ 150\.000\.000 \(vence 2026-11-10\)/);
+});
+
+test("Overdue is the same in panel, collections and client accounts (deposit parts included), per currency", () => {
+  const s = seed();
+  const { clientsOf } = { clientsOf: (x) => x.clients };
+  for (const cur of ["USD", "PYG"]) {
+    setCurrencyView(cur);
+    const panel = summary(s).overdueTotal;
+    const rows = paymentRows(s).filter((r) => r.status === "Vencida").reduce((a, r) => a + r.remaining, 0);
+    setCurrencyView(null);
+    const accounts = clientsOf(s).reduce((a, c) => a + (clientPortfolio(s, c.id).totals.find((t) => t.currency === cur)?.overdue ?? 0), 0);
+    assert.equal(Math.round(rows * 100), Math.round(panel * 100), `${cur} collections = panel`);
+    assert.equal(Math.round(accounts * 100), Math.round(panel * 100), `${cur} accounts = panel`);
+  }
 });
 
 console.log(`${checks} collections checks passed.`);

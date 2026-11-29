@@ -12,7 +12,7 @@ export const ACCOUNTS: Record<Currency, string[]> = {
   PYG: ["Banco · cuenta en guaraníes (demo)", "Caja · guaraníes (demo)"],
 };
 
-export type PaymentLine = { target: string; label: string; due: string; amount: number };
+export type PaymentLine = { target: string; label: string; due: string; amount: number; /** Saldo de la partida tras este cobro (fijo en el recibo). */ remainingAfter?: number };
 export type Payment = {
   id: string;
   contractId: string;
@@ -29,6 +29,8 @@ export type Payment = {
   by: string;
   at: string;
   reversal?: { date: string; reason: string; by: string };
+  /** Saldo del contrato inmediatamente después del cobro: el recibo no cambia con operaciones posteriores. */
+  balanceAfter?: number;
 };
 
 /** Partida abierta de un contrato: "deposit" (anticipo) o el id de la cuota / pago intermedio. */
@@ -74,10 +76,20 @@ export const nextPaymentId = (ps: { id: string }[]) => {
 };
 
 /** Mensaje de recordatorio para copiar o abrir en WhatsApp (el usuario lo envía; la demo no envía mensajes). */
-export function reminderText(o: { name: string; unit: string; project: string; items: { label: string; due: string; amount: string }[]; overdue: boolean }) {
+/** Teléfono en formato internacional para WhatsApp (Paraguay por defecto: 09xx → 5959xx). */
+export function waPhone(raw: string) {
+  const d = raw.replace(/\D/g, "");
+  if (d.startsWith("595")) return d;
+  if (d.startsWith("0")) return `595${d.slice(1)}`;
+  if (d.length === 9 && d.startsWith("9")) return `595${d}`;
+  return d;
+}
+
+export function reminderText(o: { name: string; unit: string; project: string; items: { label: string; due: string; amount: string }[]; overdue: boolean; total?: string }) {
   const first = o.name.split(" ")[0];
   const list = o.items.map((i) => `• ${i.label}: ${i.amount} (vence ${i.due})`).join("\n");
   return o.overdue
-    ? `Hola ${first}, ¿cómo está? Le escribimos de Grupo Capitel Urbano por su departamento ${o.unit} en ${o.project}. Según nuestros registros quedan pendientes estos pagos:\n${list}\nSi ya realizó el pago, por favor envíenos el comprobante para registrarlo. Cualquier consulta, estamos a disposición. ¡Muchas gracias!`
+    ? `Hola ${first}, ¿cómo está? Le escribimos de Grupo Capitel Urbano por su departamento ${o.unit} en ${o.project}. Según nuestros registros tiene estos pagos vencidos:\n${list}${o.total ? `\nTotal vencido: ${o.total}` : ""}
+Si ya realizó el pago, por favor envíenos el comprobante para registrarlo. Cualquier consulta, estamos a disposición. ¡Muchas gracias!`
     : `Hola ${first}, ¿cómo está? Le recordamos desde Grupo Capitel Urbano el próximo pago de su departamento ${o.unit} en ${o.project}:\n${list}\nSi necesita los datos para transferir o tiene alguna consulta, con gusto le ayudamos. ¡Muchas gracias!`;
 }

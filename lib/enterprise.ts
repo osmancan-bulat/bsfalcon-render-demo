@@ -1172,6 +1172,8 @@ export type PortfolioContract = {
   buyer: string;
   parkings: string[];
   account?: Account;
+  /** Vencido total del contrato: cuotas y pagos intermedios + partes del anticipo vencidas (misma regla que el panel). */
+  overdue: number;
   rescission?: Rescission;
   adendas: Adenda[];
 };
@@ -1199,6 +1201,7 @@ export function clientPortfolio(s: EnterpriseState, clientId: string) {
         buyer: c.name,
         parkings: contractParkingCodes(s, id),
         account: act ? accountOf(s, act, all) : undefined,
+        overdue: act ? r2(accountOf(s, act, all).overdue + depositSchedule(act, contractSignedAt(s, act)).filter((p) => p.due < SNAPSHOT).reduce((x, p) => x + p.remaining, 0)) : 0,
         rescission: rescissionsOf(s).find((r) => r.contractId === id && r.status !== "Rechazada"),
         adendas: adendasOf(s, id),
       });
@@ -1211,7 +1214,7 @@ export function clientPortfolio(s: EnterpriseState, clientId: string) {
         price: r2(xs.reduce((a, c) => a + c.price, 0)),
         collected: r2(xs.reduce((a, c) => a + c.account!.collected, 0)),
         balance: r2(xs.reduce((a, c) => a + c.account!.balance, 0)),
-        overdue: r2(xs.reduce((a, c) => a + c.account!.overdue + depositSchedule(c.account!.customer, contractSignedAt(s, c.account!.customer)).filter((p) => p.due < SNAPSHOT).reduce((x, p) => x + p.remaining, 0), 0)),
+        overdue: r2(xs.reduce((a, c) => a + c.overdue, 0)),
         next: xs
           .map((c) => c.account!.next)
           .filter((n): n is NonNullable<typeof n> => !!n)
@@ -2696,7 +2699,11 @@ export function applyAction(
     const debt = r2(items.reduce((a, i) => a + i.remaining, 0));
     if (toKurus(amount) > toKurus(debt))
       throw Error(`El cobro supera la deuda total del contrato (${moneyOf(cur, debt)}). El excedente no se registra hasta que la empresa defina su política de anticipos de clientes.`);
-    const lines = allocate(items, amount, action.lines);
+    const lines = allocate(items, amount, action.lines).map((l) => ({
+      ...l,
+      remainingAfter: r2(items.filter((i) => i.target === l.target).reduce((a, i) => a + i.remaining, 0) - l.amount),
+    }));
+    const balanceAfter = r2((contractMoney(s, c.id)?.balance ?? debt) - amount);
     const pid = nextPaymentId(pays);
     const finalRef = ref || `${pid}-EF`;
     let rs = [...s.receipts];
@@ -2709,7 +2716,7 @@ export function applyAction(
       next.contracts = s.contracts.map((v) => (v.id === c.id ? { ...v, deposit: r2(v.deposit + dep.amount) } : v));
       next.depositPayments = [...s.depositPayments, { id: `${pid}-ANT`, customerId: c.id, amount: dep.amount, date: action.date, paymentId: pid }];
     }
-    next.payments = [...pays, { id: pid, contractId: c.id, project: c.project, currency: cur, amount, date: action.date, method: action.method, account: action.account, reference: finalRef, ...(action.note?.trim() ? { note: action.note.trim() } : {}), mode: action.lines ? "manual" : "auto", lines, by: who, at: DEMO_NOW }];
+    next.payments = [...pays, { id: pid, contractId: c.id, project: c.project, currency: cur, amount, date: action.date, method: action.method, account: action.account, reference: finalRef, ...(action.note?.trim() ? { note: action.note.trim() } : {}), mode: action.lines ? "manual" : "auto", lines, balanceAfter, by: who, at: DEMO_NOW }];
     entity = c.id;
     project = c.project;
     auditUnit = c.id;

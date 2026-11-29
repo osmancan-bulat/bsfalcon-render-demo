@@ -45,11 +45,15 @@ export function collectionDocument(state: EnterpriseState, tur: string, id: stri
           ]} />
           <h3>Aplicado a</h3>
           <table className="doc-table doc-schedule">
-            <thead><tr><th>Pago</th><th>Vencimiento</th><th className="r">Importe aplicado</th></tr></thead>
-            <tbody>{p.lines.map((l) => <tr key={l.target}><td>{l.target === "deposit" ? "Anticipo" : l.label}</td><td>{date(l.due)}</td><td className="r">{moneyIn(l.amount, cur)}</td></tr>)}</tbody>
-            <tfoot><tr><th colSpan={2}>Total</th><th className="r">{moneyIn(p.amount, cur)}</th></tr></tfoot>
+            <thead><tr><th>Pago</th><th>Vencimiento</th><th className="r">Importe aplicado</th><th className="r">Saldo de la partida</th></tr></thead>
+            <tbody>{p.lines.map((l) => <tr key={l.target}><td>{l.target === "deposit" ? "Anticipo" : l.label}</td><td>{date(l.due)}</td><td className="r">{moneyIn(l.amount, cur)}</td><td className="r">{l.remainingAfter !== undefined ? moneyIn(l.remainingAfter, cur) : "—"}</td></tr>)}</tbody>
+            <tfoot><tr><th colSpan={2}>Total</th><th className="r">{moneyIn(p.amount, cur)}</th><th /></tr></tfoot>
           </table>
-          {acc && <p className="doc-small">Saldo pendiente del contrato al {date(SNAPSHOT)}: <b>{moneyIn(acc.balance, cur)}</b>.</p>}
+          {p.balanceAfter !== undefined ? (
+            <p className="doc-small">Saldo del contrato después de este cobro ({date(p.date)}): <b>{moneyIn(p.balanceAfter, cur)}</b>.{p.reversal ? " Este cobro fue anulado: el saldo se restableció." : ""}</p>
+          ) : (
+            acc && <p className="doc-small">Saldo pendiente del contrato al {date(SNAPSHOT)}: <b>{moneyIn(acc.balance, cur)}</b>.</p>
+          )}
           <Fiscal />
           <div className="doc-signatures"><div><span>Recibí conforme · Grupo Capitel Urbano S.A.</span><i /></div><div><span>Registrado por</span><i /><small>{p.by}</small></div></div>
         </>
@@ -85,7 +89,7 @@ export function collectionDocument(state: EnterpriseState, tur: string, id: stri
             return (
               <section key={k.id} className="doc-section">
                 <h3>{k.number} · {pname(k.project)} · {unitShort(k.id)} · {k.currency}</h3>
-                <Kv rows={[["Precio", moneyIn(k.price, k.currency)], ["Cobrado", moneyIn(k.account!.collected, k.currency)], ["Saldo", moneyIn(k.account!.balance, k.currency)], ["Vencido", moneyIn(k.account!.overdue, k.currency)]]} />
+                <Kv rows={[["Precio", moneyIn(k.price, k.currency)], ["Cobrado", moneyIn(k.account!.collected, k.currency)], ["Saldo", moneyIn(k.account!.balance, k.currency)], ["Vencido", moneyIn(k.overdue, k.currency)]]} />
                 {open.length > 0 && (
                   <table className="doc-table doc-schedule">
                     <thead><tr><th>Pendiente</th><th>Vencimiento</th><th className="r">Saldo</th></tr></thead>

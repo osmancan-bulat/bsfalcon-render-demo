@@ -46,7 +46,7 @@ import MobileHome from "./capitel/mobile-home";
 import DueCenter from "./capitel/due-center";
 import TaxesView from "./capitel/taxes-view";
 import BuildingsView from "./capitel/buildings-view";
-import AccountsView from "./capitel/accounts-view";
+import ClientAccounts from "./collections/client-accounts";
 import NotificationCenter from "./capitel/notification-center";
 import CurrencySwitch from "./capitel/currency-switch";
 import { roleLabel, canProject } from "@/lib/security";
@@ -291,7 +291,7 @@ function Shell({ section }: { section: string }) {
         {section === "impuestos" && <TaxesView />}
         {section === "edificios" && <BuildingsView urlTab={sp.get("tab")} />}
         {section === "mi-cuenta" && <MyAccount />}
-        {section === "cuentas-corrientes" && <AccountsView />}
+        {section === "cuentas-corrientes" && <ClientAccounts />}
         {section === "configuracion" && <AdminView onReset={() => setOverlay("reset")} />}
         {section === "proyectos" && <Projects />}
         {section === "ventas" && <SalesCenter />}

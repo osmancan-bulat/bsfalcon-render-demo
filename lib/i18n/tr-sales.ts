@@ -4,6 +4,11 @@
 const STEP_TR: Record<string, string> = { Cliente: "Müşteri", Inmueble: "Gayrimenkul", Precio: "Fiyat", "Plan de pagos": "Ödeme planı", Contrato: "Sözleşme", "Revisión": "Kontrol" };
 
 export const TR_PATTERNS_SALES: [RegExp, string][] = [
+  [/^Página ([0-9]+) de ([0-9]+)$/, "Sayfa $1 / $2"],
+  [/^Página ([0-9]+) de ([0-9]+) · ([0-9]+) pagos$/, "Sayfa $1 / $2 · $3 ödeme"],
+  [/^([0-9]+) clientes$/, "$1 müşteri"],
+  [/^vencido (.+)$/, "vadesi geçmiş $1"],
+  [/^próximo (.+)$/, "sonraki $1"],
   [/^Recibo de cobro (COB-[0-9]+)$/, "Tahsilat makbuzu $1"],
   [/^Cobro (COB-[0-9]+) registrado: (.+) en ([0-9]+) partida\(s\)$/, "$1 tahsilatı kaydedildi: $2, $3 kalem"],
   [/^Cobro (COB-[0-9]+) registrado\. La caja registra un solo movimiento\.$/, "$1 tahsilatı kaydedildi. Kasada tek hareket oluşur."],
@@ -85,6 +90,9 @@ export const TR_SALES: Record<string, string> = {
   "La unidad está bloqueada para este contrato; no admite otra venta ni reserva.": "Daire bu sözleşme için bloke; başka satış veya rezervasyon kabul etmez.", "Torre · piso · unidad": "Blok · kat · daire",
   "· ficha nueva": "· yeni dosya", "· lista": "· liste", "anticipo y cuotas": "peşinat ve taksitler", "Vista previa · generada con los datos de demostración del navegador": "Önizleme · tarayıcıdaki demo verileriyle üretildi",
   // Etapa 7 · Cobranzas
+  "Una cuenta por cliente con todos sus contratos y proyectos. Cada moneda se muestra por separado.": "Her müşteri için tüm sözleşme ve projeleriyle tek cari hesap. Her para birimi ayrı gösterilir.",
+  "Solo contratos firmados. Totales de los clientes que coinciden con los filtros.": "Yalnızca imzalı sözleşmeler. Filtrelere uyan müşterilerin toplamları.", "Con saldo": "Bakiyesi olan", "Vencidos primero": "Önce vadesi geçenler",
+  "Más contratos": "En çok sözleşme", Anterior: "Önceki", "Cuentas corrientes": "Cari hesaplar", "al día": "güncel", "Nombre, documento, teléfono o departamento…": "Ad, belge no., telefon veya daire…",
   Cheque: "Çek", "Tarjeta de débito": "Banka kartı", "Depósito bancario": "Banka yatırma", "Banco · cuenta en dólares (demo)": "Banka · dolar hesabı (demo)", "Caja · dólares (demo)": "Kasa · dolar (demo)",
   "Banco · cuenta en guaraníes (demo)": "Banka · guarani hesabı (demo)", "Caja · guaraníes (demo)": "Kasa · guarani (demo)",
   "Cuotas y cobranzas": "Taksitler ve tahsilat", "Vencidos, próximos y pagos parciales de todos los contratos firmados. Cada monto en su moneda.": "Tüm imzalı sözleşmelerin vadesi geçmiş, yaklaşan ve kısmi ödemeleri. Her tutar kendi para biriminde.",

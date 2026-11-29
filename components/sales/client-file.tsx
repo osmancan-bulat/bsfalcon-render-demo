@@ -26,11 +26,11 @@ import { Wallet } from "lucide-react";
 
 const TABS = ["Resumen", "Contratos", "Finanzas", "Cobros", "Documentos", "Actividad"] as const;
 
-export default function ClientFile({ id, onClose }: { id: string; onClose: () => void }) {
+export default function ClientFile({ id, onClose, initialTab }: { id: string; onClose: () => void; initialTab?: (typeof TABS)[number] }) {
   const { state, act } = useApp();
   const acc = useSalesAccess();
   const c = clientById(state, id);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Resumen");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(initialTab ?? "Resumen");
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<{ id: string; draft: boolean } | null>(null);
   const [wizard, setWizard] = useState(false);
@@ -111,7 +111,7 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
                 <button key={k.id} className="inv-card sl-unit-card" onClick={() => setOpen({ id: k.id, draft: !k.account && k.status !== "Anulado" && k.status !== "Rescindido" })}>
                   <h4>{pname(k.project)} · {unitShort(k.id)} <SlStatus s={k.status} /></h4>
                   <p className="muted small">{k.number}{k.parkings.length ? ` · cocheras ${k.parkings.join(", ")}` : ""}</p>
-                  {acc.money && k.account && <p className="small">Saldo {fmt(k.account.balance, k.currency)}{k.account.overdue > 0 ? <b className="ovd"> · vencido {fmt(k.account.overdue, k.currency)}</b> : ""}</p>}
+                  {acc.money && k.account && <p className="small">Saldo {fmt(k.account.balance, k.currency)}{k.overdue > 0 ? <b className="ovd"> · vencido {fmt(k.overdue, k.currency)}</b> : ""}</p>}
                 </button>
               ))}
               {!visible.length && <Empty title="Sin contratos todavía" detail="Cree una cotización o inicie una venta desde esta ficha." />}
@@ -150,7 +150,7 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
             <Totals totals={pf.totals} />
             <div className="sl-inline">
               {acc.docs && <Link className="btn small" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={14} /> Estado de cuenta (imprimir / PDF)</Link>}
-              <button className="btn small ghost" onClick={() => csvDownload([["Contrato", "Unidad", "Moneda", "Precio", "Cobrado", "Saldo", "Vencido"], ...visible.filter((k) => k.account).map((k) => [k.number, unitShort(k.id), k.currency, k.price, k.account!.collected, k.account!.balance, k.account!.overdue])], `estado-${c.id}.csv`)}>CSV</button>
+              <button className="btn small ghost" onClick={() => csvDownload([["Contrato", "Unidad", "Moneda", "Precio", "Cobrado", "Saldo", "Vencido"], ...visible.filter((k) => k.account).map((k) => [k.number, unitShort(k.id), k.currency, k.price, k.account!.collected, k.account!.balance, k.overdue])], `estado-${c.id}.csv`)}>CSV</button>
             </div>
             <div className="sl-table-wrap">
               <table className="sl-table">
@@ -163,7 +163,7 @@ export default function ClientFile({ id, onClose }: { id: string; onClose: () =>
                       <td className="r" data-label="Precio">{fmt(k.price, k.currency)}</td>
                       <td className="r" data-label="Cobrado">{fmt(k.account!.collected, k.currency)}</td>
                       <td className="r" data-label="Saldo">{fmt(k.account!.balance, k.currency)}</td>
-                      <td className={`r ${k.account!.overdue > 0 ? "ovd" : ""}`} data-label="Vencido">{fmt(k.account!.overdue, k.currency)}</td>
+                      <td className={`r ${k.overdue > 0 ? "ovd" : ""}`} data-label="Vencido">{fmt(k.overdue, k.currency)}</td>
                       <td data-label="Próximo pago">{k.account!.next ? `${date(k.account!.next.due)} · ${fmt(k.account!.next.remaining, k.currency)}` : "—"}</td>
                     </tr>
                   ))}

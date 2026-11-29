@@ -42,6 +42,7 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
   const [manual, setManual] = useState(false);
   const [man, setMan] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const A = num(amount);
   const acct = account || ACCOUNTS[cur][method === "Efectivo" ? 1 : 0];
   const targets = [...new Map(items.map((i) => [i.target, { ...i, remaining: items.filter((x) => x.target === i.target).reduce((a, x) => a + x.remaining, 0) }])).values()];
@@ -72,9 +73,11 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
       className="sl-stack cb-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!c || !preview || "error" in preview) return;
+        if (!c || !preview || "error" in preview || busy) return;
+        setBusy(true);
         const pid = nextPaymentId(paymentsOf(state));
         if (act({ type: "payment", contractId: c.id, amount: A, date: d, method, account: acct, reference: ref, note, ...(manual ? { lines: Object.entries(man).map(([target, v]) => ({ target, amount: num(v) })).filter((l) => l.amount) } : {}) })) setSaved(pid);
+        else setBusy(false);
       }}
     >
       {!initial && (
@@ -141,7 +144,7 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
           )}
           <div className="sl-wizard-foot">
             <button type="button" className="btn ghost" onClick={onDone}>Cancelar</button>
-            <button className="btn primary" disabled={!preview || "error" in preview || (!ref.trim() && method !== "Efectivo")}><Check size={16} /> Registrar cobro</button>
+            <button className="btn primary" disabled={busy || !preview || "error" in preview || (!ref.trim() && method !== "Efectivo")}><Check size={16} /> Registrar cobro</button>
           </div>
         </>
       )}

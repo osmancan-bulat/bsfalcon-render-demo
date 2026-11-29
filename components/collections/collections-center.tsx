@@ -1,14 +1,14 @@
 "use client";
 // Centro de cobranzas: vencidos, hoy, próximos, futuros, parciales y pagados; totales por moneda; prioridades;
 // registro rápido de cobros y recordatorio por WhatsApp (el usuario envía el mensaje).
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, Wallet, MessageCircle, ArrowUpRight, Copy } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { Drawer, Empty } from "../enterprise/shared";
 import { paymentRows, customerList, contractClientOf, clientById, contractCurrency, pname, projects, contractNumber, SNAPSHOT } from "@/lib/enterprise";
 import { setCurrencyView, currencyView, CURRENCIES, type Currency } from "@/lib/currency";
-import { reminderText } from "@/lib/collections";
+import { reminderText, waPhone } from "@/lib/collections";
 import { unitShort } from "@/lib/units";
 import { date } from "@/lib/data";
 import { csvDownload } from "@/lib/export";
@@ -31,7 +31,9 @@ export default function CollectionsCenter() {
   const [paying, setPaying] = useState<string | null | "">(null);
   const [wa, setWa] = useState<string | null>(null);
   const [client, setClient] = useState<string | null>(null);
-  const [limit, setLimit] = useState(40);
+  const [page, setPage] = useState(0);
+  const dq = useDeferredValue(q);
+  const PAGE = 50;
   const rows = useMemo<Row[]>(() => {
     const prev = currencyView();
     setCurrencyView(null);
@@ -50,10 +52,17 @@ export default function CollectionsCenter() {
   const scope = project && project !== "all" ? project : proj;
   const inScope = rows.filter((r) => (!scope || r.project === scope) && (!acc.projects.length || acc.projects.includes(r.project)) && (!cur || r.cur === cur));
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const list = inScope
-    .filter((r) => (st === "pendientes" ? r.remaining > 0 : st === "" || r.st === st) && (!from || r.due >= from) && (!to || r.due <= to))
-    .filter((r) => !q || norm(`${r.name} ${r.unit} ${contractNumber(r.cid)} ${pname(r.project)}`).includes(norm(q)))
-    .sort((a, b) => (a.st === "Pagada" ? 1 : 0) - (b.st === "Pagada" ? 1 : 0) || a.due.localeCompare(b.due));
+  const list = useMemo(
+    () =>
+      inScope
+        .filter((r) => (st === "pendientes" ? r.remaining > 0 : st === "" || r.st === st) && (!from || r.due >= from) && (!to || r.due <= to))
+        .filter((r) => !dq || norm(`${r.name} ${r.unit} ${contractNumber(r.cid)} ${pname(r.project)}`).includes(norm(dq)))
+        .sort((a, b) => (a.st === "Pagada" ? 1 : 0) - (b.st === "Pagada" ? 1 : 0) || a.due.localeCompare(b.due)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, scope, cur, st, from, to, dq, acc.projects],
+  );
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  const pg = Math.min(page, pages - 1);
   const tot = (pred: (r: Row) => boolean, field: "remaining" | "amount" = "remaining") =>
     CURRENCIES.map((c) => ({ c, n: inScope.filter((r) => r.cur === c && pred(r)).length, v: inScope.filter((r) => r.cur === c && pred(r)).reduce((a, r) => a + r[field], 0) })).filter((x) => x.n);
   const blocks: [string, string, ReturnType<typeof tot>][] = [
@@ -79,14 +88,15 @@ export default function CollectionsCenter() {
         unit: waRow.unit.replace("Depto. ", ""),
         project: pname(waRow.project),
         overdue: inScope.some((r) => r.cid === wa && r.st === "Vencida"),
-        items: inScope.filter((r) => r.cid === wa && r.remaining > 0).slice(0, 3).map((r) => ({ label: r.label, due: date(r.due), amount: fmt(r.remaining, r.cur) })),
+        items: (inScope.some((r) => r.cid === wa && r.st === "Vencida") ? inScope.filter((r) => r.cid === wa && r.st === "Vencida") : inScope.filter((r) => r.cid === wa && r.remaining > 0).slice(0, 1)).slice(0, 6).map((r) => ({ label: r.label, due: date(r.due), amount: fmt(r.remaining, r.cur) })),
+        total: inScope.some((r) => r.cid === wa && r.st === "Vencida") ? fmt(inScope.filter((r) => r.cid === wa && r.st === "Vencida").reduce((a, r) => a + r.remaining, 0), waRow.cur) : undefined,
       })
     : "";
   const exportCsv = () =>
     csvDownload([["Contrato", "Cliente", "Proyecto", "Unidad", "Pago", "Vencimiento", "Moneda", "Monto", "Cobrado", "Saldo", "Estado", "Días de atraso"], ...list.map((r) => [contractNumber(r.cid), r.name, pname(r.project), r.unit, r.label, r.due, r.cur, r.amount, r.paid, r.remaining, r.st, r.days < 0 ? -r.days : 0])], "cobranzas.csv");
 
   return (
-    <section className="sl-page">
+    <section className="sl-page cb-page">
       <header className="sl-page-head">
         <div>
           <h1>Cuotas y cobranzas</h1>
@@ -101,7 +111,7 @@ export default function CollectionsCenter() {
       <div className="sl-summary">
         <dl className="sl-metrics cb-metrics">
           {blocks.map(([k, l, xs]) => (
-            <button key={k} type="button" className={st === k ? "on" : ""} aria-pressed={st === k} onClick={() => setSt(st === k ? "pendientes" : k)}>
+            <button key={k} type="button" className={st === k ? "on" : ""} aria-pressed={st === k} onClick={() => { setSt(st === k ? "pendientes" : k); setPage(0); }}>
               <dt>{l}</dt>
               <dd>{xs.reduce((a, x) => a + x.n, 0)}</dd>
               <small>{xs.map((x) => fmt(x.v, x.c)).join(" · ") || "—"}</small>
@@ -134,8 +144,8 @@ export default function CollectionsCenter() {
       )}
 
       <div className="inv-toolbar sl-filters">
-        <label className="sl-search grow"><Search size={15} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, departamento o contrato…" aria-label="Buscar" /></label>
-        <select value={st} onChange={(e) => setSt(e.target.value)} aria-label="Estado"><option value="pendientes">Pendientes</option><option value="">Todos</option>{STATES.map((x) => <option key={x}>{x}</option>)}</select>
+        <label className="sl-search grow"><Search size={15} aria-hidden /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Cliente, departamento o contrato…" aria-label="Buscar" /></label>
+        <select value={st} onChange={(e) => { setSt(e.target.value); setPage(0); }} aria-label="Estado"><option value="pendientes">Pendientes</option><option value="">Todos</option>{STATES.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={cur} onChange={(e) => setCur(e.target.value as Currency | "")} aria-label="Moneda"><option value="">USD y PYG</option><option>USD</option><option>PYG</option></select>
         {(!project || project === "all") && <select value={proj} onChange={(e) => setProj(e.target.value)} aria-label="Proyecto"><option value="">Todos los proyectos</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
         <label className="sl-date">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -145,7 +155,7 @@ export default function CollectionsCenter() {
 
       {list.length ? (
         <ul className="sl-ops cb-rows">
-          {list.slice(0, limit).map((r) => (
+          {list.slice(pg * PAGE, pg * PAGE + PAGE).map((r) => (
             <li key={r.id}>
               <button type="button" className={r.st === "Vencida" ? "hot" : ""} onClick={() => (acc.moneyEdit && r.remaining > 0 ? setPaying(r.cid) : r.client && setClient(r.client))}>
                 <span className="sl-op-main"><b>{r.name}</b><small>{r.label} · {r.unit} · {contractNumber(r.cid)}</small></span>
@@ -159,7 +169,13 @@ export default function CollectionsCenter() {
       ) : (
         <Empty title="No hay pagos con estos filtros" />
       )}
-      {list.length > limit && <button className="btn small ghost" onClick={() => setLimit(limit + 60)}>{`Mostrar más (${list.length - limit})`}</button>}
+      {pages > 1 && (
+        <nav className="sl-inline ca-pages" aria-label="Páginas">
+          <button className="btn small ghost" disabled={pg === 0} onClick={() => setPage(pg - 1)}>Anterior</button>
+          <span className="muted small">{`Página ${pg + 1} de ${pages} · ${list.length} pagos`}</span>
+          <button className="btn small ghost" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Siguiente</button>
+        </nav>
+      )}
 
       {paying !== null && (
         <Drawer open title="Registrar cobro" eyebrow="COBRANZAS" onClose={() => setPaying(null)}>
@@ -174,7 +190,7 @@ export default function CollectionsCenter() {
             <div className="sl-inline">
               <button className="btn" onClick={() => navigator.clipboard?.writeText((document.getElementById("cb-wa-text") as HTMLTextAreaElement).value)}><Copy size={14} /> Copiar</button>
               {waRow.phone ? (
-                <a className="btn primary" target="_blank" rel="noreferrer" href={`https://wa.me/${waRow.phone.replace(/\D/g, "")}?text=${encodeURIComponent(waText)}`}><MessageCircle size={14} /> Abrir en WhatsApp</a>
+                <a className="btn primary" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone(waRow.phone)}?text=${encodeURIComponent(waText)}`}><MessageCircle size={14} /> Abrir en WhatsApp</a>
               ) : (
                 <span className="muted small">El cliente no tiene teléfono en su ficha.</span>
               )}
