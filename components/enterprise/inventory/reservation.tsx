@@ -8,7 +8,8 @@ import { Drawer } from "../shared";
 import { useAuthOptional } from "../../security/auth";
 import { useInventory } from "./common";
 import { allCustomers, reservationsOf, inventorySettingsOf, parkingsOf, parkingHeld, pname, type Actor } from "@/lib/enterprise";
-import { DEMO_NOW, addHours, fmtDateTime, hoursLeft, reservationStatus, type Reservation, type ReservationStatus } from "@/lib/inventory-model";
+import { DEMO_NOW, addHours, fmtDateTime, hoursLeft, reservationStatus, priceDeviation, pct, PRICE_WARN, PRICE_MANAGER, PARKING_SALE_FLOW_READY, type Reservation, type ReservationStatus } from "@/lib/inventory-model";
+import { DEFAULT_FX } from "@/lib/currency";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import { moneyIn } from "@/lib/data";
 import { unitShort, type Unit } from "@/lib/units";
@@ -30,6 +31,12 @@ export function ReservationCreate({ unit: u, onDone, onCancel }: { unit: Unit; o
   const free = settings.parkingIndependentSale ? parkingsOf(state).filter((p) => p.project === u.project && !p.unitId && !p.archived && !parkingHeld(state, p.id)) : [];
   const [f, setF] = useState({ name: "", doc: "", phone: "", email: "", expiresAt: addHours(DEMO_NOW, settings.reservationHours), price: "", currency: (u.currency ?? "USD") as Currency, notes: "" });
   const [extra, setExtra] = useState<string[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
+  const { acc } = useInventory(u.project);
+  const listCur = (u.currency ?? "USD") as Currency;
+  const dev = f.price ? priceDeviation(u.listPrice, listCur, Number(f.price), f.currency, (state.fx ?? DEFAULT_FX).PYG) : 0;
+  const warn = Math.abs(dev) > PRICE_WARN;
+  const blocked = Math.abs(dev) > PRICE_MANAGER && !acc.manager;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <form
@@ -45,6 +52,7 @@ export function ReservationCreate({ unit: u, onDone, onCancel }: { unit: Unit; o
           currency: f.currency,
           notes: f.notes,
           parkings: extra,
+          priceConfirmed: warn ? confirmed : undefined,
         });
         if (ok) onDone();
       }}
@@ -71,7 +79,18 @@ export function ReservationCreate({ unit: u, onDone, onCancel }: { unit: Unit; o
           <select value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
         </label>
       </div>
-      {u.currency && u.currency !== f.currency && <p className="muted small">La lista está en {u.currency}; el precio conversado se guarda en {f.currency} sin conversión automática.</p>}
+      {acc.listPrice && <p className="muted small">Precio de lista: {moneyIn(u.listPrice, listCur)}.{listCur !== f.currency ? ` El precio conversado se guarda en ${f.currency}; para el aviso se compara con el tipo de cambio de la empresa, sin convertir nada.` : ""}</p>}
+      {warn && (
+        <div className={`callout ${blocked ? "danger" : ""}`} role="alert">
+          <b>El precio conversado difiere {pct(dev)} del precio de lista.</b>{" "}
+          {blocked
+            ? `Un desvío mayor a ${Math.round(PRICE_MANAGER * 100)} % solo lo registra un responsable (dirección o permiso de aprobación). Revise el monto o pida autorización.`
+            : "Verifique que no sea un error de tipeo. Si es un precio especial acordado, confírmelo."}
+          {!blocked && (
+            <label className="check-row"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Confirmo que es un precio especial acordado</label>
+          )}
+        </div>
+      )}
       {settings.parkingIndependentSale ? (
         free.length > 0 && (
           <fieldset className="inv-checks">
@@ -89,7 +108,7 @@ export function ReservationCreate({ unit: u, onDone, onCancel }: { unit: Unit; o
       <label>Notas<textarea value={f.notes} onChange={set("notes")} maxLength={300} rows={2} /></label>
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
-        <button className="btn primary">Crear reserva</button>
+        <button className="btn primary" disabled={blocked || (warn && !confirmed)}>Crear reserva</button>
       </div>
     </form>
   );
@@ -209,10 +228,10 @@ export function InventorySettingsDrawer({ onClose }: { onClose: () => void }) {
         <p className="drawer-intro"><Settings2 size={14} /> Valores que define la empresa. Se aplican a las reservas nuevas; las existentes conservan su vencimiento.</p>
         <label>Duración por defecto de una reserva (horas)<input type="number" min={1} max={1440} value={hours} onChange={(e) => setHours(e.target.value)} required /></label>
         <label className="check-row">
-          <input type="checkbox" checked={pk} onChange={(e) => setPk(e.target.checked)} /> Habilitar venta independiente de cocheras
+          <input type="checkbox" checked={pk} onChange={(e) => setPk(e.target.checked)} disabled={!PARKING_SALE_FLOW_READY} /> Habilitar venta independiente de cocheras
         </label>
         <p className="callout">
-          Deshabilitado por defecto. Habilitarlo solo cuando la empresa confirme la política comercial y contable de las cocheras sueltas. Mientras esté deshabilitado no se pueden reservar ni vender cocheras sin unidad.
+          Bloqueado: la venta de cocheras sin unidad se habilitará cuando la empresa confirme su política comercial y contable y esté terminado su flujo de venta (precio, contrato y cobro propios). Hoy las cocheras se reservan y venden junto con su unidad.
         </p>
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn primary">Guardar</button></div>
       </form>

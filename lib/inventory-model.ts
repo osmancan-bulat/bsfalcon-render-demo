@@ -55,6 +55,20 @@ export type InventorySettings = {
   /** Venta independiente de cocheras: deshabilitada hasta que la empresa confirme su política. */
   parkingIndependentSale: boolean;
 };
+/** Desvío del precio conversado frente a la lista (0,12 = 12 % por encima; −0,3 = 30 % por debajo). Si las monedas
+ *  difieren se compara con el tipo de cambio que definió la empresa: solo para el aviso, nada se convierte ni se guarda. */
+export function priceDeviation(list: number, listCur: Currency, price: number, cur: Currency, pygPerUsd: number) {
+  const inList = cur === listCur ? price : cur === "PYG" ? price / pygPerUsd : price * pygPerUsd;
+  return list > 0 ? inList / list - 1 : 0;
+}
+/** Más de ±10 %: requiere confirmar que es un precio especial. Más de ±25 %: solo un responsable (dirección o aprobación). */
+export const PRICE_WARN = 0.1;
+export const PRICE_MANAGER = 0.25;
+export const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 100)} %`;
+
+/** La venta independiente de cocheras queda bloqueada hasta que la empresa confirme su política y exista el flujo de venta
+ *  propio (precio, contrato y cobro de la cochera). Mientras sea false, ningún usuario puede habilitarla. */
+export const PARKING_SALE_FLOW_READY = false;
 export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = { reservationHours: 72, parkingIndependentSale: false };
 
 /** Estado efectivo de una reserva a la fecha/hora de la demo. */

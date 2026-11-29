@@ -119,9 +119,13 @@ function ProjectInventory({ projectId }: { projectId: string }) {
 
   const c = inv.counts;
   const sellable = inv.total - c.Canje - c["Propietario del terreno"];
-  const rate = sellable ? Math.round(((c.Vendida + c["En firma"]) / sellable) * 100) : 0;
+  // Ventas firmadas (contratos firmados) y avance comercial (firmadas + en firma): dos indicadores distintos
+  const signedRate = sellable ? Math.round((c.Vendida / sellable) * 100) : 0;
+  const commRate = sellable ? Math.round(((c.Vendida + c["En firma"]) / sellable) * 100) : 0;
   const stockByCur = inv.list.filter((x) => x.status === "Disponible").reduce<Record<string, number>>((a, x) => ((a[x.unit.currency ?? "USD"] = (a[x.unit.currency ?? "USD"] ?? 0) + x.unit.listPrice), a), {});
-  const soldByCur = inv.list.filter((x) => x.contract && (x.status === "Vendida" || x.status === "En firma")).reduce<Record<string, number>>((a, x) => ((a[x.contract!.currency] = (a[x.contract!.currency] ?? 0) + x.contract!.price), a), {});
+  const sumBy = (st: UnitStatus) => inv.list.filter((x) => x.contract && x.status === st).reduce<Record<string, number>>((a, x) => ((a[x.contract!.currency] = (a[x.contract!.currency] ?? 0) + x.contract!.price), a), {});
+  const signedByCur = sumBy("Vendida");
+  const draftByCur = sumBy("En firma");
   const audit = useMemo(() => state.audit.filter((e) => e.project === projectId && ["projeler", "satis"].includes(e.module ?? "") && canSeeAudit(viewer, e)), [state, projectId, viewer]);
 
   const exportCsv = () => {
@@ -132,17 +136,29 @@ function ProjectInventory({ projectId }: { projectId: string }) {
 
   return (
     <section className="inv">
-      <div className="inv-kpis" aria-label="Resumen del inventario">
-        <div><span>Unidades</span><b>{inv.total}</b><small>{blocks.length} torre(s)</small></div>
-        <button className={f.statuses.includes("Disponible") ? "on" : ""} onClick={() => toggleStatus("Disponible")}><span>Disponibles</span><b>{c.Disponible}</b></button>
-        <button className={f.statuses.includes("Reservada") ? "on" : ""} onClick={() => toggleStatus("Reservada")}><span>Reservadas</span><b>{c.Reservada}</b></button>
-        <button className={f.statuses.includes("En firma") ? "on" : ""} onClick={() => toggleStatus("En firma")}><span>En firma</span><b>{c["En firma"]}</b></button>
-        <button className={f.statuses.includes("Vendida") ? "on" : ""} onClick={() => toggleStatus("Vendida")}><span>Vendidas</span><b>{c.Vendida}</b><small>{inv.delivered} entregada(s)</small></button>
-        <div><span>Avance de ventas</span><b>{rate}%</b><small>vendidas + en firma / comercializables</small></div>
-        {acc.listPrice && Object.entries(stockByCur).map(([cur, v]) => <div key={cur} className="money"><span>Stock a precio de lista · {cur}</span><b className="num">{money(v, cur as Currency)}</b></div>)}
-        {acc.saleAmount && Object.entries(soldByCur).map(([cur, v]) => <div key={cur} className="money"><span>Contratado · {cur}</span><b className="num">{money(v, cur as Currency)}</b></div>)}
-        {acc.collections && <button className={f.overdue ? "on warn" : "warn"} onClick={() => setF({ ...f, overdue: !f.overdue })}><span>Con cuotas vencidas</span><b>{inv.overdue}</b></button>}
-      </div>
+      <section className="inv-sum" aria-label="Resumen del inventario">
+        <div className="inv-sum-main">
+          <div className="inv-sum-total"><b>{inv.total}</b><span>unidades{blocks.length > 1 ? ` · ${blocks.length} torres` : ""}</span></div>
+          <div className="inv-bar" role="img" aria-label={SALE_STATUSES.filter((x) => c[x]).map((x) => `${x} ${c[x]}`).join(", ")}>
+            {SALE_STATUSES.map((x) => (c[x] ? <i key={x} className={STATUS_META[x].cls} style={{ flexGrow: c[x] }} title={`${x}: ${c[x]}`} /> : null))}
+          </div>
+          <dl className="inv-rates">
+            <div><dt>Ventas firmadas</dt><dd>{signedRate} %</dd><small>{c.Vendida} de {sellable} comercializables</small></div>
+            <div><dt>Avance comercial</dt><dd>{commRate} %</dd><small>firmadas + {c["En firma"]} en firma</small></div>
+            <div><dt>Reservadas</dt><dd>{c.Reservada}</dd><small>{inv.expiredReservations ? `${inv.expiredReservations} vencida(s) sin liberar` : "todas vigentes"}</small></div>
+            <div><dt>Entregadas</dt><dd>{inv.delivered}</dd><small>de {c.Vendida} vendidas</small></div>
+          </dl>
+        </div>
+        {(acc.listPrice || acc.saleAmount || acc.collections) && (
+          <dl className="inv-money">
+            {acc.listPrice && Object.entries(stockByCur).map(([cur, v]) => <div key={`s${cur}`}><dt>Stock disponible a lista · {cur}</dt><dd className="num">{money(v, cur as Currency)}</dd></div>)}
+            {acc.saleAmount && Object.entries(signedByCur).map(([cur, v]) => <div key={`f${cur}`}><dt>Contratos firmados · {cur}</dt><dd className="num">{money(v, cur as Currency)}</dd></div>)}
+            {acc.saleAmount && Object.entries(draftByCur).map(([cur, v]) => <div key={`d${cur}`} className="pending"><dt>En firma (sin firmar) · {cur}</dt><dd className="num">{money(v, cur as Currency)}</dd></div>)}
+            {acc.collections && <div><dt>Con cuotas vencidas</dt><dd><button className={`inv-link ${f.overdue ? "on" : ""}`} onClick={() => setF({ ...f, overdue: !f.overdue })}>{inv.overdue} unidad(es)</button></dd></div>}
+          </dl>
+        )}
+        {acc.saleAmount && <p className="inv-sum-note">“Contratos firmados” coincide con “Contratado” del panel general. Los contratos en firma se muestran aparte y no se suman a lo firmado. USD y PYG nunca se suman entre sí.</p>}
+      </section>
 
       <div className="inv-tabs main" role="tablist" aria-label="Inventario">
         {([["unidades", "Unidades"], ["cocheras", `Cocheras (${inv.parking.total})`], ...(acc.client ? [["reservas", "Reservas"]] : []), ["actividad", "Actividad"]] as [Tab, string][]).map(([id, l]) => (
@@ -246,7 +262,7 @@ function FloorMap({ items, match, sel, onPick, blockFilter, floorFilter, layoutV
         const bi = items.filter((x) => x.unit.block === b);
         const floors = [...new Set(bi.map((x) => x.unit.floor))].sort((a, z) => z - a).filter((fl) => floorFilter === "" || String(fl) === floorFilter);
         return (
-          <div key={b} className="inv-block">
+          <div key={b} className="inv-block" style={{ "--cols": Math.max(...floors.map((fl) => bi.filter((x) => x.unit.floor === fl).length), 1) } as React.CSSProperties}>
             {blocks.length > 1 || b.length <= 2 ? <h3>Torre {b} <small>{bi.length} unidades</small></h3> : null}
             {floors.map((fl) => {
               const fu = bi.filter((x) => x.unit.floor === fl).sort((a, z) => a.unit.no - z.unit.no);
@@ -266,14 +282,14 @@ function FloorMap({ items, match, sel, onPick, blockFilter, floorFilter, layoutV
                       return (
                         <button
                           key={x.unit.id}
-                          className={`inv-unit ${m.cls} ${on ? "" : "dim"} ${sel === x.unit.id ? "sel" : ""}`}
+                          className={`inv-unit ${m.cls} ${x.reservationExpired ? "expired" : ""} ${on ? "" : "dim"} ${sel === x.unit.id ? "sel" : ""}`}
                           onClick={() => onPick(x.unit.id)}
-                          aria-label={`Depto. ${x.unit.label}, ${x.unit.type}, ${m2(x.unit.gross)} m², ${x.status}${x.delivered ? ", entregada" : ""}${showOverdue && x.overdue ? ", con cuotas vencidas" : ""}`}
+                          aria-label={`Depto. ${x.unit.label}, ${x.unit.type}, ${m2(x.unit.gross)} m², ${x.status}${x.reservationExpired ? " (reserva vencida, bloqueada)" : ""}${x.delivered ? ", entregada" : ""}${showOverdue && x.overdue ? ", con cuotas vencidas" : ""}`}
                           aria-pressed={sel === x.unit.id}
                         >
                           <b>{x.unit.label}</b>
                           <small>{typeShort(x.unit.type)} · {m2(x.unit.gross)} m²</small>
-                          <span className="inv-unit-st"><I size={11} aria-hidden /> {m.short}{x.delivered && <DeliveredIcon size={11} aria-hidden className="dlv" />}{showOverdue && x.overdue && <OverdueIcon size={11} aria-hidden className="ovd" />}</span>
+                          <span className="inv-unit-st"><I size={11} aria-hidden /> {x.reservationExpired ? "Res. vencida" : m.short}{x.delivered && <DeliveredIcon size={11} aria-hidden className="dlv" />}{showOverdue && x.overdue && <OverdueIcon size={11} aria-hidden className="ovd" />}</span>
                         </button>
                       );
                     })}

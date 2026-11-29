@@ -278,9 +278,9 @@ export const demoReminders = [
 ];
 
 export const demoAudit = [
-  { id: "AUD-D01", entity: "luzzo-9", message: "Contrato firmado; plan de pagos y cuentas por cobrar generados", time: "20 oct", project: "luzzo" },
-  { id: "AUD-D02", entity: "luzzo-20", message: "Contrato enviado a firma", time: "13 nov", project: "luzzo" },
-  { id: "AUD-D03", entity: "luzzo-19", message: "Venta firmada en LUZZO; plan de pagos y cuentas por cobrar generados", time: "5 nov", project: "luzzo" },
-  { id: "AUD-D04", entity: "CER-012", message: "Pago registrado; caja y plan de pagos actualizados", time: "8 nov", project: "luzzo" },
-  { id: "AUD-D05", entity: "luzzo-4", message: "Cobro parcial registrado (US$ 1.380)", time: "12 oct", project: "luzzo" },
+  { id: "AUD-D01", entity: "luzzo-9", message: "Contrato firmado; plan de pagos y cuentas por cobrar generados", time: "20 oct", project: "luzzo", module: "satis" as const },
+  { id: "AUD-D02", entity: "luzzo-20", message: "Contrato enviado a firma", time: "13 nov", project: "luzzo", module: "satis" as const },
+  { id: "AUD-D03", entity: "luzzo-19", message: "Venta firmada en LUZZO; plan de pagos y cuentas por cobrar generados", time: "5 nov", project: "luzzo", module: "satis" as const },
+  { id: "AUD-D04", entity: "CER-012", message: "Pago registrado; caja y plan de pagos actualizados", time: "8 nov", project: "luzzo", module: "hakedis" as const },
+  { id: "AUD-D05", entity: "luzzo-4", message: "Cobro parcial registrado (US$ 1.380)", time: "12 oct", project: "luzzo", module: "tahsilat" as const },
 ];

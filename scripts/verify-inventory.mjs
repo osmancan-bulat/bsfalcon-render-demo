@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  seedState, applyAction, migrateSaved, reservationsOf, activeReservation, parkingsOf, unitParkings, parkingHeld, unitTaken, inventorySettingsOf,
+  seedState, applyAction, migrateSaved, contractParkingCodes, contractList, contractCurrency, reservationsOf, activeReservation, parkingsOf, unitParkings, parkingHeld, unitTaken, inventorySettingsOf,
 } from "../lib/enterprise.ts";
 import { setCurrencyView } from "../lib/currency.ts";
 import { resetCatalogCache, syncCatalog } from "../lib/catalog.ts";
 import { units } from "../lib/units.ts";
-import { projectInventory, projectStatus } from "../lib/panel.ts";
+import { projectInventory, projectStatus, currencySummary } from "../lib/panel.ts";
 import { reservationStatus, buildBlockPlan, planProblems, DEMO_NOW, addHours } from "../lib/inventory-model.ts";
-import { inventoryAccess, canSeeAudit } from "../lib/inventory-access.ts";
+import { inventoryAccess, canSeeAudit, inferAuditModule } from "../lib/inventory-access.ts";
 import { checkAction, ROLES } from "../lib/security.ts";
 
 let checks = 0;
@@ -178,24 +178,28 @@ test("Parking of a reserved or signed unit cannot change without an amendment", 
   assert.match(checkAction({ role: "sales" }, "parking-assign") ?? "", /Sin permiso/, "sales cannot edit parking records");
 });
 
-test("Independent parking sale is OFF by default; only the administrator can enable it", () => {
+test("Independent parking sale stays OFF: nobody can enable it until the policy and its sale flow exist", () => {
   const s0 = seed();
   assert.equal(inventorySettingsOf(s0).parkingIndependentSale, false);
+  assert.throws(() => applyAction(s0, { type: "inventory-settings", settings: { reservationHours: 72, parkingIndependentSale: true } }), /sigue deshabilitada/);
   const a = firstFree(s0, 0), b = firstFree(s0, 1);
   const free = applyAction(s0, { type: "parking-assign", parkingId: unitParkings(s0, b.id)[0].id, unitId: null, reason: "Liberar para prueba" });
   const loose = parkingsOf(free).find((p) => p.project === "luzzo" && !p.unitId);
   assert.throws(() => reserve(free, a.id, { parkings: [loose.id] }), /deshabilitada/);
   assert.match(checkAction({ role: "sales" }, "inventory-settings") ?? "", /administrador/);
-  const on = applyAction(free, { type: "inventory-settings", settings: { reservationHours: 72, parkingIndependentSale: true } });
+  // El motor ya admite la cochera adicional para cuando la política se habilite (estado simulado, no alcanzable desde la interfaz)
+  const on = { ...free, inventorySettings: { reservationHours: 72, parkingIndependentSale: true } };
   const s = reserve(on, a.id, { parkings: [loose.id] });
-  assert(lastRes(s).parkings.includes(loose.id));
-  assert(parkingHeld(s, loose.id));
+  assert(lastRes(s).parkings.includes(loose.id) && parkingHeld(s, loose.id));
+  assert.equal(applyAction(s0, { type: "inventory-settings", settings: { reservationHours: 48, parkingIndependentSale: false } }).inventorySettings.reservationHours, 48);
 });
 
 test("A sold unit cannot be archived (nor deleted); an available one is archived and keeps history", () => {
   const s0 = seed();
   const sold = inv(s0).list.find((x) => x.status === "Vendida").unit;
   assert.throws(() => applyAction(s0, { type: "unit-archive", id: sold.id, reason: "Prueba" }), /no se archiva/);
+  for (const role of ["architect", "sales", "finance", "viewer", "buildings"]) assert(checkAction({ role }, "unit-archive"), `${role} cannot archive`);
+  assert.equal(checkAction({ role: "admin" }, "unit-archive"), null);
   const r = reservationsOf(s0).find((x) => reservationStatus(x) === "Activa");
   assert.throws(() => applyAction(s0, { type: "unit-archive", id: r.unitId, reason: "Prueba" }), /no se archiva/);
   const u = firstFree(s0);
@@ -353,6 +357,79 @@ test("UI wiring: a unit never redirects to the client file; client link and tabs
   }
   const search = fs.readFileSync("lib/search.ts", "utf8");
   assert.match(search, /open\("unidades", "parking", pk\.id\)/);
+});
+
+test("Price far from the list price: warning + confirmation; large deviations only by a manager", () => {
+  const s0 = seed();
+  const u = firstFree(s0);
+  assert.doesNotThrow(() => reserve(s0, u.id, { price: Math.round(u.listPrice * 0.95) }), "5 % off: no confirmation needed");
+  assert.throws(() => reserve(s0, u.id, { price: Math.round(u.listPrice * 0.8) }), /difiere -20 %/);
+  const ok = reserve(s0, u.id, { price: Math.round(u.listPrice * 0.8), priceConfirmed: true });
+  assert.match(lastRes(ok).history[0].detail, /precio especial confirmado/);
+  assert.throws(() => reserve(s0, u.id, { price: Math.round(u.listPrice / 10), priceConfirmed: true }), /solo lo puede registrar un responsable/, "typo (10x less) blocked for a seller");
+  assert.doesNotThrow(() => reserve(s0, u.id, { price: Math.round(u.listPrice * 0.6), priceConfirmed: true, actor: BOSS }));
+  const fx = s0.fx.PYG;
+  assert.doesNotThrow(() => reserve(s0, u.id, { price: Math.round(u.listPrice * fx), currency: "PYG" }), "same value in PYG");
+  assert.throws(() => reserve(s0, u.id, { price: Math.round(u.listPrice), currency: "PYG" }), /difiere/, "USD amount typed as PYG is caught");
+});
+
+test("Expired reservation: unit stays blocked and cannot be sold (not even from that reservation) until extended or released", () => {
+  const s0 = seed();
+  const exp = reservationsOf(s0).find((r) => reservationStatus(r) === "Vencida");
+  const u = units.find((x) => x.id === exp.unitId);
+  const item = inv(s0).list.find((x) => x.unit.id === u.id);
+  assert.equal(item.status, "Reservada");
+  assert.equal(item.reservationExpired, true);
+  assert.equal(inv(s0).expiredReservations, 1);
+  assert.throws(() => applyAction(s0, { type: "contract", record: sale(u) }), /reserva/);
+  assert.throws(() => applyAction(s0, { type: "contract", reservationId: exp.id, record: sale(u) }), /venció/);
+  const ext = applyAction(s0, { type: "reservation-extend", id: exp.id, expiresAt: addHours(DEMO_NOW, 24), reason: "Cliente confirma", actor: BOSS });
+  assert.equal(inv(ext).list.find((x) => x.unit.id === u.id).reservationExpired, false);
+  assert.doesNotThrow(() => applyAction(ext, { type: "contract", reservationId: exp.id, record: sale(u) }));
+  const rel = applyAction(s0, { type: "reservation-release", id: exp.id, actor: BOSS });
+  assert.equal(reservationsOf(rel).find((r) => r.id === exp.id).history.length, exp.history.length + 1, "history kept");
+});
+
+test("Contracts keep their parking and price: later parking or list-price changes never rewrite a signed contract", () => {
+  const s0 = seed();
+  const u = firstFree(s0, 0), other = firstFree(s0, 1);
+  let s = reserve(s0, u.id);
+  const r = lastRes(s);
+  s = applyAction(s, { type: "contract", reservationId: r.id, record: sale(u) });
+  const codes = contractParkingCodes(s, u.id);
+  assert.deepEqual(s.contractParkings[u.id], r.parkings, "contract copies the reservation parking");
+  const price = contractList(s).find((c) => c.unitId === u.id).price;
+  const op = unitParkings(s, other.id)[0];
+  s = applyAction(s, { type: "parking-assign", parkingId: op.id, unitId: null, reason: "Cambio en otra unidad" });
+  s = applyAction(s, { type: "unit-update", id: other.id, patch: { type: other.type, gross: other.gross, listPrice: other.listPrice * 2, facade: other.facade } });
+  assert.deepEqual(contractParkingCodes(s, u.id), codes);
+  assert.equal(contractList(s).find((c) => c.unitId === u.id).price, price);
+  for (const pk of unitParkings(s, u.id)) assert.throws(() => applyAction(s, { type: "parking-assign", parkingId: pk.id, unitId: null, reason: "Intento" }), /adenda/);
+  assert.throws(() => applyAction(s, { type: "unit-update", id: u.id, patch: { type: u.type, gross: u.gross, listPrice: 1, facade: u.facade } }), /no puede editarse/);
+});
+
+test("Signed vs in-signature totals: inventory signed sum equals the panel Contratado; drafts are separate", () => {
+  const s = seed();
+  const i = inv(s);
+  const list = contractList(s);
+  const sum = (st, cur) => i.list.filter((x) => x.status === st).map((x) => list.find((c) => c.unitId === x.unit.id)).filter(Boolean).reduce((a, c) => a + (contractCurrency(s, c.id) === cur ? c.price : 0), 0);
+  for (const cur of ["USD", "PYG"]) assert.equal(sum("Vendida", cur), currencySummary(s, cur, "luzzo").contracted, `${cur}: signed = panel contracted`);
+  assert(sum("En firma", "USD") > 0, "drafts exist and are reported apart");
+  const src = fs.readFileSync("components/enterprise/inventory/inventory-view.tsx", "utf8");
+  for (const t of ["Contratos firmados", "En firma (sin firmar)", "Ventas firmadas", "Avance comercial"]) assert(src.includes(t), t);
+});
+
+test("Architect: no client data through unit history (incl. old untagged entries), parking detail, search or export", () => {
+  const s0 = seed();
+  const arch = { role: "architect" };
+  for (const e of s0.audit) if (/Cobro|Contrato|Venta/.test(e.message)) assert.equal(canSeeAudit(arch, e), false, e.message);
+  assert.equal(inferAuditModule({ entity: "luzzo-4", message: "Cobro parcial registrado (US$ 1.380)" }), "tahsilat");
+  assert.equal(canSeeAudit(arch, { entity: "luzzo-9", message: "Contrato firmado" }), false, "legacy entry without module");
+  const parking = fs.readFileSync("components/enterprise/inventory/parking.tsx", "utf8");
+  assert(parking.includes("inv.acc.client && unit?.customer"));
+  assert.equal(inventoryAccess(arch).exportCsv, false);
+  const search = fs.readFileSync("lib/search.ts", "utf8");
+  assert(search.includes("Sin nombre del comprador"));
 });
 
 console.log(`\n${checks} inventory checks passed.`);

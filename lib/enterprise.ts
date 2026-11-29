@@ -61,6 +61,11 @@ import {
   DEFAULT_INVENTORY_SETTINGS,
   addHours,
   fmtDateTime,
+  PARKING_SALE_FLOW_READY,
+  priceDeviation,
+  PRICE_WARN,
+  PRICE_MANAGER,
+  pct,
   reservationStatus,
   reservationHolds,
   validateReservationInput,
@@ -517,7 +522,7 @@ export type Action =
       parking?: boolean;
     }
   | { type: "profile-set"; project: string; profile: ProjectProfile }
-  | { type: "reservation-create"; unitId: string; customer: Reservation["customer"]; expiresAt?: string; price?: number; currency: Currency; notes?: string; parkings?: string[]; actor?: Actor }
+  | { type: "reservation-create"; unitId: string; customer: Reservation["customer"]; expiresAt?: string; price?: number; currency: Currency; notes?: string; parkings?: string[]; priceConfirmed?: boolean; actor?: Actor }
   | { type: "reservation-extend"; id: string; expiresAt: string; reason: string; actor?: Actor }
   | { type: "reservation-cancel"; id: string; reason: string; actor?: Actor }
   | { type: "reservation-release"; id: string; actor?: Actor }
@@ -743,6 +748,14 @@ export function parkingsOf(s: EnterpriseState): Parking[] {
     if (!e) return p;
     return { ...p, ...(e.level ? { level: e.level } : {}), ...(e.archived ? { archived: true } : {}), unitId: e.unitId === null ? undefined : (e.unitId ?? p.unitId) };
   }).map((p) => (p.unitId && !units.some((u) => u.id === p.unitId) ? { ...p, unitId: undefined } : p));
+}
+/** Cocheras de una unidad tal como figuran en su contrato (copia al firmar); sin contrato, las vinculadas hoy.
+ *  Reasignar cocheras después no cambia lo que dice un contrato existente. */
+export function contractParkingCodes(s: EnterpriseState, unitId: string): string[] {
+  const snap = s.contractParkings?.[unitId];
+  const all = parkingsOf(s);
+  if (snap && unitTaken(s, unitId)) return snap.map((id) => all.find((p) => p.id === id)?.code ?? id.split(":").pop()!);
+  return all.filter((p) => p.unitId === unitId && !p.archived).map((p) => p.code);
 }
 export const unitParkings = (s: EnterpriseState, unitId: string) => parkingsOf(s).filter((p) => p.unitId === unitId && !p.archived);
 /** ¿La cochera está tomada por una reserva activa (como adicional) o por un contrato? */
@@ -1484,7 +1497,7 @@ export function applyAction(
     entity = action.id;
     message = "Nota de gerencia eliminada";
   } else if (action.type === "reservation-create" || action.type === "reserve") {
-    type ResInput = { customer: Reservation["customer"]; expiresAt?: string; price?: number; currency: Currency; notes?: string; parkings?: string[] };
+    type ResInput = { customer: Reservation["customer"]; expiresAt?: string; price?: number; currency: Currency; notes?: string; parkings?: string[]; priceConfirmed?: boolean };
     const create = action.type === "reservation-create" ? (action as Extract<Action, { type: "reservation-create" }>) : null;
     const unitId = create ? create.unitId : (action as { id: string }).id;
     const u = unitById(unitId);
@@ -1501,6 +1514,13 @@ export function applyAction(
     const customer = { name: input.customer.name.trim(), ...(input.customer.doc?.trim() ? { doc: input.customer.doc.trim() } : {}), ...(input.customer.phone?.trim() ? { phone: input.customer.phone.trim() } : {}), ...(input.customer.email?.trim() ? { email: input.customer.email.trim() } : {}) };
     validateReservationInput({ customer, expiresAt, price: input.price });
     if (!CURRENCIES.includes(input.currency)) throw Error("Moneda no válida (USD o PYG).");
+    // Precio conversado muy distinto de la lista: evita errores de tipeo; un precio especial se confirma y, si el desvío
+    // es grande, solo lo registra un responsable.
+    const dev = input.price ? priceDeviation(u.listPrice, (u.currency ?? "USD") as Currency, input.price, input.currency, (s.fx ?? DEFAULT_FX).PYG) : 0;
+    if (Math.abs(dev) > PRICE_WARN && !input.priceConfirmed)
+      throw Error(`El precio conversado difiere ${pct(dev)} del precio de lista. Revise el monto o confirme que es un precio especial acordado.`);
+    if (Math.abs(dev) > PRICE_MANAGER && actor && !actor.manager)
+      throw Error(`Un precio con un desvío de ${pct(dev)} frente a la lista solo lo puede registrar un responsable (dirección o permiso de aprobación).`);
     const linked = unitParkings(s, u.id).map((x) => x.id);
     const extras = (input.parkings ?? []).filter((x) => !linked.includes(x));
     if (extras.length && !settings.parkingIndependentSale)
@@ -1518,7 +1538,7 @@ export function applyAction(
       id: `RES-${String(n).padStart(4, "0")}`, project: u.project, unitId: u.id, parkings: [...linked, ...extras], customer,
       seller: { id: by.id, name: by.name }, createdAt: DEMO_NOW, expiresAt, ...(input.price ? { price: input.price } : {}), currency: input.currency,
       ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}), status: "Activa",
-      history: [{ at: DEMO_NOW, by: by.name, action: "Creada", detail: `vence ${fmtDateTime(expiresAt)}` }],
+      history: [{ at: DEMO_NOW, by: by.name, action: "Creada", detail: `vence ${fmtDateTime(expiresAt)}${Math.abs(dev) > PRICE_WARN ? ` · precio especial confirmado (${pct(dev)} vs. lista)` : ""}` }],
     };
     next.reservations = [...all, r];
     entity = r.id;
@@ -1616,6 +1636,8 @@ export function applyAction(
   } else if (action.type === "inventory-settings") {
     const h = action.settings.reservationHours;
     if (!Number.isInteger(h) || h < 1 || h > 24 * 60) throw Error("La duración de la reserva va de 1 hora a 60 días.");
+    if (action.settings.parkingIndependentSale && !PARKING_SALE_FLOW_READY)
+      throw Error("La venta independiente de cocheras sigue deshabilitada: falta confirmar la política de la empresa y completar su flujo de venta.");
     const prev = inventorySettingsOf(s);
     next.inventorySettings = { reservationHours: h, parkingIndependentSale: !!action.settings.parkingIndependentSale };
     before = `${prev.reservationHours} h · cocheras independientes ${prev.parkingIndependentSale ? "sí" : "no"}`;
@@ -1634,6 +1656,9 @@ export function applyAction(
     if (resv && action.reservationId !== resv.id)
       throw Error(`La unidad tiene la reserva ${resv.id} de ${resv.customer.name}; conviértala en venta desde la reserva o cancélela primero.`);
     if (action.reservationId && !resv) throw Error("La reserva indicada ya no está activa para esta unidad.");
+    // Reserva vencida: la unidad sigue bloqueada (no se vende dos veces ni por error); primero se extiende o se libera.
+    if (resv && reservationStatus(resv) === "Vencida")
+      throw Error(`La reserva ${resv.id} venció el ${fmtDateTime(resv.expiresAt)}: extiéndala para vender a ese cliente o libérela antes de vender a otro.`);
     if (resv) {
       putReservation({ ...resv, status: "Convertida en venta", closedAt: DEMO_NOW, closedBy: actor?.name ?? "Sistema", history: [...resv.history, { at: DEMO_NOW, by: actor?.name ?? "Sistema", action: "Convertida en venta", detail: action.status ? `contrato en ${action.status.toLowerCase()}` : "contrato activo" }] });
     }

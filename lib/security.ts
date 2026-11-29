@@ -111,6 +111,7 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (["receipt", "deposit-receipt", "receipt-reverse", "deposit-reverse", "reschedule"].includes(type)) return { module: "tahsilat", level: "edit" };
   if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer", "reservation-create", "reservation-extend", "reservation-cancel", "reservation-release"].includes(type)) return { module: "satis", level: "edit" };
   if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };
+  if (type === "unit-archive") return { module: "projeler", level: "edit", admin: true };
   if (["handover-step", "ticket-create", "ticket-update"].includes(type)) return { module: "satis", level: "edit" };
   if (["approve", "reject", "pay-order"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
   if (["request", "edit-request", "deliver", "barter", "barter-progress", "barter-offset", "work-create", "work"].includes(type)) return { module: "hakedis", level: "edit" };

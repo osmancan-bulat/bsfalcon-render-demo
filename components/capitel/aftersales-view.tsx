@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Check, Undo2, KeyRound, MessageSquarePlus, BellPlus, Building } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { Badge, Panel, Empty } from "../enterprise/shared";
-import { SNAPSHOT, allCustomers, accountOf, paymentRows, pname, contractCurrency } from "@/lib/enterprise";
+import { SNAPSHOT, allCustomers, accountOf, paymentRows, pname, contractCurrency, contractParkingCodes } from "@/lib/enterprise";
 import { HANDOVER_STEPS, TICKET_CATEGORIES, handoverProgress, isDelivered, type Ticket, type TicketCategory } from "@/lib/aftersales";
 import { seedBuildings } from "@/lib/buildings";
 import { unitById } from "@/lib/units";
@@ -167,7 +167,7 @@ function HandoverCard({ id, stepDate, setStepDate }: { id: string; stepDate: str
   const inAdmin = bld.bunits.find((b) => b.unitId === id && !b.sim);
   const delivered = isDelivered(state.aftersales, id);
   return (
-    <Panel title={`Depto. ${u?.label ?? id} · ${c.name}`} subtitle={`${pname(c.project)} · ${u?.floorLabel ?? ""} · ${u?.type ?? ""} · ${u?.gross ?? ""} m²${u?.parking ? ` · cochera ${u.parking}` : ""}`} className="bg-hcard">
+    <Panel title={`Depto. ${u?.label ?? id} · ${c.name}`} subtitle={`${pname(c.project)} · ${u?.floorLabel ?? ""} · ${u?.type ?? ""} · ${u?.gross ?? ""} m²${contractParkingCodes(state, id).length ? ` · cochera ${contractParkingCodes(state, id).join(", ")}` : ""}`} className="bg-hcard">
       <dl className="fh-figs">
         <div><dt>Contrato</dt><dd>{moneyIn(c.price, cur)}<small>contrato en {cur}</small></dd></div>
         <div><dt>Cobrado</dt><dd>{moneyIn(acc.collected, cur)}<small>{Math.round((acc.collected / c.price) * 100)} %</small></dd></div>

@@ -35,6 +35,7 @@ import {
   paymentRows,
   type PaymentStatus,
   activeReceipts,
+  contractParkingCodes,
 } from "@/lib/enterprise";
 import {
   projects,
@@ -614,6 +615,7 @@ export default function Sales() {
 }
 
 function UnitFacts({ id }: { id: string }) {
+  const pk = contractParkingCodes(useApp().state, id);
   const u = unitById(id);
   if (!u) return null;
   return (
@@ -636,7 +638,7 @@ function UnitFacts({ id }: { id: string }) {
         <dt>Orientación (ejemplo)</dt>
         <dd>
           {u.facade}
-          {u.corner ? " · esquina" : ""}{u.parking ? ` · cochera ${u.parking}` : ""}
+          {u.corner ? " · esquina" : ""}{pk.length ? ` · cochera ${pk.join(", ")}` : ""}
         </dd>
       </div>
       <div>

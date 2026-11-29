@@ -83,6 +83,8 @@ export function projectInventory(s: EnterpriseState, project: string) {
           status,
           delivered: status === "Vendida" && isDelivered(s.aftersales, u.id),
           overdue: late.has(u.id),
+          /** Reservada con la reserva vencida: sigue bloqueada hasta que se extienda o se libere. */
+          reservationExpired: status === "Reservada" && !!r && reservationStatus(r) === "Vencida",
           reservation: status === "Reservada" && r ? { ...r, state: reservationStatus(r) } : undefined,
           parkings: pks.filter((p) => p.unitId === u.id),
         };
@@ -99,6 +101,7 @@ export function projectInventory(s: EnterpriseState, project: string) {
       counts: Object.fromEntries(UNIT_STATUSES.map((st) => [st, count(st)])) as Record<UnitStatus, number>,
       delivered: list.filter((x) => x.delivered).length,
       overdue: list.filter((x) => x.overdue).length,
+      expiredReservations: list.filter((x) => x.reservationExpired).length,
       parking: {
         total: pks.length,
         rows: parkingRows,

@@ -94,7 +94,7 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
             ))}
           </div>
           <div className="inv-tabpanel" role="tabpanel">
-            {current === "resumen" && <Resumen item={item} />}
+            {current === "resumen" && <Resumen item={item} onArchive={acc.archive && item.status === "Disponible" ? () => setMode("archive") : undefined} />}
             {current === "comercial" && <Comercial item={item} />}
             {current === "finanzas" && <Finanzas item={item} />}
             {current === "entrega" && <Entrega unit={u} />}
@@ -108,14 +108,14 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
             {active && acc.sell && item.status === "Disponible" && (
               <button className="btn primary" onClick={() => setMode("sell")}><Plus size={15} /> Iniciar venta</button>
             )}
-            {active && acc.sell && item.status === "Reservada" && res && ownRes && (
+            {active && acc.sell && item.status === "Reservada" && res && ownRes && res.state === "Activa" && (
               <button className="btn primary" onClick={() => setConvert(res.id)}><FileText size={15} /> Convertir reserva en venta</button>
+            )}
+            {item.reservationExpired && (
+              <p className="muted small">Reserva vencida: la unidad sigue bloqueada (no se puede vender) hasta que la reserva se extienda o se libere en la pestaña Comercial.</p>
             )}
             {acc.editInventory && (item.status === "Disponible" || item.status === "Reservada") && (
               <button className="btn" onClick={() => setMode("edit")}><Pencil size={15} /> Editar datos</button>
-            )}
-            {acc.editInventory && item.status === "Disponible" && (
-              <button className="btn ghost" onClick={() => setMode("archive")}><Archive size={15} /> Archivar</button>
             )}
           </div>
         </>
@@ -137,6 +137,7 @@ function UnitHeader({ item }: { item: InvItem }) {
         <span className={`inv-tag ${item.delivered ? "st-ent" : "st-none"}`}>
           {item.delivered ? <><DeliveredIcon size={14} aria-hidden /> Entregada</> : item.status === "Vendida" ? "Entrega pendiente" : "Sin entrega"}
         </span>
+        {item.reservationExpired && <span className="inv-tag st-resv"><OverdueIcon size={14} aria-hidden /> Reserva vencida · bloqueada hasta liberar</span>}
         {item.overdue && <span className="inv-tag st-late"><OverdueIcon size={14} aria-hidden /> Cuotas vencidas</span>}
       </div>
       <dl className="inv-facts">
@@ -151,7 +152,7 @@ function UnitHeader({ item }: { item: InvItem }) {
   );
 }
 
-function Resumen({ item }: { item: InvItem }) {
+function Resumen({ item, onArchive }: { item: InvItem; onArchive?: () => void }) {
   const u = item.unit;
   return (
     <>
@@ -162,6 +163,13 @@ function Resumen({ item }: { item: InvItem }) {
         <div><dt>Número</dt><dd>{u.label}</dd></div>
                 <div className="wide"><dt>Cocheras vinculadas</dt><dd>{item.parkings.length ? item.parkings.map((p) => `${p.code} (${p.level})`).join(" · ") : "Ninguna"}</dd></div>
       </dl>
+      {onArchive && (
+        <details className="inv-admin">
+          <summary>Administración de la unidad</summary>
+          <p className="muted small">Acción excepcional, reservada al administrador general: archivar saca la unidad del inventario sin borrar su historial. No es parte de la operación diaria de ventas.</p>
+          <button className="btn ghost small" onClick={onArchive}><Archive size={14} /> Archivar unidad…</button>
+        </details>
+      )}
     </>
   );
 }
@@ -317,41 +325,58 @@ function EditUnit({ unit: u, onDone }: { unit: Unit; onDone: () => void }) {
 function ArchiveUnit({ unit: u, onDone, onCancel }: { unit: Unit; onDone: () => void; onCancel: () => void }) {
   const { act } = useApp();
   const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const [sure, setSure] = useState(false);
+  const ok = reason.trim().length >= 3 && typed.trim() === u.label && sure;
   return (
-    <form className="e-form" onSubmit={(e) => { e.preventDefault(); if (act({ type: "unit-archive", id: u.id, reason })) onDone(); }}>
+    <form className="e-form" onSubmit={(e) => { e.preventDefault(); if (ok && act({ type: "unit-archive", id: u.id, reason })) onDone(); }}>
       <p className="drawer-intro">La unidad deja de mostrarse en el inventario pero no se borra: conserva su historial. Las cocheras vinculadas quedan libres. Una unidad reservada, en firma o vendida no se puede archivar.</p>
-      <label>Motivo<input value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} maxLength={120} /></label>
+      <label>Motivo (obligatorio)<input value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} maxLength={120} /></label>
+      <label>Escriba el número de la unidad para confirmar ({u.label})<input value={typed} onChange={(e) => setTyped(e.target.value)} required autoComplete="off" /></label>
+      <label className="check-row"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Entiendo que la unidad deja de ofrecerse a la venta</label>
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
-        <button className="btn danger">Archivar unidad</button>
+        <button className="btn danger" disabled={!ok}>Archivar unidad</button>
       </div>
     </form>
   );
 }
 
-/** Plano oficial de la tipología de la unidad (perfil del proyecto), con visor a pantalla completa. */
+/** Plano oficial de la tipología en grande y fotos oficiales de la tipología, con visor a pantalla completa (zoom). */
 export function UnitPlan({ unit: u }: { unit: Unit }) {
   const { state } = useApp();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
   const pj = projects.find((x) => x.id === u.project);
   if (!pj) return null;
   const pr = profileOf(state, pj);
   const t = typologyForUnit(pr, u);
   const plan = t && mediaById(pr, t.plan);
   if (!t || !plan) return <p className="muted small">Sin plano cargado para la tipología “{u.type}”.</p>;
-  const items = [plan, ...t.photos.map((id) => mediaById(pr, id)).filter(Boolean)] as MediaRef[];
+  const photos = t.photos.map((id) => mediaById(pr, id)).filter(Boolean) as MediaRef[];
+  const items = [plan, ...photos];
   return (
-    <div className="cu-unit-plan">
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Ver plano de ${t.name}`}>
+    <section className="inv-gallery" aria-label="Plano y fotos de la tipología">
+      <button type="button" className="inv-plan-big" onClick={() => setOpen(0)} aria-label={`Ampliar plano de ${t.name}`}>
         <MediaImg m={plan} alt={`Plano ${t.name}`} loading="lazy" />
+        <span className="inv-zoom">Ampliar plano</span>
       </button>
-      <div>
+      <div className="inv-gallery-side">
         <b>Plano de la tipología · {t.name} · {t.m2} m²</b>
-        <small>{t.verified ? "Plano oficial" : "Plano cargado en el sistema"}{items.length > 1 ? ` · ${items.length - 1} foto(s)` : ""}. La ubicación de la unidad en el piso{pr.layoutVerified ? "" : " es de ejemplo"}.</small>
-        <button type="button" className="btn small" onClick={() => setOpen(true)}>Ampliar plano</button>
+        <small>{t.verified ? "Plano oficial" : "Plano cargado en el sistema"}. La ubicación de la unidad en el piso{pr.layoutVerified ? "" : " es de ejemplo"}.</small>
+        {photos.length > 0 && (
+          <>
+            <span className="inv-gallery-label">Fotos oficiales de la tipología ({photos.length})</span>
+            <div className="inv-thumbs">
+              {photos.map((m, i) => (
+                <button key={m.id} type="button" onClick={() => setOpen(i + 1)} aria-label={`Ver foto ${i + 1} de ${photos.length}`}>
+                  <MediaImg m={m} alt={`Foto ${i + 1} · ${t.name}`} loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
-      <MediaViewer items={items} index={open ? 0 : null} onClose={() => setOpen(false)} />
-    </div>
+      <MediaViewer items={items} index={open} onClose={() => setOpen(null)} />
+    </section>
   );
 }
-
