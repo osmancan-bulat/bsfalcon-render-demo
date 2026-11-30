@@ -78,6 +78,7 @@ import {
 } from "./inventory-model.ts";
 import { actionRequirement, type ModuleId } from "./security.ts";
 import { applyFleetAction, seedFleet, type FleetAction, type FleetState } from "./fleet.ts";
+import { SEED_SCHEDULE, SEED_TASKS, SEED_SITE_LOGS, isoDay as isoDate, type WorkSchedule, type SiteTask, type SiteLog, type ProgressEntry } from "./progress-model.ts";
 import { supplierKey, rucKey, roundIn, DEFAULT_PROCUREMENT_POLICY, type Supplier, type SupplierPayment, type SupplierInvoice, type Reception, type Quote as SupplierQuote, type WorkTerms, type CertDeduction, type ProcurementPolicy } from "./suppliers.ts";
 import { CURRENCIES, curOf, inView, DEFAULT_FX, currencyView, setCurrencyView, type Currency, type FxTable } from "./currency.ts";
 import {
@@ -348,6 +349,11 @@ export type EnterpriseState = {
   workTerms?: Record<string, WorkTerms>;
   certDeductions?: Record<string, CertDeduction>;
   procurementPolicy?: ProcurementPolicy;
+  /** Etapa 10 · programa de obra, tareas, bitácora e historial de avance (si faltan: ejemplos de LUZZO). */
+  schedule?: Record<string, WorkSchedule>;
+  siteTasks?: SiteTask[];
+  siteLogs?: SiteLog[];
+  progressLog?: ProgressEntry[];
 };
 export type ContractWorkflow = {
   seller?: string;
@@ -543,6 +549,11 @@ export type Action =
     }
   | { type: "approve" | "reject" | "pay-order" | "deliver"; id: string; account?: string; actor?: Actor }
   | { type: "request"; record: RequestRecord }
+  | { type: "work-progress"; id: string; progress: number; date: string; note: string; actor?: Actor }
+  | { type: "work-schedule"; id: string; patch: Partial<Pick<WorkSchedule, "plannedStart" | "plannedEnd" | "actualStart" | "actualEnd" | "responsible" | "delayReason">>; actor?: Actor }
+  | { type: "task-create"; record: { workId: string; name: string; due: string; responsible: string }; actor?: Actor }
+  | { type: "task-done"; id: string; done: boolean; actor?: Actor }
+  | { type: "site-log"; record: { project: string; date: string; workId?: string; text: string; weather?: string; crew?: number }; actor?: Actor }
   | { type: "supplier-create"; record: Omit<Supplier, "id" | "created" | "updated" | "migrated">; actor?: Actor }
   | { type: "supplier-update"; id: string; patch: Partial<Omit<Supplier, "id" | "created">>; actor?: Actor }
   | { type: "supplier-pay"; supplierId: string; lines: { requestId: string; amount: number }[]; account: string; date: string; method: string; reference: string; actor?: Actor }
@@ -1258,6 +1269,11 @@ export function lastCollection(s: EnterpriseState, contractId: string): { date: 
   const m = allCurrencies(() => cashMovements(s, "all")).filter((x) => ids.has(x.id) && x.amount > 0).sort((x, y) => (y.date || "").localeCompare(x.date || ""))[0];
   return m ? { date: m.date, amount: m.amount, currency: m.currency } : null;
 }
+/* ------------------------------ Etapa 10 · avance de obra ------------------------------ */
+export const scheduleOf = (s: EnterpriseState) => ({ ...SEED_SCHEDULE, ...(s.schedule ?? {}) });
+export const siteTasksOf = (s: EnterpriseState) => s.siteTasks ?? SEED_TASKS;
+export const siteLogsOf = (s: EnterpriseState) => s.siteLogs ?? SEED_SITE_LOGS;
+
 /* ------------------------------ Etapa 9 · proveedores ------------------------------ */
 /** Proveedores y contratistas: fichas cargadas o, si aún no hay, una por firma de las solicitudes y contratos de obra. */
 export function suppliersOf(s: EnterpriseState): Supplier[] {
@@ -2502,6 +2518,82 @@ export function applyAction(
     next.procurementPolicy = action.policy;
     message = "Límites de aprobación de compras actualizados";
     auditModule = "hakedis";
+  } else if (action.type === "work-progress") {
+    const w = workList(s).find((x) => x.id === action.id);
+    if (!w) throw Error("Paquete de obra no encontrado.");
+    const p = action.progress;
+    if (!Number.isFinite(p) || p < 0 || p > 100) throw Error("El avance debe estar entre 0 y 100.");
+    if (!isoDate(action.date) || action.date > SNAPSHOT) throw Error("La fecha del avance no puede ser futura.");
+    if (p < w.progress && !action.note.trim()) throw Error("Para bajar el avance indique el motivo (corrección de medición).");
+    if (p === w.progress) throw Error("El avance no cambió.");
+    const sc = scheduleOf(s)[w.id];
+    // Inicio y fin reales se completan solos con el primer avance y con el 100 %.
+    if (sc) {
+      const patch: WorkSchedule = { ...sc };
+      if (p > 0 && !sc.actualStart) patch.actualStart = action.date;
+      if (p === 100) patch.actualEnd = action.date;
+      if (p < 100 && sc.actualEnd) delete patch.actualEnd;
+      next.schedule = { ...(s.schedule ?? {}), [w.id]: patch };
+    }
+    next.workEdits = { ...s.workEdits, [w.id]: { ...(s.workEdits[w.id] ?? {}), progress: p, note: action.note.trim() || s.workEdits[w.id]?.note } as (typeof s.workEdits)[string] };
+    next.progressLog = [...(s.progressLog ?? []), { workId: w.id, date: action.date, from: w.progress, to: p, note: action.note.trim(), by: who }];
+    entity = w.id;
+    project = w.project;
+    before = `${w.progress} %`;
+    after = `${p} %`;
+    message = `Avance de ${w.name}: ${w.progress} % → ${p} % (físico; no cambia costos ni certificados)`;
+    auditModule = "santiye";
+  } else if (action.type === "work-schedule") {
+    const w = workList(s).find((x) => x.id === action.id);
+    if (!w) throw Error("Paquete de obra no encontrado.");
+    const cur = scheduleOf(s)[w.id] ?? { plannedStart: SNAPSHOT, plannedEnd: SNAPSHOT };
+    const patch: WorkSchedule = { ...cur };
+    for (const [k, v] of Object.entries(action.patch)) (patch as Record<string, unknown>)[k] = typeof v === "string" ? v.trim() || undefined : v;
+    for (const k of ["plannedStart", "plannedEnd", "actualStart", "actualEnd"] as const) if (patch[k] && !isoDate(patch[k]!)) throw Error("Fecha no válida.");
+    if (!patch.plannedStart || !patch.plannedEnd || patch.plannedEnd < patch.plannedStart) throw Error("El fin planificado debe ser posterior al inicio.");
+    if (patch.actualEnd && patch.actualStart && patch.actualEnd < patch.actualStart) throw Error("El fin real debe ser posterior al inicio real.");
+    if ((patch.actualStart && patch.actualStart > SNAPSHOT) || (patch.actualEnd && patch.actualEnd > SNAPSHOT)) throw Error("Las fechas reales no pueden ser futuras.");
+    patch.example = false;
+    next.schedule = { ...(s.schedule ?? {}), [w.id]: patch };
+    entity = w.id;
+    project = w.project;
+    message = `Programa de ${w.name} actualizado`;
+    auditModule = "santiye";
+  } else if (action.type === "task-create" || action.type === "task-done") {
+    const list = siteTasksOf(s);
+    if (action.type === "task-create") {
+      const r = action.record;
+      const w = workList(s).find((x) => x.id === r.workId);
+      if (!w) throw Error("Paquete de obra no encontrado.");
+      if (!r.name.trim() || !r.responsible.trim()) throw Error("Indique la tarea y el responsable.");
+      if (!isoDate(r.due)) throw Error("Fecha no válida.");
+      const nid = `TA-${String(list.reduce((m, x) => Math.max(m, Number(x.id.slice(3)) || 0), 0) + 1).padStart(3, "0")}`;
+      next.siteTasks = [...list, { id: nid, workId: w.id, name: r.name.trim(), due: r.due, responsible: r.responsible.trim() }];
+      entity = nid;
+      project = w.project;
+      message = `Tarea agregada: ${r.name.trim()}`;
+    } else {
+      const x = list.find((k) => k.id === action.id);
+      if (!x) throw Error("Tarea no encontrada.");
+      next.siteTasks = list.map((k) => (k.id === x.id ? (action.done ? { ...k, done: { date: SNAPSHOT, by: who } } : (({ done: _d, ...rest }) => rest)(k)) : k));
+      entity = x.id;
+      project = workList(s).find((w) => w.id === x.workId)?.project ?? "all";
+      message = action.done ? `Tarea completada: ${x.name}` : `Tarea reabierta: ${x.name}`;
+    }
+    auditModule = "santiye";
+  } else if (action.type === "site-log") {
+    const r = action.record;
+    if (!r.text.trim()) throw Error("Escriba lo ocurrido en la obra.");
+    if (!isoDate(r.date) || r.date > SNAPSHOT) throw Error("La fecha de la bitácora no puede ser futura.");
+    if (r.workId && !workList(s).some((w) => w.id === r.workId && w.project === r.project)) throw Error("El paquete no pertenece al proyecto.");
+    if (r.crew !== undefined && (!Number.isInteger(r.crew) || r.crew < 0)) throw Error("Personal en obra: número entero.");
+    const list = siteLogsOf(s);
+    const nid = `BIT-${String(list.reduce((m, x) => Math.max(m, Number(x.id.slice(4)) || 0), 0) + 1).padStart(3, "0")}`;
+    next.siteLogs = [{ id: nid, project: r.project, date: r.date, ...(r.workId ? { workId: r.workId } : {}), text: r.text.trim(), ...(r.weather ? { weather: r.weather } : {}), ...(r.crew !== undefined ? { crew: r.crew } : {}), by: who, at: DEMO_NOW }, ...list];
+    entity = nid;
+    project = r.project;
+    message = "Bitácora de obra registrada";
+    auditModule = "santiye";
   } else if (action.type === "request") {
     const r = action.record;
     if (

@@ -1,4 +1,5 @@
 "use client";
+import ProgressCenter from "../progress/progress-center";
 import { useState } from "react";
 import {
   HardHat,
@@ -34,6 +35,11 @@ import {
 import { csvDownload } from "@/lib/export";
 import Link from "next/link";
 export default function SiteProgress() {
+  // Etapa 10: el centro de avance reemplaza la vista anterior (que tenía prioridades fijas de ejemplo).
+  return <ProgressCenter />;
+}
+
+export function SiteProgressLegacy() {
   const { state, project, act, setProject } = useApp();
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState("all"),

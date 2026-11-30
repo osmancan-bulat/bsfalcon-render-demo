@@ -12,9 +12,10 @@ import type { ModuleId } from "@/lib/security";
 import { attachmentError } from "@/lib/treasury";
 
 
-export default function Attachments({ record, project = "all", module, kind = "Comprobante" }: { record: string; project?: string; module: ModuleId; kind?: string }) {
+export default function Attachments({ record, project = "all", module, kind = "Comprobante", sensitive = true, accept = "application/pdf,image/jpeg,image/png" }: { record: string; project?: string; module: ModuleId; kind?: string; sensitive?: boolean; accept?: string }) {
   const auth = useAuthOptional();
-  const canView = !auth || (auth.can(module, "view") && !!auth.perms?.flags.sensitiveDocs);
+  // Comprobantes financieros: requieren el permiso de documentos sensibles. Fotos de obra: solo el permiso del módulo.
+  const canView = !auth || (auth.can(module, "view") && (!sensitive || !!auth.perms?.flags.sensitiveDocs));
   const canAdd = !auth || auth.can(module, "edit");
   const [files, setFiles] = useState<ArchiveFile[] | null>(null);
   const [msg, setMsg] = useState("");
@@ -50,12 +51,12 @@ export default function Attachments({ record, project = "all", module, kind = "C
             <button type="button" className="btn small ghost" onClick={() => view(f)}><Eye size={13} /> Ver</button>
           </li>
         ))}
-        {files && !files.length && <li className="muted small">Sin comprobantes adjuntos.</li>}
+        {files && !files.length && <li className="muted small">{sensitive ? "Sin comprobantes adjuntos." : "Sin fotos ni documentos."}</li>}
       </ul>
       {canAdd && (
         <>
-          <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) add(f); e.target.value = ""; }} />
-          <button type="button" className="btn small" onClick={() => input.current?.click()}><Paperclip size={13} /> Adjuntar comprobante</button>
+          <input ref={input} type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) add(f); e.target.value = ""; }} />
+          <button type="button" className="btn small" onClick={() => input.current?.click()}><Paperclip size={13} /> {sensitive ? "Adjuntar comprobante" : "Adjuntar foto o documento"}</button>
         </>
       )}
       {msg && <p className="muted small" role="status">{msg}</p>}

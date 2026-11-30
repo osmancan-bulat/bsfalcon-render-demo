@@ -131,7 +131,7 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (["request", "edit-request", "deliver", "barter", "barter-progress", "barter-offset", "work-create", "work"].includes(type)) return { module: "hakedis", level: "edit" };
   if (type === "expense") return { module: "presupuesto", level: "edit" };
   if (["share-assign", "share-step", "obligation-toggle"].includes(type)) return { module: "kat", level: "edit" };
-  if (type === "process-step") return { module: "santiye", level: "edit" };
+  if (["process-step", "work-progress", "work-schedule", "task-create", "task-done", "site-log"].includes(type)) return { module: "santiye", level: "edit" };
   if (["project-create", "project-update", "project-status", "project-delete", "block-create", "unit-update", "profile-set", "parking-assign", "units-create", "unit-archive"].includes(type)) return { module: "projeler", level: "edit" };
   if (["reminder", "reminder-done", "due-meta"].includes(type)) return { module: "takvim", level: "edit" };
   if (type === "tax-create" || type === "tax-done") return { module: "impuesto", level: "edit" };
