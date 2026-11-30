@@ -474,3 +474,7 @@
   .sp-money > span { justify-items: start; }
   .sp-amt { width: 120px; }
 }
+@media (max-width: 720px) {
+  .e-drawer input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .e-drawer select { min-height: 44px; font-size: 16px; }
+  .e-drawer input[type="checkbox"] { width: 22px; height: 22px; }
+}

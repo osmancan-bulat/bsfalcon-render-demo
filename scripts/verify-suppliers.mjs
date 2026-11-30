@@ -175,8 +175,20 @@ test("Subcontract: advance is cash but not cost; certificates deduct advance and
   s = applyAction(s, { type: "work-terms", workId: w.id, advanceAmortPct: 0, retentionPct: 0, note: "cambio", actor: BOSS });
   assert.deepEqual(s.certDeductions[cer.id], { amort, retention: ret }, "terms changed later do not rewrite approved certificates");
   assert.throws(() => applyAction(s, { type: "retention-release", workId: w.id, amount: ret + 1, account: "CTA-03", date: "2026-11-15", method: "Transferencia bancaria", reference: "DEV-1", actor: BOSS }), /supera el fondo/);
+  const before = line(s, cer), costBefore = budgetRows(s, cer.project).reduce((a, x) => a + x.actual, 0);
   s = applyAction(s, { type: "retention-release", workId: w.id, amount: ret, account: "CTA-03", date: "2026-11-15", method: "Transferencia bancaria", reference: "DEV-1", actor: BOSS });
   assert.equal(workAccount(s, w.id).retentionHeld, 0);
+  assert.equal(line(s, cer).unpaid, before.unpaid - ret, "a released fund is no longer owed in the budget");
+  assert.equal(line(s, cer).paid, before.paid + ret);
+  assert.equal(budgetRows(s, cer.project).reduce((a, x) => a + x.actual, 0), costBefore, "releasing the fund is not new cost");
+  assert.deepEqual(s.certDeductions[cer.id], { amort, retention: ret }, "release does not rewrite the approved certificate");
+  assert.equal(netPayable(s, cer), cer.amount - amort - ret);
+  const adv = s.supplierPayments.find((p) => p.kind === "Anticipo");
+  assert.throws(() => applyAction(s, { type: "supplier-payment-reverse", id: adv.id, reason: "error", actor: FIN }), /ya se descontó/, "an amortized advance cannot be reversed");
+  const rel = s.supplierPayments.find((p) => p.kind === "Devolución de fondo de reparo");
+  s = applyAction(s, { type: "supplier-payment-reverse", id: rel.id, reason: "devuelta por el banco", actor: FIN });
+  assert.equal(workAccount(s, w.id).retentionHeld, ret, "reversing the release holds the fund again");
+  assert.equal(line(s, cer).unpaid, before.unpaid);
 });
 
 test("Permissions: sales, buildings and read-only cannot touch suppliers or pay; paying and terms need an approver; reversal needs finance", () => {

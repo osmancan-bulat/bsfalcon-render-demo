@@ -1295,6 +1295,20 @@ export function workAccount(s: EnterpriseState, workId: string) {
   const released = sumKind("Devolución de fondo de reparo");
   return { advances, amortized, advanceBalance: r2(advances - amortized), retained, released, retentionHeld: r2(retained - released), certified: r2(certs.filter((r) => ["Aprobado", "Pagada", "Compensado"].includes(requestStatus(s, r))).reduce((a, r) => a + r.amount, 0)) };
 }
+/** Parte del fondo de reparo de un certificado ya devuelta (las devoluciones del contrato se aplican del más antiguo al más nuevo). */
+export function retentionReleasedFor(s: EnterpriseState, r: RequestRecord) {
+  if (!s.certDeductions?.[r.id]?.retention) return 0;
+  const wid = workIdOf(s, r);
+  if (!wid) return 0;
+  let left = workAccount(s, wid).released;
+  const certs = allCurrencies(() => requestList(s)).filter((x) => x.type === "Certificado de obra" && (s.certDeductions?.[x.id]?.retention ?? 0) > 0 && workIdOf(s, x) === wid).sort((a, b) => a.id.localeCompare(b.id));
+  for (const c of certs) {
+    const take = Math.min(left, s.certDeductions![c.id].retention);
+    if (c.id === r.id) return r2(take);
+    left -= take;
+  }
+  return 0;
+}
 /** Cuenta corriente de un proveedor, por moneda (nunca se suman USD y PYG). */
 export function supplierAccount(s: EnterpriseState, supplierId: string) {
   return allCurrencies(() => {
@@ -1579,7 +1593,7 @@ export function budgetRows(s: EnterpriseState, project = "all"): BudgetRow[] {
         const openCommitments = r2(approved.reduce((a, r) => a + (r.amount - exec(r)), 0));
         const actual = r2(l.prior + approved.reduce((a, r) => a + exec(r), 0));
         // Pendiente de pago: lo ejecutado que aún no se canceló (efectivo, canje o anticipo descontado) + fondo de reparo retenido.
-        const settled = (r: RequestRecord) => (s.paidOrders.includes(r.id) ? r.amount : r.amount - netPayable(s, r) - (s.certDeductions?.[r.id]?.retention ?? 0) + requestPaidCash(s, r.id));
+        const settled = (r: RequestRecord) => (s.paidOrders.includes(r.id) ? r.amount : r.amount - netPayable(s, r) - (s.certDeductions?.[r.id]?.retention ?? 0) + retentionReleasedFor(s, r) + requestPaidCash(s, r.id));
         const unpaid = r2(approved.reduce((a, r) => a + Math.max(0, exec(r) - settled(r)), 0));
         const paid = r2(actual - unpaid);
         const pending = r2(rs.filter((r) => st(r) === "Pendiente de aprobación").reduce((a, r) => a + r.amount, 0));
@@ -2398,6 +2412,10 @@ export function applyAction(
     if (p.reversal) throw Error("El pago ya fue anulado.");
     if (!action.reason.trim()) throw Error("Indique el motivo de la anulación.");
     if (periodClosed(s, SNAPSHOT)) throw Error("El período actual está cerrado.");
+    if (p.kind === "Anticipo") {
+      const wid = p.lines[0]?.workId;
+      if (wid && workAccount(s, wid).advanceBalance - p.lines[0].amount < -0.005) throw Error("Ese anticipo ya se descontó en certificados aprobados: no se puede anular.");
+    }
     next.supplierPayments = list.map((x) => (x.id === p.id ? { ...x, reversal: { date: SNAPSHOT, reason: action.reason.trim(), by: who } } : x));
     entity = p.id;
     reason = action.reason.trim();
