@@ -284,11 +284,11 @@ function FloorMap({ items, match, sel, onPick, blockFilter, floorFilter, layoutV
                           key={x.unit.id}
                           className={`inv-unit ${m.cls} ${x.reservationExpired ? "expired" : ""} ${on ? "" : "dim"} ${sel === x.unit.id ? "sel" : ""}`}
                           onClick={() => onPick(x.unit.id)}
-                          aria-label={`Depto. ${x.unit.label}, ${x.unit.type}, ${m2(x.unit.gross)} m², ${x.status}${x.reservationExpired ? " (reserva vencida, bloqueada)" : ""}${x.delivered ? ", entregada" : ""}${showOverdue && x.overdue ? ", con cuotas vencidas" : ""}`}
+                          aria-label={`Depto. ${x.unit.label}, ${x.unit.type}, ${m2(x.unit.gross)} m², ${x.status}${x.customer && x.status !== "Disponible" ? `, ${x.customer}` : ""}${x.reservationExpired ? " (reserva vencida, bloqueada)" : ""}${x.delivered ? ", entregada" : ""}${showOverdue && x.overdue ? ", con cuotas vencidas" : ""}`}
                           aria-pressed={sel === x.unit.id}
                         >
                           <b>{x.unit.label}</b>
-                          <small>{typeShort(x.unit.type)} · {m2(x.unit.gross)} m²</small>
+                          {x.customer && x.status !== "Disponible" ? <small className="inv-buyer" title={`${x.customer} · ${x.unit.type} · ${m2(x.unit.gross)} m²`}>{x.customer}</small> : <small>{typeShort(x.unit.type)} · {m2(x.unit.gross)} m²</small>}
                           <span className="inv-unit-st"><I size={11} aria-hidden /> {x.reservationExpired ? "Res. vencida" : m.short}{x.delivered && <DeliveredIcon size={11} aria-hidden className="dlv" />}{showOverdue && x.overdue && <OverdueIcon size={11} aria-hidden className="ovd" />}</span>
                         </button>
                       );

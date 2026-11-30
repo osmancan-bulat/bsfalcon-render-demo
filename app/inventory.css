@@ -225,3 +225,32 @@
 html[data-review-lang="tr"] .inv-tabs button[role="tab"], html[data-review-lang="tr"] .inv-seg button { white-space: nowrap; }
 html[data-review-lang="tr"] .inv-unit small, html[data-review-lang="tr"] .inv-unit-st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 html[data-review-lang="tr"] h1, html[data-review-lang="tr"] h2, html[data-review-lang="tr"] h3, html[data-review-lang="tr"] .btn, html[data-review-lang="tr"] dt, html[data-review-lang="tr"] th { overflow-wrap: anywhere; hyphens: auto; }
+.inv-unit small.inv-buyer { font-weight: 650; opacity: 1; }
+.inv-actions-top { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.inv-actions-top:empty { display: none; }
+.inv-price { font-size: 15px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.inv-more { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 14px; margin: 10px 0; }
+.inv-more > summary { cursor: pointer; font-weight: 650; font-size: 13.5px; color: var(--text-secondary); }
+.inv-status-line { margin-top: 10px; }
+.bc-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface, #fff); padding: 14px; display: grid; gap: 12px; }
+.bc-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.bc-av { width: 44px; height: 44px; font-weight: 700; font-size: 15px; letter-spacing: .02em; }
+.bc-id { display: grid; min-width: 0; }
+.bc-name { font-size: 18px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.bc-id small { color: var(--text-muted); font-size: 12.5px; }
+.bc-contact { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bc-contact .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-miss { font-size: 12.5px; color: var(--u-late); font-weight: 600; }
+.bc-add { flex-wrap: wrap; }
+.bc-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin: 0; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.bc-money div { display: grid; gap: 1px; min-width: 0; }
+.bc-money dt { font-size: 11.5px; color: var(--text-muted); font-weight: 650; }
+.bc-money dd { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-money small { font-size: 11.5px; color: var(--text-muted); }
+.bc-money .bad dd, .bc-money .bad small { color: var(--u-late); }
+.bc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 720px) {
+  .bc-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bc-actions .btn, .inv-actions-top .btn { flex: 1 1 calc(50% - 8px); justify-content: center; min-height: 44px; }
+  .bc-contact .btn { flex: 1 1 calc(50% - 8px); justify-content: center; min-height: 44px; }
+}

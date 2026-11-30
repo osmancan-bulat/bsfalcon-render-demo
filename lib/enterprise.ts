@@ -1217,6 +1217,15 @@ export type PortfolioContract = {
   rescission?: Rescission;
   adendas: Adenda[];
 };
+/** Último cobro vigente (no anulado) de un contrato, tomado de la lista única de caja. */
+export function lastCollection(s: EnterpriseState, contractId: string): { date: string; amount: number; currency: Currency } | null {
+  const ids = new Set<string>([`PES-${contractId}`]);
+  for (const p of paymentsOf(s)) if (p.contractId === contractId && !p.reversal) ids.add(p.id);
+  for (const r of s.receipts) if (r.installmentId.startsWith(`${contractId}-`) && !r.reversal && !r.paymentId) ids.add(r.id);
+  for (const d of s.depositPayments) if (d.customerId === contractId && !d.reversal && !d.paymentId) ids.add(d.id);
+  const m = allCurrencies(() => cashMovements(s, "all")).filter((x) => ids.has(x.id) && x.amount > 0).sort((x, y) => (y.date || "").localeCompare(x.date || ""))[0];
+  return m ? { date: m.date, amount: m.amount, currency: m.currency } : null;
+}
 /** Cartera de un cliente: todos sus contratos (firmados, en curso, anulados y rescindidos) y totales por moneda. */
 export function clientPortfolio(s: EnterpriseState, clientId: string) {
   return allCurrencies(() => {

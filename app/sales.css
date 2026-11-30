@@ -422,3 +422,6 @@
 }
 .fc-nw { white-space: nowrap; }
 .fc-deficit dd small.fc-nw { display: block; }
+.dc-act { white-space: nowrap; }
+.dc-act > * { vertical-align: middle; margin-left: 4px; }
+.bc-quick { display: inline-flex; gap: 2px; }

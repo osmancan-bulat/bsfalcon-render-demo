@@ -14,6 +14,7 @@ import { dueBoard } from "../lib/panel.ts";
 import { cashForecast, dailyProjection } from "../lib/forecast.ts";
 import { dueItems, dueNature } from "../lib/vencimientos.ts";
 import { attachmentError } from "../lib/treasury.ts";
+import { lastCollection, clientPortfolio, contractClientOf } from "../lib/enterprise.ts";
 import fs from "node:fs";
 
 let checks = 0;
@@ -326,6 +327,21 @@ test("Attachments: only PDF/JPG/PNG up to 5 MB; a storage failure saves nothing 
   assert.match(ui, /sensitiveDocs/, "viewing needs the sensitive-documents permission");
   const ctx = fs.readFileSync("components/enterprise/context.tsx", "utf8");
   assert(ctx.indexOf("localStorage.setItem") > -1 && ctx.indexOf("localStorage.setItem") < ctx.indexOf("setState(next"), "state is saved before it is shown: no half operation on storage failure");
+});
+
+test("Buyer card: installment dues carry their contract; last collection comes from the cash list and ignores reversals", () => {
+  let s = seed();
+  const dues = dueItems(s, 400).filter((d) => d.cat === "Cuotas de clientes");
+  assert(dues.length > 0 && dues.every((d) => d.contractId && d.href.endsWith(encodeURIComponent(d.contractId))));
+  const cid = dues[0].contractId;
+  const k = clientPortfolio(s, contractClientOf(s)[cid]).contracts.find((x) => x.id === cid);
+  const before = lastCollection(s, cid);
+  s = applyAction(s, { type: "payment", contractId: cid, amount: k.currency === "USD" ? 100 : 100000, date: "2026-11-15", method: "Transferencia bancaria", account: k.currency === "USD" ? "CTA-01" : "CTA-03", reference: "T-1", actor: FIN });
+  const after = lastCollection(s, cid);
+  assert.equal(after.date, "2026-11-15");
+  assert.equal(after.amount, k.currency === "USD" ? 100 : 100000);
+  s = applyAction(s, { type: "payment-reverse", id: s.payments.at(-1).id, reason: "error", actor: BOSS });
+  assert.deepEqual(lastCollection(s, cid), before, "a reversed payment is not the last collection");
 });
 
 console.log(`${checks} treasury checks passed.`);

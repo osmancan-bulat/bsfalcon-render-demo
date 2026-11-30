@@ -1,4 +1,5 @@
 "use client";
+import { useSticky } from "../use-sticky";
 // Centro comercial: resumen compacto de la cartera (interesados, cotizaciones, reservas, aprobaciones, firmas y ventas),
 // una lista única de operaciones con filtros, y las colas de trabajo. Montos por moneda (USD y PYG nunca se suman).
 // El vendedor ve primero lo suyo; un responsable ve todo el equipo.
@@ -31,15 +32,15 @@ const plusDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:0
 export default function SalesCenter() {
   const { state, project } = useApp();
   const acc = useSalesAccess();
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Operaciones");
+  const [tab, setTab] = useSticky<(typeof TABS)[number]>("ventas:tab", "Operaciones");
   const [who, setWho] = useState<"mine" | "team">(acc.approve || !acc.me || !acc.salesEdit ? "team" : "mine");
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState<Kind | "">("");
-  const [status, setStatus] = useState("");
-  const [proj, setProj] = useState("");
-  const [seller, setSeller] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [q, setQ] = useSticky("ventas:q", "");
+  const [kind, setKind] = useSticky<Kind | "">("ventas:kind", "");
+  const [status, setStatus] = useSticky("ventas:status", "");
+  const [proj, setProj] = useSticky("ventas:proj", "");
+  const [seller, setSeller] = useSticky("ventas:seller", "");
+  const [from, setFrom] = useSticky("ventas:from", "");
+  const [to, setTo] = useSticky("ventas:to", "");
   const [focus, setFocus] = useState<string>("");
   const [wizard, setWizard] = useState<WizardStart | null>(null);
   const [quoting, setQuoting] = useState<{ clientId?: string; leadId?: string } | null>(null);

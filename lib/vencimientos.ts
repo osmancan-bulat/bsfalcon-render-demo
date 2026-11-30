@@ -26,6 +26,8 @@ export const DUE_CATEGORIES = [
 export type DueCategory = (typeof DUE_CATEGORIES)[number];
 export type DueItem = {
   id: string;
+  /** Contrato del comprador (solo cuotas de clientes): permite cobrar y contactar desde el vencimiento. */
+  contractId?: string;
   cat: DueCategory;
   title: string;
   detail: string;
@@ -107,6 +109,7 @@ export function dueItems(s: EnterpriseState, horizon = 120): DueItem[] {
       currency: contractCurrency(s, r.customerId),
       href: `/clientes/?abrir=customer:${encodeURIComponent(r.customerId)}`,
       project: r.project,
+      contractId: r.customerId,
       done: false,
     });
   }

@@ -343,9 +343,14 @@ test("Save safety (static): save before showing, rollback on failure, newer data
 test("UI wiring: a unit never redirects to the client file; client link and tabs are permission-gated; Spanish only", () => {
   assert(!fs.existsSync("components/enterprise/units-view.tsx"), "old map that redirected to the client file is gone");
   const detail = fs.readFileSync("components/enterprise/inventory/unit-detail.tsx", "utf8");
-  assert.match(detail, /canOpenFile\(viewer/);
-  assert.match(detail, /show: acc\.listPrice \|\| acc\.client/);
-  assert.match(detail, /show: \(acc\.collections \|\| acc\.saleAmount\)/);
+  const card = fs.readFileSync("components/sales/buyer-card.tsx", "utf8");
+  assert.match(detail, /<BuyerCard contractId=/, "a sold unit shows its buyer card first");
+  assert.match(detail, /sold && !acc\.client/, "without sales permission the buyer stays hidden");
+  assert.match(card, /canOpenFile\(viewer/, "client file link is permission-gated");
+  assert.match(card, /if \(!acc\.sales\) return/, "buyer data needs sales permission");
+  assert.match(card, /acc\.money && a \?/, "amounts need collections permission");
+  assert.match(card, /acc\.moneyEdit && signed/, "registering a collection needs collections edit");
+  assert.doesNotMatch(card, /\+595 9\d\d 000/, "no invented phone numbers");
   const finder = fs.readFileSync("components/enterprise/finder.tsx", "utf8");
   assert.match(finder, /<UnitDetail/);
   const common = fs.readFileSync("components/enterprise/inventory/common.tsx", "utf8");

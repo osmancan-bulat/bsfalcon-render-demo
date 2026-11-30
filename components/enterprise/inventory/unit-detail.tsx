@@ -2,12 +2,13 @@
 // Ficha única de la unidad: Resumen · Comercial · Finanzas · Entrega · Historial. Cada pestaña y cada dato se muestra
 // solo con su permiso (lib/inventory-access). La ficha del cliente se abre aparte, con su propio control de acceso:
 // nunca se redirige a ella al tocar una unidad.
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Clock, Archive, FileText, ShieldCheck } from "lucide-react";
+import { Pencil, Plus, Clock, Archive, FileText } from "lucide-react";
 import { useApp } from "../context";
 import { Drawer } from "../shared";
 import SaleWizard from "../../sales/sale-wizard";
+import BuyerCard from "../../sales/buyer-card";
+import PaymentForm from "../../collections/payment-form";
 import MediaViewer, { MediaImg } from "../../capitel/media-viewer";
 import { useViewer } from "../../security/use-viewer";
 import { useInventory, StatusTag, money, DeliveredIcon, OverdueIcon, type InvItem } from "./common";
@@ -15,17 +16,17 @@ import { ReservationCreate, ReservationBox } from "./reservation";
 import { projects, pname, reservationsOf } from "@/lib/enterprise";
 import { profileOf, typologyForUnit, mediaById, type MediaRef } from "@/lib/project-profile";
 import { handoverProgress } from "@/lib/aftersales";
-import { canOpenFile } from "@/lib/access";
 import { canSeeAudit } from "@/lib/inventory-access";
 import { fmtDateTime } from "@/lib/inventory-model";
 import { m2, type Unit } from "@/lib/units";
 
 type Tab = "resumen" | "comercial" | "finanzas" | "entrega" | "historial";
-type Mode = "view" | "reserve" | "sell" | "edit" | "archive";
+type Mode = "view" | "reserve" | "sell" | "edit" | "archive" | "pay";
 
 export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string | null; onClose: () => void; onSold?: (id: string, draft: boolean) => void }) {
   const project = unitId ? unitId.split("-")[0] : "";
   const inv = useInventory(project);
+  const { state: appState } = useApp();
   const item = inv.list.find((x) => x.unit.id === unitId) ?? null;
   const [tab, setTab] = useState<Tab>("resumen");
   const [mode, setMode] = useState<Mode>("view");
@@ -42,8 +43,8 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
   const close = () => { setMode("view"); setConvert(null); onClose(); };
   const tabs: { id: Tab; label: string; show: boolean }[] = [
     { id: "resumen", label: "Resumen", show: true },
-    { id: "comercial", label: "Comercial", show: acc.listPrice || acc.client },
-    { id: "finanzas", label: "Finanzas", show: (acc.collections || acc.saleAmount) && !!item.contract },
+    // El comprador, el contrato y la cuenta están en el Resumen; Comercial queda para reservas anteriores.
+    { id: "comercial", label: "Reservas anteriores", show: acc.client && reservationsOf(appState).some((r) => r.unitId === u.id && r.id !== item.reservation?.id) },
     { id: "entrega", label: "Entrega", show: acc.technical && (item.status === "Vendida" || item.status === "En firma") },
     { id: "historial", label: "Historial", show: true },
   ];
@@ -53,6 +54,13 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
   const active = pj?.status === "Activo";
   const res = item.reservation;
   const ownRes = res && (acc.manager || res.seller.id === inv.user?.id || !inv.user);
+
+  if (mode === "pay" && item.contract)
+    return (
+      <Drawer open onClose={() => setMode("view")} title={`Registrar cobro · Depto. ${u.label}`} eyebrow={item.contract.name}>
+        <PaymentForm contractId={item.contract.id} onDone={() => setMode("view")} />
+      </Drawer>
+    );
 
   if (mode === "sell" || convert)
     return (
@@ -85,6 +93,21 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
         <ArchiveUnit unit={u} onDone={() => { setMode("view"); onClose(); }} onCancel={() => setMode("view")} />
       ) : (
         <>
+          <div className="inv-actions inv-actions-top">
+            {!active && (acc.reserve || acc.editInventory) && <p className="muted small">Proyecto “{pj?.status}”: no admite reservas ni ventas nuevas.</p>}
+            {active && acc.sell && item.status === "Disponible" && (
+              <button className="btn primary" onClick={() => setMode("sell")}><Plus size={15} /> Iniciar venta</button>
+            )}
+            {active && acc.reserve && item.status === "Disponible" && (
+              <button className="btn" onClick={() => setMode("reserve")}><Clock size={15} /> Reservar</button>
+            )}
+            {active && acc.sell && item.status === "Reservada" && res && ownRes && res.state === "Activa" && (
+              <button className="btn primary" onClick={() => setConvert(res.id)}><FileText size={15} /> Convertir reserva en venta</button>
+            )}
+            {item.reservationExpired && (
+              <p className="muted small">Reserva vencida: la unidad sigue bloqueada (no se puede vender) hasta que la reserva se extienda o se libere.</p>
+            )}
+          </div>
           <div className="inv-tabs" role="tablist" aria-label="Secciones de la unidad">
             {visible.map((t) => (
               <button key={t.id} role="tab" aria-selected={current === t.id} className={current === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
@@ -93,26 +116,12 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
             ))}
           </div>
           <div className="inv-tabpanel" role="tabpanel">
-            {current === "resumen" && <Resumen item={item} onArchive={acc.archive && item.status === "Disponible" ? () => setMode("archive") : undefined} />}
+            {current === "resumen" && <Resumen item={item} onPay={() => setMode("pay")} onArchive={acc.archive && item.status === "Disponible" ? () => setMode("archive") : undefined} />}
             {current === "comercial" && <Comercial item={item} />}
-            {current === "finanzas" && <Finanzas item={item} />}
             {current === "entrega" && <Entrega unit={u} />}
             {current === "historial" && <Historial unit={u} />}
           </div>
           <div className="inv-actions">
-            {!active && (acc.reserve || acc.editInventory) && <p className="muted small">Proyecto “{pj?.status}”: no admite reservas ni ventas nuevas.</p>}
-            {active && acc.reserve && item.status === "Disponible" && (
-              <button className="btn" onClick={() => setMode("reserve")}><Clock size={15} /> Reservar</button>
-            )}
-            {active && acc.sell && item.status === "Disponible" && (
-              <button className="btn primary" onClick={() => setMode("sell")}><Plus size={15} /> Iniciar venta</button>
-            )}
-            {active && acc.sell && item.status === "Reservada" && res && ownRes && res.state === "Activa" && (
-              <button className="btn primary" onClick={() => setConvert(res.id)}><FileText size={15} /> Convertir reserva en venta</button>
-            )}
-            {item.reservationExpired && (
-              <p className="muted small">Reserva vencida: la unidad sigue bloqueada (no se puede vender) hasta que la reserva se extienda o se libere en la pestaña Comercial.</p>
-            )}
             {acc.editInventory && (item.status === "Disponible" || item.status === "Reservada") && (
               <button className="btn" onClick={() => setMode("edit")}><Pencil size={15} /> Editar datos</button>
             )}
@@ -151,11 +160,26 @@ function UnitHeader({ item }: { item: InvItem }) {
   );
 }
 
-function Resumen({ item, onArchive }: { item: InvItem; onArchive?: () => void }) {
+function Resumen({ item, onArchive, onPay }: { item: InvItem; onArchive?: () => void; onPay?: () => void }) {
+  const { state } = useApp();
+  const { acc } = useInventory(item.unit.project);
   const u = item.unit;
+  const sold = item.status === "Vendida" || item.status === "En firma";
+  const h = sold ? handoverProgress(state.aftersales, u.id) : null;
+  const plan = <UnitPlan unit={u} />;
   return (
     <>
-      <UnitPlan unit={u} />
+      {sold && item.contract && <BuyerCard contractId={item.contract.id} onPay={onPay} />}
+      {sold && !acc.client && <p className="muted">Unidad {item.status.toLowerCase()}. Los datos del comprador y del contrato no están disponibles para su perfil.</p>}
+      {item.status === "Reservada" && item.reservation && <ReservationBox r={item.reservation} />}
+      {item.status === "Disponible" && acc.listPrice && <p className="inv-line inv-price"><span>Precio de lista (referencial)</span><b className="num">{money(u.listPrice, u.currency ?? "USD")}</b></p>}
+      {sold && (
+        <dl className="file-summary cols-3 inv-status-line">
+          <div><dt>Cocheras</dt><dd>{item.parkings.length ? item.parkings.map((p) => `${p.code} (${p.level})`).join(" · ") : "Sin cochera"}</dd></div>
+          <div className="wide"><dt>Entrega</dt><dd>{item.delivered ? "Entregada · ver postventa" : h ? `Pendiente · ${h.done} de ${h.total} pasos` : "Pendiente"}</dd></div>
+        </dl>
+      )}
+      {sold || item.status === "Reservada" ? <details className="inv-more"><summary>Plano, fotos y datos técnicos</summary>{plan}</details> : plan}
       <dl className="file-summary cols-3">
         <div><dt>Proyecto</dt><dd>{pname(u.project)}</dd></div>
         <div><dt>{u.block.length <= 2 ? "Torre · piso" : "Piso"}</dt><dd>{u.block.length <= 2 ? `${u.block} · ` : ""}{u.floorLabel}</dd></div>
@@ -175,71 +199,17 @@ function Resumen({ item, onArchive }: { item: InvItem; onArchive?: () => void })
 
 function Comercial({ item }: { item: InvItem }) {
   const { state } = useApp();
-  const viewer = useViewer();
   const { acc } = useInventory(item.unit.project);
-  const u = item.unit;
-  const past = acc.client ? reservationsOf(state).filter((r) => r.unitId === u.id && r.id !== item.reservation?.id) : [];
-  const c = item.contract;
-  const fileOk = c && (viewer === undefined || canOpenFile(viewer, { type: c.status === "Activo" || c.status === "Finalizado" ? "customer" : "draft", id: c.id }));
+  const past = acc.client ? reservationsOf(state).filter((r) => r.unitId === item.unit.id && r.id !== item.reservation?.id) : [];
   return (
     <div className="inv-stack">
-      {acc.listPrice && (
-        <p className="inv-line"><span>Precio de lista (referencial)</span><b className="num">{money(u.listPrice, u.currency ?? "USD")}</b></p>
-      )}
-      {item.status === "Disponible" && <p className="muted">Unidad disponible: sin reservas ni contratos activos.</p>}
-      {item.reservation && <ReservationBox r={item.reservation} />}
-      {c && acc.client && (
-        <section className="inv-card">
-          <h4>Contrato {c.number} · {c.status}</h4>
-          <p>Cliente: <b>{c.name}</b>{c.signedAt ? ` · firmado ${c.signedAt.split("-").reverse().join("/")}` : ""}</p>
-          {acc.saleAmount && <p className="inv-line"><span>Precio de venta</span><b className="num">{money(c.price, c.currency)}</b></p>}
-          {fileOk ? (
-            <Link className="btn small" href={`/${c.status === "Activo" || c.status === "Finalizado" ? "clientes" : "ventas"}/?abrir=${c.status === "Activo" || c.status === "Finalizado" ? "customer" : "draft"}:${c.id}`}>
-              Abrir ficha del cliente
-            </Link>
-          ) : (
-            <p className="muted small"><ShieldCheck size={13} aria-hidden /> La ficha completa del cliente requiere permiso de ventas.</p>
-          )}
-        </section>
-      )}
-      {(item.status === "Vendida" || item.status === "En firma") && !acc.client && (
-        <p className="muted">Unidad {item.status.toLowerCase()}. Los datos del cliente y del contrato no están disponibles para su perfil.</p>
-      )}
-      {past.length > 0 && (
-        <section className="inv-card">
-          <h4>Reservas anteriores</h4>
-          <ul className="inv-mini">
-            {past.map((r) => (
-              <li key={r.id}>{r.id} · {r.customer.name} · {r.status}{r.reason ? ` · ${r.reason}` : ""} <small>{fmtDateTime(r.createdAt)} · {r.seller.name}</small></li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function Finanzas({ item }: { item: InvItem }) {
-  const { acc } = useInventory(item.unit.project);
-  const c = item.contract;
-  if (!c) return <p className="muted">Sin contrato.</p>;
-  const a = c.account;
-  return (
-    <div className="inv-stack">
-      <p className="muted small">Moneda del contrato: {c.currency}. Los montos no se convierten a otra moneda.</p>
-      <dl className="file-summary cols-3">
-        {acc.saleAmount && <div><dt>Precio de venta</dt><dd className="num">{money(c.price, c.currency)}</dd></div>}
-        {acc.collections && a && (
-          <>
-            <div><dt>Cobrado</dt><dd className="num">{money(a.collected, c.currency)}</dd></div>
-            <div><dt>Saldo</dt><dd className="num">{money(a.balance, c.currency)}</dd></div>
-            <div><dt>Vencido impago</dt><dd className={`num ${a.overdue > 0 ? "neg" : ""}`}>{money(a.overdue, c.currency)}{a.overdueCount ? ` · ${a.overdueCount} cuota(s)` : ""}</dd></div>
-            <div><dt>Próximo vencimiento</dt><dd>{a.next ? `${a.next.due.split("-").reverse().join("/")} · ${money(a.next.remaining, c.currency)}` : "—"}</dd></div>
-          </>
-        )}
-        {acc.collections && !a && <div className="wide"><dt>Cuenta</dt><dd>Contrato en firma: el plan de pagos empieza al firmar.</dd></div>}
-      </dl>
-      {!acc.collections && <p className="muted small">Cobros y saldo: requieren permiso de cobranzas.</p>}
+      {past.length ? (
+        <ul className="inv-mini">
+          {past.map((r) => (
+            <li key={r.id}>{r.id} · {r.customer.name} · {r.status}{r.reason ? ` · ${r.reason}` : ""} <small>{fmtDateTime(r.createdAt)} · {r.seller.name}</small></li>
+          ))}
+        </ul>
+      ) : <p className="muted">Sin reservas anteriores.</p>}
     </div>
   );
 }

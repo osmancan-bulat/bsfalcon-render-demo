@@ -1,4 +1,5 @@
 "use client";
+import { useSticky } from "../use-sticky";
 // Caja y bancos: saldos por cuenta (cada moneda por separado), lo realizado en el mes, lo previsto (estimado, no
 // garantizado), operaciones de tesorería, conciliación manual y cierre de períodos. Sin integración bancaria.
 import { useEffect, useMemo, useState } from "react";
@@ -34,7 +35,7 @@ export default function FinanceCenter() {
   const acc = useSalesAccess();
   const edit = !auth || auth.can("finans", "edit");
   const seesBudget = !auth || auth.can("presupuesto", "view");
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Resumen");
+  const [tab, setTab] = useSticky<(typeof TABS)[number]>("caja:tab", "Resumen");
   const [opForm, setOpForm] = useState<CashOpType | "Arqueo" | "Cuenta" | null>(null);
   const [account, setAccount] = useState<string | null>(null);
   const scope = project && project !== "all" ? project : "all";

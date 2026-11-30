@@ -1,4 +1,5 @@
 "use client";
+import { useSticky } from "../use-sticky";
 // Centro de cobranzas: vencidos, hoy, próximos, futuros, parciales y pagados; totales por moneda; prioridades;
 // registro rápido de cobros y recordatorio por WhatsApp (el usuario envía el mensaje).
 import { useDeferredValue, useMemo, useState } from "react";
@@ -22,12 +23,12 @@ const STATES = ["Vencida", "Vence hoy", "Próxima", "Futura", "Pago parcial", "P
 export default function CollectionsCenter() {
   const { state, project } = useApp();
   const acc = useSalesAccess();
-  const [q, setQ] = useState("");
-  const [st, setSt] = useState<string>("pendientes");
-  const [cur, setCur] = useState<Currency | "">("");
-  const [proj, setProj] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [q, setQ] = useSticky("cobros:q", "");
+  const [st, setSt] = useSticky<string>("cobros:st", "pendientes");
+  const [cur, setCur] = useSticky<Currency | "">("cobros:cur", "");
+  const [proj, setProj] = useSticky("cobros:proj", "");
+  const [from, setFrom] = useSticky("cobros:from", "");
+  const [to, setTo] = useSticky("cobros:to", "");
   const [paying, setPaying] = useState<string | null | "">(null);
   const [wa, setWa] = useState<string | null>(null);
   const [client, setClient] = useState<string | null>(null);
