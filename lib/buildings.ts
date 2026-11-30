@@ -17,6 +17,11 @@ export type BUnit = {
   /** true = registro de la simulación; false = transferido desde Entregas. */
   sim: boolean;
   since: string;
+  /** Etapa 11: datos traídos de Entregas al transferir (no se vuelven a cargar). */
+  phone?: string;
+  email?: string;
+  parkings?: string[];
+  deliveredOn?: string;
 };
 export type Fee = { id: string; building: string; unitId: string; period: string; due: string; amount: number; concept: string };
 export type FeePayment = { id: string; feeId: string; amount: number; date: string; method: string };
@@ -176,7 +181,7 @@ export type BuildingAction =
   | { type: "bld-booking"; record: Omit<Booking, "id" | "status"> }
   | { type: "bld-booking-cancel"; id: string }
   | { type: "bld-service-pay"; id: string }
-  | { type: "bld-transfer"; unitId: string; label: string; m2: number; owner: string; resident: string; residentType: BUnit["residentType"]; date: string };
+  | { type: "bld-transfer"; unitId: string; label: string; m2: number; owner: string; resident: string; residentType: BUnit["residentType"]; date: string; phone?: string; email?: string; parkings?: string[]; deliveredOn?: string };
 
 const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
 const nextId = (prefix: string, ids: string[]) => {
@@ -297,7 +302,7 @@ export function applyBuilding(s: BuildingState, a: BuildingAction, delivered: (u
   const existing = s.bunits.find((u) => u.unitId === a.unitId);
   if (existing && !existing.sim) throw Error("La unidad ya está en administración del edificio.");
   const b = s.buildings[0];
-  const rec: BUnit = { unitId: a.unitId, building: b.id, label: a.label, m2: a.m2, owner: a.owner.trim(), resident: a.resident.trim() || a.owner.trim(), residentType: a.residentType, sim: false, since: a.date };
+  const rec: BUnit = { unitId: a.unitId, building: b.id, label: a.label, m2: a.m2, owner: a.owner.trim(), resident: a.resident.trim() || a.owner.trim(), residentType: a.residentType, sim: false, since: a.date, ...(a.phone ? { phone: a.phone } : {}), ...(a.email ? { email: a.email } : {}), ...(a.parkings?.length ? { parkings: a.parkings } : {}), ...(a.deliveredOn ? { deliveredOn: a.deliveredOn } : {}) };
   return {
     next: { ...s, bunits: existing ? s.bunits.map((u) => (u.unitId === a.unitId ? rec : u)) : [...s.bunits, rec] },
     message: `Depto. ${a.label} transferido a ${b.name}: las expensas se facturan aparte de la cuenta de compraventa`,

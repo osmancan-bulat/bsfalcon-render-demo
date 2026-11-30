@@ -123,7 +123,9 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (["contract", "contract-status", "contract-sign", "contract-cancel", "contract-transfer", "reserve", "release", "customer", "reservation-create", "reservation-extend", "reservation-cancel", "reservation-release"].includes(type)) return { module: "satis", level: "edit" };
   if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };
   if (type === "unit-archive") return { module: "projeler", level: "edit", admin: true };
-  if (["handover-step", "ticket-create", "ticket-update"].includes(type)) return { module: "satis", level: "edit" };
+  if (["handover-step", "ticket-create", "ticket-update", "handover-plan"].includes(type)) return { module: "satis", level: "edit" };
+  if (["handover-check", "handover-record", "ticket-work"].includes(type)) return { module: "santiye", level: "edit" };
+  if (type === "checklist-set" || type === "warranty-set") return { module: "satis", level: "edit", admin: true };
   if (["approve", "reject", "pay-order", "supplier-pay", "work-advance", "retention-release", "work-terms", "quote-pick"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
   if (type === "supplier-payment-reverse") return { module: "finans", level: "edit", approve: true };
   if (type === "procurement-policy") return { module: "hakedis", level: "edit", admin: true };
@@ -192,6 +194,8 @@ export function can(u: Pick<User, "role" | "overrides" | "flagOverrides"> | null
   return levelRank(effectivePermissions(u).modules[module]) >= levelRank(level);
 }
 export function canSection(u: Pick<User, "role" | "overrides" | "flagOverrides"> | null, section: string) {
+  // Entregas: ventas ve todo; la dirección de obra entra para checklist, medidores y observaciones (sin datos del comprador).
+  if (section === "postventa") return can(u, "satis", "view") || can(u, "santiye", "view");
   return can(u, SECTION_MODULE[section] ?? "genel", "view");
 }
 /** ¿El usuario accede a este proyecto? "all" requiere acceso a todos los proyectos. */

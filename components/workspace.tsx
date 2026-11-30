@@ -40,7 +40,7 @@ import { AuthProvider, useAuth } from "./security/auth";
 import { AccessDenied, useSessionGuard } from "./security/guard";
 import SecurityCenter from "./security/security-center";
 import FleetView from "./fleet/fleet-view";
-import AftersalesView from "./capitel/aftersales-view";
+import AftersalesView from "./aftersales/aftersales-center";
 import CapitelHome from "./capitel/home";
 import MobileHome from "./capitel/mobile-home";
 import DueCenter from "./capitel/due-center";

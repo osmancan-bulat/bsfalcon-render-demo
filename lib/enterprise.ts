@@ -734,7 +734,7 @@ const signedAllRaw = (s: EnterpriseState) =>
     ...s.customerEdits[c.id],
     ...(s.contractEdits?.[c.id] ?? {}),
   }));
-const allCustomersRaw = (s: EnterpriseState) => {
+export const allCustomersRaw = (s: EnterpriseState) => {
   const gone = rescindedIds(s);
   return gone.size ? signedAllRaw(s).filter((c) => !gone.has(c.id)) : signedAllRaw(s);
 };
@@ -1786,13 +1786,14 @@ export function applyAction(
     : null;
   if (targetUnit && isLandownerUnit(s, targetUnit))
     throw Error("Esta unidad pertenece al propietario del terreno; no se puede vender, reservar ni canjear.");
-  if (action.type === "handover-step" || action.type === "ticket-create" || action.type === "ticket-update") {
-    const r = applyAftersales(s.aftersales ?? seedAftersales, action as AftersalesAction, (id) => allCustomersRaw(s).some((c) => c.id === id));
+  if (["handover-step", "ticket-create", "ticket-update", "ticket-work", "handover-plan", "handover-check", "handover-record", "checklist-set", "warranty-set"].includes(action.type)) {
+    const r = applyAftersales(s.aftersales ?? seedAftersales, action as AftersalesAction, { sold: (id) => allCustomersRaw(s).some((c) => c.id === id), who, today: SNAPSHOT, strict: !!actor, parkings: (id) => contractParkingCodes(s, id) });
     next.aftersales = r.next;
     entity = r.entity;
-    project = r.entity.startsWith("PV-") ? (r.next.tickets.find((t) => t.id === r.entity)?.project ?? "all") : r.entity.split("-")[0];
+    project = r.entity.startsWith("PV-") ? (r.next.tickets.find((t) => t.id === r.entity)?.project ?? "all") : r.entity.includes("-") ? r.entity.split("-")[0] : "all";
     message = r.message;
-    if (action.type === "handover-step") auditUnit = action.unit;
+    if (action.type === "handover-step" || action.type === "handover-check" || action.type === "handover-plan" || action.type === "handover-record") auditUnit = (action as { unit: string }).unit;
+    auditModule = ["handover-check", "handover-record", "ticket-work"].includes(action.type) ? "santiye" : "satis";
   } else if (action.type.startsWith("bld-")) {
     const r = applyBuilding(s.buildings ?? seedBuildings, action as BuildingAction, (id) => !!(s.aftersales ?? seedAftersales).handover[id]?.llaves);
     next.buildings = r.next;

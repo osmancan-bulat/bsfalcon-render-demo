@@ -1,4 +1,5 @@
 "use client";
+import { handoverDocument } from "../aftersales/handover-doc";
 import { m2 } from "@/lib/units";
 // Yazdırılabilir belgeler: sözleşme özeti, ödeme planı, cari ekstre, tahsilat makbuzu ve proje yönetici raporu.
 // Tüm belgeler tarayıcıdaki demo verisinden üretilir ve "temsili" filigranı taşır.
@@ -59,7 +60,7 @@ export default function PrintDocument({ canPrint = true, onPrint }: { canPrint?:
 
   // Belge para birimi: müşteri belgeleri sözleşmenin kendi para biriminde, hakediş / barter / iş belgeleri TL,
   // raporlar seçili görünümde. Tutarlar dönüştürülmez.
-  const sd = ["cotizacion", "contrato", "adenda"].includes(p.tur) ? salesDocument(state, p.tur, p.id) : ["cobro", "estado-cliente"].includes(p.tur) ? collectionDocument(state, p.tur, p.id) : null;
+  const sd = ["cotizacion", "contrato", "adenda"].includes(p.tur) ? salesDocument(state, p.tur, p.id) : ["cobro", "estado-cliente"].includes(p.tur) ? collectionDocument(state, p.tur, p.id) : p.tur === "acta" ? handoverDocument(state, p.id) : null;
   const docCur: Currency = sd
     ? sd.cur
     : ["contrato", "plan", "estado"].includes(p.tur)

@@ -3,6 +3,7 @@
 // solo con su permiso (lib/inventory-access). La ficha del cliente se abre aparte, con su propio control de acceso:
 // nunca se redirige a ella al tocar una unidad.
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Pencil, Plus, Clock, Archive, FileText } from "lucide-react";
 import { useApp } from "../context";
 import { Drawer } from "../shared";
@@ -16,6 +17,7 @@ import { ReservationCreate, ReservationBox } from "./reservation";
 import { projects, pname, reservationsOf } from "@/lib/enterprise";
 import { profileOf, typologyForUnit, mediaById, type MediaRef } from "@/lib/project-profile";
 import { handoverProgress } from "@/lib/aftersales";
+import { handoverRows } from "@/lib/handover";
 import { canSeeAudit } from "@/lib/inventory-access";
 import { fmtDateTime } from "@/lib/inventory-model";
 import { m2, type Unit } from "@/lib/units";
@@ -45,7 +47,7 @@ export default function UnitDetail({ unitId, onClose, onSold }: { unitId: string
     { id: "resumen", label: "Resumen", show: true },
     // El comprador, el contrato y la cuenta están en el Resumen; Comercial queda para reservas anteriores.
     { id: "comercial", label: "Reservas anteriores", show: acc.client && reservationsOf(appState).some((r) => r.unitId === u.id && r.id !== item.reservation?.id) },
-    { id: "entrega", label: "Entrega", show: acc.technical && (item.status === "Vendida" || item.status === "En firma") },
+    { id: "entrega", label: "Entrega y postventa", show: item.status === "Vendida" && (acc.client || acc.technical) },
     { id: "historial", label: "Historial", show: true },
   ];
   const visible = tabs.filter((t) => t.show);
@@ -217,9 +219,17 @@ function Comercial({ item }: { item: InvItem }) {
 function Entrega({ unit }: { unit: Unit }) {
   const { state } = useApp();
   const h = handoverProgress(state.aftersales, unit.id);
+  const row = handoverRows(state).find((r) => r.id === unit.id);
+  const open = (state.aftersales?.tickets ?? []).filter((t) => t.unitId === unit.id && t.status !== "Resuelto");
   return (
     <div className="inv-stack">
-      <p className="muted small">Avance de entrega: {h.done} de {h.total} pasos. Se registra en Postventa.</p>
+      {row && (
+        <p className={`callout ${row.blockers.length && row.status !== "Entregada" ? "warn" : "info"}`}>
+          <b>{row.status}</b>
+          {row.status === "Entregada" ? ` · ${row.deliveredOn}` : row.blockers.length ? ` · falta: ${row.blockers.join(" · ")}` : ""}
+          {row.appointment ? ` · turno ${row.appointment.date} ${row.appointment.time}` : ""}
+        </p>
+      )}
       <ol className="inv-steps">
         {h.steps.map((s) => (
           <li key={s.key} className={s.date ? "done" : ""}>
@@ -227,6 +237,11 @@ function Entrega({ unit }: { unit: Unit }) {
           </li>
         ))}
       </ol>
+      <div className="sl-inline">
+        <Link className="btn primary" href={`/postventa/?unidad=${encodeURIComponent(unit.id)}`}>Abrir la entrega</Link>
+        <Link className="btn" href={`/postventa/?unidad=${encodeURIComponent(unit.id)}&reclamo=1`}>Nuevo reclamo</Link>
+      </div>
+      {open.length > 0 && <p className="muted small">{`${open.length} reclamo(s) u observación(es) abiertos: ${open.map((t) => t.id).join(", ")}`}</p>}
     </div>
   );
 }

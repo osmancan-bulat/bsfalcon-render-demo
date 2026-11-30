@@ -1,4 +1,5 @@
 "use client";
+import { transferPacket } from "@/lib/handover";
 import { useRouter } from "next/navigation";
 // Administración de edificios (segundo espacio de trabajo). ESCENARIO FUTURO SIMULADO de LUZZO después de la entrega:
 // unidades, propietarios y residentes, expensas, cobranzas y morosidad, gastos comunes, mantenimiento, incidencias,
@@ -258,7 +259,7 @@ function UnitsTab({ editable }: { editable: boolean }) {
                 <li key={c.id}>
                   <span className="fh-date">{u?.label}</span>
                   <span><b>{c.name}</b><small>{u?.type} · {u?.gross} m²</small></span>
-                  {editable && <button className="btn primary small" onClick={() => act({ type: "bld-transfer", unitId: c.id, label: u?.label ?? c.id, m2: u?.gross ?? 0, owner: c.name, resident: c.name, residentType: "Propietario", date: SNAPSHOT })}>Transferir</button>}
+                  {editable && <button className="btn primary small" onClick={() => { const pk = transferPacket(state, c.id); if (pk) act({ type: "bld-transfer", ...pk, date: SNAPSHOT }); }}>Transferir</button>}
                 </li>
               );
             })}

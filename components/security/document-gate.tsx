@@ -18,6 +18,7 @@ const KINDS: Record<string, { label: string; module: ModuleId }> = {
   cotizacion: { label: "Cotización", module: "satis" },
   adenda: { label: "Adenda de contrato", module: "satis" },
   cobro: { label: "Recibo de cobro", module: "tahsilat" },
+  acta: { label: "Acta de entrega", module: "satis" },
   "estado-cliente": { label: "Estado de cuenta del cliente", module: "tahsilat" },
   plan: { label: "Plan de pagos", module: "satis" },
   estado: { label: "Estado de cuenta del cliente", module: "tahsilat" },

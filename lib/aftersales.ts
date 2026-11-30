@@ -11,8 +11,13 @@ export const HANDOVER_STEPS = [
   { key: "administracion", title: "Alta en administración del edificio", detail: "Propietario y unidad en el consorcio" },
 ] as const;
 export type StepKey = (typeof HANDOVER_STEPS)[number]["key"];
-export type TicketCategory = "Consulta de obra" | "Cambio de terminaciones" | "Documentación / escritura" | "Cesión o reventa" | "Garantía y reparaciones" | "Administración del edificio";
-export const TICKET_CATEGORIES: TicketCategory[] = ["Consulta de obra", "Cambio de terminaciones", "Documentación / escritura", "Cesión o reventa", "Garantía y reparaciones", "Administración del edificio"];
+export type TicketCategory = "Consulta de obra" | "Cambio de terminaciones" | "Documentación / escritura" | "Cesión o reventa" | "Garantía y reparaciones" | "Administración del edificio" | "Observación de entrega";
+export const TICKET_CATEGORIES: TicketCategory[] = ["Observación de entrega", "Garantía y reparaciones", "Consulta de obra", "Cambio de terminaciones", "Documentación / escritura", "Cesión o reventa", "Administración del edificio"];
+/** Categorías técnicas: las puede gestionar la dirección de obra (sin datos comerciales ni financieros). */
+export const TECHNICAL: TicketCategory[] = ["Observación de entrega", "Garantía y reparaciones", "Consulta de obra"];
+export type TicketStatus = "Abierto" | "En proceso" | "Espera de conformidad" | "Resuelto";
+export const TICKET_STATUSES: TicketStatus[] = ["Abierto", "En proceso", "Espera de conformidad", "Resuelto"];
+export type TicketPriority = "Baja" | "Normal" | "Alta" | "Urgente";
 export type Ticket = {
   id: string;
   unitId: string;
@@ -20,16 +25,79 @@ export type Ticket = {
   category: TicketCategory;
   title: string;
   opened: string;
-  status: "Abierto" | "En proceso" | "Resuelto";
-  priority: "Normal" | "Alta";
-  notes: { date: string; text: string }[];
+  status: TicketStatus;
+  priority: TicketPriority;
+  notes: { date: string; text: string; by?: string }[];
   closed?: string;
+  /** Etapa 11: responsable interno, contratista, fecha comprometida, origen y si impide la entrega. */
+  assignee?: string;
+  contractor?: string;
+  due?: string;
+  origin?: "Inspección" | "Cliente" | "Oficina";
+  blocking?: boolean;
+  /** Ítem del checklist que la originó. */
+  checkItem?: string;
 };
+
+/* ---------------- Etapa 11 · checklist, datos de la entrega y garantías (todo editable por la empresa) ---------------- */
+export type ChecklistItem = { id: string; group: string; label: string };
+export const DEFAULT_CHECKLIST: ChecklistItem[] = [
+  { id: "el-1", group: "Electricidad", label: "Tablero, llaves y tomacorrientes funcionando" },
+  { id: "el-2", group: "Electricidad", label: "Iluminación y portero eléctrico" },
+  { id: "ag-1", group: "Agua y sanitarios", label: "Agua fría y caliente en todos los puntos" },
+  { id: "ag-2", group: "Agua y sanitarios", label: "Desagües sin pérdidas" },
+  { id: "ab-1", group: "Aberturas", label: "Puertas: apertura, cierre y cerraduras" },
+  { id: "ab-2", group: "Aberturas", label: "Ventanas y vidrios sin daños" },
+  { id: "pi-1", group: "Pisos, paredes y techos", label: "Pisos sin fisuras ni piezas sueltas" },
+  { id: "pi-2", group: "Pisos, paredes y techos", label: "Pintura y terminaciones de paredes y cielorrasos" },
+  { id: "co-1", group: "Cocina", label: "Mesada, bacha, grifería y muebles" },
+  { id: "ba-1", group: "Baños", label: "Sanitarios, grifería y revestimientos" },
+  { id: "me-1", group: "Medidores", label: "Lectura de medidores registrada" },
+  { id: "ll-1", group: "Llaves y accesos", label: "Llaves, tarjetas y controles entregados" },
+  { id: "cg-1", group: "Cochera", label: "Cochera asignada entregada" },
+  { id: "fo-1", group: "Registro", label: "Fotos del estado de la unidad cargadas" },
+];
+export type CheckStatus = "Pendiente" | "Conforme" | "Observado" | "No aplica";
+export type UnitCheck = { status: CheckStatus; responsible?: string; note?: string; date?: string; by?: string };
+export type HandoverMeta = {
+  planned?: string;
+  appointment?: { date: string; time: string; note?: string };
+  responsible?: string;
+  meters?: { electricidad?: string; agua?: string; gas?: string };
+  keys?: { item: string; qty: number }[];
+  parkingDelivered?: string;
+  history?: { date: string; text: string; by: string }[];
+};
+/** Garantía por categoría: meses desde la entrega de llaves. La define la empresa según sus contratos (sin valores por defecto). */
+export type WarrantyRule = { category: string; months: number; note: string };
 export type AftersalesState = {
   /** Unidad → pasos completados y sus fechas. */
   handover: Record<string, Partial<Record<StepKey, string>>>;
   tickets: Ticket[];
+  checklist?: ChecklistItem[];
+  checks?: Record<string, Record<string, UnitCheck>>;
+  meta?: Record<string, HandoverMeta>;
+  warranty?: WarrantyRule[];
 };
+export const checklistOf = (a: AftersalesState | undefined) => a?.checklist ?? DEFAULT_CHECKLIST;
+/** Pendientes del checklist (sin revisar u observados) de una unidad. */
+export function checklistGaps(a: AftersalesState | undefined, unitId: string) {
+  const items = checklistOf(a);
+  const c = a?.checks?.[unitId] ?? {};
+  return { pending: items.filter((i) => !c[i.id] || c[i.id].status === "Pendiente"), observed: items.filter((i) => c[i.id]?.status === "Observado"), total: items.length };
+}
+export const openBlocking = (a: AftersalesState | undefined, unitId: string) => (a?.tickets ?? []).filter((t) => t.unitId === unitId && t.blocking && t.status !== "Resuelto");
+/** Vigencia de la garantía de un reclamo según la regla de su categoría y la fecha de entrega de llaves. */
+export function warrantyFor(a: AftersalesState | undefined, t: Pick<Ticket, "category" | "unitId">, on: string) {
+  const rule = (a?.warranty ?? []).find((w) => w.category === t.category);
+  const delivered = a?.handover[t.unitId]?.llaves;
+  if (!rule) return { state: "Sin regla" as const, until: null, rule: null };
+  if (!delivered) return { state: "Sin entrega" as const, until: null, rule };
+  const d = new Date(Date.parse(delivered + "T00:00:00Z"));
+  d.setUTCMonth(d.getUTCMonth() + rule.months);
+  const until = d.toISOString().slice(0, 10);
+  return { state: on <= until ? ("Vigente" as const) : ("Vencida" as const), until, rule };
+}
 
 export const seedAftersales: AftersalesState = {
   // LUZZO en obra: solo un control de saldo anticipado de ejemplo
@@ -55,11 +123,92 @@ export const handoverProgress = (a: AftersalesState | undefined, unitId: string)
 export type AftersalesAction =
   | { type: "handover-step"; unit: string; key: StepKey; date: string | null }
   | { type: "ticket-create"; record: Omit<Ticket, "id" | "status" | "notes" | "closed"> & { note?: string } }
-  | { type: "ticket-update"; id: string; status: Ticket["status"]; note?: string; date: string };
+  | { type: "ticket-update"; id: string; status: Ticket["status"]; note?: string; date: string; assignee?: string; contractor?: string; due?: string; priority?: TicketPriority }
+  | { type: "ticket-work"; id: string; status: Ticket["status"]; note?: string; date: string; assignee?: string; contractor?: string; due?: string }
+  | { type: "handover-plan"; unit: string; planned?: string; responsible?: string; appointment?: { date: string; time: string; note?: string } | null }
+  | { type: "handover-check"; unit: string; item: string; status: CheckStatus; responsible?: string; note?: string; date: string; defect?: boolean }
+  | { type: "handover-record"; unit: string; meters?: HandoverMeta["meters"]; keys?: HandoverMeta["keys"]; parkingDelivered?: string | null }
+  | { type: "checklist-set"; items: ChecklistItem[] }
+  | { type: "warranty-set"; rules: WarrantyRule[] };
+export type AftersalesCtx = { sold: (unitId: string) => boolean; who: string; today: string; strict: boolean; parkings: (unitId: string) => string[] };
 
 /** Aplica una operación de postventa; quien llama indica si la unidad está vendida (sold). */
-export function applyAftersales(a: AftersalesState, act: AftersalesAction, sold: (unitId: string) => boolean): { next: AftersalesState; message: string; entity: string } {
+export function applyAftersales(a: AftersalesState, act: AftersalesAction, ctxOrSold: AftersalesCtx | ((unitId: string) => boolean)): { next: AftersalesState; message: string; entity: string } {
+  const ctx: AftersalesCtx = typeof ctxOrSold === "function" ? { sold: ctxOrSold, who: "Sistema", today: "2026-11-15", strict: false, parkings: () => [] } : ctxOrSold;
+  const sold = ctx.sold;
   const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const meta = (u: string) => a.meta?.[u] ?? {};
+  const log = (u: string, text: string): HandoverMeta => ({ ...meta(u), history: [...(meta(u).history ?? []), { date: ctx.today, text, by: ctx.who }] });
+  if (act.type === "checklist-set") {
+    const ids = new Set<string>();
+    for (const i of act.items) {
+      if (!i.id || !i.group.trim() || !i.label.trim()) throw Error("Cada ítem necesita grupo y descripción.");
+      if (ids.has(i.id)) throw Error("Ítems repetidos.");
+      ids.add(i.id);
+    }
+    const used = new Set(Object.values(a.checks ?? {}).flatMap((c) => Object.keys(c)));
+    const removed = checklistOf(a).filter((i) => !ids.has(i.id) && used.has(i.id));
+    if (removed.length) throw Error(`No se puede quitar “${removed[0].label}”: ya tiene revisiones registradas.`);
+    return { next: { ...a, checklist: act.items.map((i) => ({ id: i.id, group: i.group.trim(), label: i.label.trim() })) }, message: "Checklist de entrega actualizado", entity: "checklist" };
+  }
+  if (act.type === "warranty-set") {
+    for (const w of act.rules) if (!w.category || !Number.isInteger(w.months) || w.months < 1 || w.months > 240 || !w.note.trim()) throw Error("Cada garantía necesita categoría, meses (1 a 240) y el respaldo del contrato.");
+    return { next: { ...a, warranty: act.rules }, message: "Garantías actualizadas (según contratos de la empresa)", entity: "garantias" };
+  }
+  if (act.type === "handover-plan" || act.type === "handover-check" || act.type === "handover-record") {
+    if (!sold(act.unit)) throw Error("El proceso de entrega solo se sigue para unidades vendidas.");
+    if (a.handover[act.unit]?.llaves && act.type !== "handover-plan") throw Error("La unidad ya fue entregada: registre los problemas como reclamo de postventa.");
+    if (act.type === "handover-plan") {
+      const m: HandoverMeta = { ...meta(act.unit) };
+      if (act.planned !== undefined) { if (act.planned && !iso(act.planned)) throw Error("Fecha planificada no válida."); m.planned = act.planned || undefined; }
+      if (act.responsible !== undefined) m.responsible = act.responsible.trim() || undefined;
+      if (act.appointment !== undefined) {
+        if (act.appointment) {
+          if (!iso(act.appointment.date) || !/^\d{2}:\d{2}$/.test(act.appointment.time)) throw Error("Fecha y hora del turno no válidas.");
+          if (act.appointment.date < ctx.today) throw Error("El turno no puede ser en el pasado.");
+          m.appointment = { date: act.appointment.date, time: act.appointment.time, ...(act.appointment.note?.trim() ? { note: act.appointment.note.trim() } : {}) };
+        } else delete m.appointment;
+      }
+      const text = act.appointment ? `Turno de entrega: ${act.appointment.date} ${act.appointment.time}` : act.appointment === null ? "Turno cancelado" : "Planificación de la entrega actualizada";
+      m.history = [...(m.history ?? []), { date: ctx.today, text, by: ctx.who }];
+      return { next: { ...a, meta: { ...(a.meta ?? {}), [act.unit]: m } }, message: text, entity: act.unit };
+    }
+    if (act.type === "handover-check") {
+      const item = checklistOf(a).find((i) => i.id === act.item);
+      if (!item) throw Error("Ítem del checklist no encontrado.");
+      if (!iso(act.date)) throw Error("Fecha no válida.");
+      if (act.status === "Observado" && !act.note?.trim()) throw Error("Describa la observación.");
+      const cur = a.checks?.[act.unit] ?? {};
+      const rec: UnitCheck = { status: act.status, ...(act.responsible?.trim() ? { responsible: act.responsible.trim() } : {}), ...(act.note?.trim() ? { note: act.note.trim() } : {}), date: act.date, by: ctx.who };
+      let tickets = a.tickets;
+      let extra = "";
+      // Una observación puede abrir una observación de entrega que impide entregar hasta resolverla.
+      if (act.status === "Observado" && act.defect && !a.tickets.some((t) => t.unitId === act.unit && t.checkItem === item.id && t.status !== "Resuelto")) {
+        let n = a.tickets.length + 1;
+        while (a.tickets.some((t) => t.id === `PV-${String(n).padStart(3, "0")}`)) n++;
+        const id = `PV-${String(n).padStart(3, "0")}`;
+        tickets = [{ id, unitId: act.unit, project: act.unit.split("-")[0], category: "Observación de entrega", title: `${item.label}: ${act.note!.trim()}`, opened: act.date, status: "Abierto", priority: "Alta", notes: [], origin: "Inspección", blocking: true, checkItem: item.id, ...(act.responsible?.trim() ? { assignee: act.responsible.trim() } : {}) }, ...a.tickets];
+        extra = ` · observación ${id} abierta (impide la entrega)`;
+      }
+      return { next: { ...a, tickets, checks: { ...(a.checks ?? {}), [act.unit]: { ...cur, [item.id]: rec } } }, message: `${item.group} · ${item.label}: ${act.status}${extra}`, entity: act.unit };
+    }
+    const m: HandoverMeta = { ...meta(act.unit) };
+    if (act.meters) {
+      for (const v of Object.values(act.meters)) if (v !== undefined && v !== "" && !/^[0-9A-Za-z.,\- ]{1,30}$/.test(v)) throw Error("Lectura de medidor no válida.");
+      m.meters = { ...(m.meters ?? {}), ...Object.fromEntries(Object.entries(act.meters).filter(([, v]) => v !== undefined).map(([k, v]) => [k, (v as string).trim()])) };
+    }
+    if (act.keys) {
+      for (const k of act.keys) if (!k.item.trim() || !Number.isInteger(k.qty) || k.qty < 1) throw Error("Cada llave o dispositivo necesita descripción y cantidad.");
+      m.keys = act.keys.map((k) => ({ item: k.item.trim(), qty: k.qty }));
+    }
+    if (act.parkingDelivered !== undefined) {
+      if (act.parkingDelivered && !ctx.parkings(act.unit).length) throw Error("La unidad no tiene cochera asignada.");
+      m.parkingDelivered = act.parkingDelivered || undefined;
+    }
+    m.history = [...(m.history ?? []), { date: ctx.today, text: "Medidores, llaves y cochera actualizados", by: ctx.who }];
+    return { next: { ...a, meta: { ...(a.meta ?? {}), [act.unit]: m } }, message: "Datos de la entrega guardados", entity: act.unit };
+  }
+  void log;
   if (act.type === "handover-step") {
     if (!sold(act.unit)) throw Error("El proceso de entrega solo se sigue para unidades vendidas.");
     const step = HANDOVER_STEPS.find((s) => s.key === act.key);
@@ -74,10 +223,23 @@ export function applyAftersales(a: AftersalesState, act: AftersalesAction, sold:
       if (!iso(act.date)) throw Error("Fecha no válida.");
       const idx = HANDOVER_STEPS.indexOf(step);
       if (idx > 0 && !cur[HANDOVER_STEPS[idx - 1].key]) throw Error(`Primero debe completarse el paso “${HANDOVER_STEPS[idx - 1].title}”.`);
+      if (act.key === "llaves" && ctx.strict) {
+        // Lo que impide entregar, dicho con claridad (solo en operaciones de usuarios; la carga del sistema no se bloquea).
+        if (act.date > ctx.today) throw Error("La entrega no puede tener fecha futura.");
+        const blocking = openBlocking(a, act.unit);
+        if (blocking.length) throw Error(`No se puede entregar: ${blocking.length} observación(es) abiertas (${blocking.map((t) => t.id).join(", ")}).`);
+        const gaps = checklistGaps(a, act.unit);
+        if (gaps.pending.length || gaps.observed.length) throw Error(`No se puede entregar: checklist incompleto (${gaps.pending.length} sin revisar, ${gaps.observed.length} observados).`);
+        const mt = meta(act.unit);
+        if (!mt.meters || !Object.values(mt.meters).some((v) => v)) throw Error("No se puede entregar: falta la lectura de medidores.");
+        if (!mt.keys?.length) throw Error("No se puede entregar: falta la lista de llaves y dispositivos entregados.");
+        if (ctx.parkings(act.unit).length && !mt.parkingDelivered) throw Error("No se puede entregar: falta registrar la entrega de la cochera.");
+      }
       cur[act.key] = act.date;
     }
+    const m2 = act.date !== null ? log(act.unit, `${step.title}: completado ${act.date}`) : log(act.unit, `${step.title}: deshecho`);
     return {
-      next: { ...a, handover: { ...a.handover, [act.unit]: cur } },
+      next: { ...a, handover: { ...a.handover, [act.unit]: cur }, ...(a.meta || ctx.strict ? { meta: { ...(a.meta ?? {}), [act.unit]: m2 } } : {}) },
       message: act.date === null ? `${step.title}: deshecho` : `${step.title}: completado${act.key === "llaves" ? " · unidad entregada" : ""}`,
       entity: act.unit,
     };
@@ -90,18 +252,28 @@ export function applyAftersales(a: AftersalesState, act: AftersalesAction, sold:
     let n = a.tickets.length + 1;
     while (a.tickets.some((t) => t.id === `PV-${String(n).padStart(3, "0")}`)) n++;
     const id = `PV-${String(n).padStart(3, "0")}`;
-    const t: Ticket = { id, unitId: r.unitId, project: r.project, category: r.category, title: r.title.trim(), opened: r.opened, priority: r.priority, status: "Abierto", notes: r.note?.trim() ? [{ date: r.opened, text: r.note.trim() }] : [] };
+    if (r.due && (!iso(r.due) || r.due < r.opened)) throw Error("La fecha comprometida debe ser posterior a la apertura.");
+    if (r.blocking && a.handover[r.unitId]?.llaves) throw Error("La unidad ya fue entregada: registre un reclamo de postventa (no una observación de entrega).");
+    const t: Ticket = { id, unitId: r.unitId, project: r.project, category: r.category, title: r.title.trim(), opened: r.opened, priority: r.priority, status: "Abierto", notes: r.note?.trim() ? [{ date: r.opened, text: r.note.trim(), by: ctx.who }] : [], ...(r.assignee?.trim() ? { assignee: r.assignee.trim() } : {}), ...(r.contractor?.trim() ? { contractor: r.contractor.trim() } : {}), ...(r.due ? { due: r.due } : {}), ...(r.origin ? { origin: r.origin } : {}), ...(r.blocking ? { blocking: true } : {}) };
     return { next: { ...a, tickets: [t, ...a.tickets] }, message: `Reclamo abierto: ${t.title}`, entity: id };
   }
   const t = a.tickets.find((x) => x.id === act.id);
   if (!t) throw Error("Reclamo no encontrado.");
   if (!iso(act.date)) throw Error("Fecha no válida.");
-  if (t.status === act.status && !act.note?.trim()) throw Error("No hay cambios.");
+  if (act.type === "ticket-work" && !TECHNICAL.includes(t.category)) throw Error("La dirección de obra gestiona solo observaciones y reclamos técnicos.");
+  const changed = t.status !== act.status || !!act.note?.trim() || (act.assignee !== undefined && act.assignee !== (t.assignee ?? "")) || (act.contractor !== undefined && act.contractor !== (t.contractor ?? "")) || (act.due !== undefined && act.due !== (t.due ?? "")) || (act.type === "ticket-update" && act.priority !== undefined && act.priority !== t.priority);
+  if (!changed) throw Error("No hay cambios.");
+  if (act.status === "Resuelto" && !act.note?.trim() && t.status !== "Resuelto") throw Error("Indique cómo se resolvió.");
+  if (act.due && !iso(act.due)) throw Error("Fecha comprometida no válida.");
   const nt: Ticket = {
     ...t,
     status: act.status,
     closed: act.status === "Resuelto" ? act.date : undefined,
-    notes: act.note?.trim() ? [...t.notes, { date: act.date, text: act.note.trim() }] : t.notes,
+    notes: act.note?.trim() ? [...t.notes, { date: act.date, text: act.note.trim(), by: ctx.who }] : t.notes,
+    ...(act.assignee !== undefined ? { assignee: act.assignee.trim() || undefined } : {}),
+    ...(act.contractor !== undefined ? { contractor: act.contractor.trim() || undefined } : {}),
+    ...(act.due !== undefined ? { due: act.due || undefined } : {}),
+    ...(act.type === "ticket-update" && act.priority ? { priority: act.priority } : {}),
   };
   return { next: { ...a, tickets: a.tickets.map((x) => (x.id === t.id ? nt : x)) }, message: `Reclamo ${t.id}: ${act.status}`, entity: t.id };
 }
