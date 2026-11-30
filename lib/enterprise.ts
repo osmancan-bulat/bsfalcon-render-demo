@@ -1302,7 +1302,7 @@ export function openItems(s: EnterpriseState, contractId: string): OpenItem[] {
 }
 export const paymentsOf = (s: EnterpriseState) => s.payments ?? [];
 
-export type CashMovement = { id: string; date: string; type: string; description: string; project: string; currency: Currency; amount: number; reference: string; paymentId?: string; account: string; transfer?: boolean; opId?: string };
+export type CashMovement = { id: string; date: string; type: string; description: string; project: string; currency: Currency; amount: number; reference: string; paymentId?: string; account: string; transfer?: boolean; opId?: string; /** Origen: contrato del comprador o solicitud de pago (para abrir el registro relacionado). */ contractId?: string; requestId?: string };
 
 /* ---------------------------- Caja y bancos ---------------------------- */
 export const accountsOf = (s: EnterpriseState): CashAccount[] => s.accounts ?? SEED_ACCOUNTS;
@@ -1353,8 +1353,8 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     if (!inScope(p.project) || !inView(p.currency)) continue;
     const name = contractOf(p.contractId)?.name ?? "";
     const acc = accId(s, p.account, p.currency);
-    out.push({ id: p.id, date: p.date, type: "Cobro", description: name, project: p.project, currency: p.currency, amount: p.amount, reference: `${p.method} · ${p.reference} · ${p.lines.length} partida(s)`, paymentId: p.id, account: acc });
-    if (p.reversal) out.push({ id: `${p.id}-ANU`, date: p.reversal.date, type: "Anulación de cobro", description: name, project: p.project, currency: p.currency, amount: -p.amount, reference: p.reversal.reason, paymentId: p.id, account: acc });
+    out.push({ id: p.id, date: p.date, type: "Cobro", description: name, project: p.project, currency: p.currency, amount: p.amount, reference: `${p.method} · ${p.reference} · ${p.lines.length} partida(s)`, paymentId: p.id, account: acc, contractId: p.contractId });
+    if (p.reversal) out.push({ id: `${p.id}-ANU`, date: p.reversal.date, type: "Anulación de cobro", description: name, project: p.project, currency: p.currency, amount: -p.amount, reference: p.reversal.reason, paymentId: p.id, account: acc, contractId: p.contractId });
   }
   for (const r of s.receipts) {
     if (r.paymentId && grouped.has(r.paymentId)) continue;
@@ -1363,8 +1363,8 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     const cur = contractCurrency(s, cid);
     if (!c || !inScope(c.project) || !inView(cur)) continue;
     const acc = accId(s, undefined, cur);
-    out.push({ id: r.id, date: r.date, type: "Cobro", description: c.name, project: c.project, currency: cur, amount: r.amount, reference: r.reference, account: acc });
-    if (r.reversal) out.push({ id: `${r.id}-ANU`, date: r.reversal.date, type: "Anulación de cobro", description: c.name, project: c.project, currency: cur, amount: -r.amount, reference: r.reversal.reason, account: acc });
+    out.push({ id: r.id, date: r.date, type: "Cobro", description: c.name, project: c.project, currency: cur, amount: r.amount, reference: r.reference, account: acc, contractId: cid });
+    if (r.reversal) out.push({ id: `${r.id}-ANU`, date: r.reversal.date, type: "Anulación de cobro", description: c.name, project: c.project, currency: cur, amount: -r.amount, reference: r.reversal.reason, account: acc, contractId: cid });
   }
   for (const d of s.depositPayments) {
     if (d.paymentId && grouped.has(d.paymentId)) continue;
@@ -1372,15 +1372,15 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     const cur = contractCurrency(s, d.customerId);
     if (!c || !inScope(c.project) || !inView(cur)) continue;
     const acc = accId(s, undefined, cur);
-    out.push({ id: d.id, date: d.date, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: d.amount, reference: "Cobro de anticipo", account: acc });
-    if (d.reversal) out.push({ id: `${d.id}-ANU`, date: d.reversal.date, type: "Anulación de anticipo", description: c.name, project: c.project, currency: cur, amount: -d.amount, reference: d.reversal.reason, account: acc });
+    out.push({ id: d.id, date: d.date, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: d.amount, reference: "Cobro de anticipo", account: acc, contractId: d.customerId });
+    if (d.reversal) out.push({ id: `${d.id}-ANU`, date: d.reversal.date, type: "Anulación de anticipo", description: c.name, project: c.project, currency: cur, amount: -d.amount, reference: d.reversal.reason, account: acc, contractId: d.customerId });
   }
   for (const c of s.contracts) {
     const cur = curOf(c);
     if (!inScope(c.project) || !inView(cur)) continue;
     const later = s.depositPayments.filter((p) => p.customerId === c.id && !p.reversal).reduce((a, p) => a + p.amount, 0);
     const atSign = r2(c.deposit - later);
-    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SNAPSHOT, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma", account: accId(s, undefined, cur) });
+    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SNAPSHOT, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma", account: accId(s, undefined, cur), contractId: c.id });
   }
   for (const r of rescissionsOf(s)) {
     if (!r.refund || !inScope(r.project) || !inView(r.snapshot.currency) || !r.refund.amount) continue;
@@ -1390,7 +1390,7 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     if (!inScope(r.project) || requestStatus(s, r) !== "Pagada") continue;
     const cur = (r.currency ?? "PYG") as Currency;
     if (!inView(cur)) continue;
-    out.push({ id: r.id, date: paidDate(s, r.id) ?? "", type: "Pago", description: r.company, project: r.project, currency: cur, amount: -netPayable(s, r), reference: r.name, account: accId(s, s.paidAccounts?.[r.id], cur) });
+    out.push({ id: r.id, date: paidDate(s, r.id) ?? "", type: "Pago", description: r.company, project: r.project, currency: cur, amount: -netPayable(s, r), reference: r.name, account: accId(s, s.paidAccounts?.[r.id], cur), requestId: r.id });
   }
   for (const m of opMovements(s)) if ((project === "all" || m.project === project) && inView(m.currency)) out.push(m);
   return out.sort((a, b) => (b.date || "0").localeCompare(a.date || "0"));

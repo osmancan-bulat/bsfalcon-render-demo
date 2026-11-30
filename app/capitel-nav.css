@@ -189,3 +189,9 @@ html.cu-locked, html.cu-locked body { overflow: hidden; overscroll-behavior: non
 .ms-sheet > header { position: sticky; top: 0; z-index: 1; background: #f6f4ef; }
 .ms-scroll { flex: none; overflow: visible; }
 .ms-grid.ms-home { grid-template-columns: 1fr; }
+.gs-results li.gs-has-act { display: flex; align-items: center; gap: 6px; }
+.gs-results li.gs-has-act > button { flex: 1; min-width: 0; }
+.gs-act { flex: none; padding-right: 6px; }
+.gs-results .gs-act button, .gs-results .gs-act a { display: inline-flex; width: auto; min-height: 36px; grid-template-columns: none; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; gap: 5px; }
+.gs-results .gs-act .btn.primary { background: var(--forest-800); color: #fff; border-color: transparent; }
+.gs-results .gs-act .icon-button { padding: 6px; }

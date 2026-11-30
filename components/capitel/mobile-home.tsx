@@ -1,4 +1,5 @@
 "use client";
+import { useDueActions } from "./due-actions";
 // Inicio móvil del propietario. Arriba, en una pantalla: avisos (cobros vencidos, pagos de la empresa, hoy),
 // operaciones rápidas y finanzas USD / PYG en columnas separadas. Listas, gráfico y detalles se abren a pedido.
 // Mismos cálculos que el escritorio (lib/panel.ts); USD y PYG nunca se suman.
@@ -29,7 +30,7 @@ function TapAmount({ n, c }: { n: number; c: Currency }) {
   );
 }
 
-function AlertRow({ id, open, onToggle, label, detail, count, tone, items }: { id: string; open: boolean; onToggle: () => void; label: string; detail: string; count: number; tone?: "bad"; items: DueItem[] }) {
+function AlertRow({ id, open, onToggle, label, detail, count, tone, items, actions }: { id: string; open: boolean; onToggle: () => void; label: string; detail: string; count: number; tone?: "bad"; items: DueItem[]; actions?: (d: DueItem) => React.ReactNode }) {
   return (
     <li className={open ? "open" : ""}>
       <button type="button" className={`pgm-alert ${tone ?? ""}`} aria-expanded={open} aria-controls={id} onClick={onToggle} disabled={!count}>
@@ -40,12 +41,13 @@ function AlertRow({ id, open, onToggle, label, detail, count, tone, items }: { i
       {open && (
         <ul className="pg-list pgm-wrap" id={id}>
           {items.map((d) => (
-            <li key={d.id}>
+            <li key={d.id} className="pg-due-li">
               <Link href={d.href}>
                 <span className={`pg-date ${d.due < DEMO_DATE ? "bad" : ""}`}>{dayMonth(d.due)}</span>
-                <span><b>{d.title}</b><small>{d.cat}</small></span>
+                <span><b>{d.title}</b><small>{d.contractId ? d.detail.split(" · ")[0] : d.cat}</small></span>
                 {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}
               </Link>
+              {actions?.(d)}
             </li>
           ))}
         </ul>
@@ -58,6 +60,7 @@ export default function MobileHome() {
   const { state, currency, act, setProject } = useApp();
   const auth = useAuthOptional();
   const access = usePanelAccess();
+  const da = useDueActions();
   const canCollect = !auth || auth.can("tahsilat", "edit");
   const canSpend = !auth || auth.can("presupuesto", "edit");
   const sums = useMemo(() => CURRENCIES.map((c) => currencySummary(state, c)), [state]);
@@ -105,13 +108,14 @@ export default function MobileHome() {
       <section className="pgm-alerts" aria-label="Avisos">
         <ul>
           {access.collect && (
-            <AlertRow id="al-cob" open={openAlert === "cob"} onToggle={toggle("cob")} tone={cobrosVencidos.length ? "bad" : undefined} count={cobrosVencidos.length} label="Cobros vencidos de clientes" detail={cobrosVencidos.length ? sumText(cobrosVencidos) : "Sin atrasos"} items={cobrosVencidos} />
+            <AlertRow id="al-cob" open={openAlert === "cob"} onToggle={toggle("cob")} tone={cobrosVencidos.length ? "bad" : undefined} count={cobrosVencidos.length} label="Cobros vencidos de clientes" detail={cobrosVencidos.length ? sumText(cobrosVencidos) : "Sin atrasos"} items={cobrosVencidos} actions={da.actions} />
           )}
           {access.pay && (
-            <AlertRow id="al-pag" open={openAlert === "pag"} onToggle={toggle("pag")} count={pagosSemana.length} label="Pagos de la empresa · hasta 7 días" detail={pagosSemana.length ? `${sumText(pagosSemana)} · incluye vencidos` : "Nada pendiente"} items={pagosSemana} />
+            <AlertRow id="al-pag" open={openAlert === "pag"} onToggle={toggle("pag")} count={pagosSemana.length} label="Pagos de la empresa · hasta 7 días" detail={pagosSemana.length ? `${sumText(pagosSemana)} · incluye vencidos` : "Nada pendiente"} items={pagosSemana} actions={da.actions} />
           )}
-          <AlertRow id="al-hoy" open={openAlert === "hoy"} onToggle={toggle("hoy")} count={hoy.length} label="Para hoy" detail={hoy.length ? sumText(hoy) : "Sin vencimientos hoy"} items={hoy} />
+          <AlertRow id="al-hoy" open={openAlert === "hoy"} onToggle={toggle("hoy")} count={hoy.length} label="Para hoy" detail={hoy.length ? sumText(hoy) : "Sin vencimientos hoy"} items={hoy} actions={da.actions} />
         </ul>
+        {da.drawer}
         <Link href="/vencimientos" className="pgm-more">Todos los vencimientos <ChevronRight size={14} /></Link>
       </section>
 

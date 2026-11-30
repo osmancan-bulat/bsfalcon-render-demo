@@ -20,7 +20,8 @@ import { fmt, SlStatus, useSalesAccess, today } from "./common";
 import SaleWizard from "./sale-wizard";
 import QuoteForm from "./quote-form";
 import PaymentForm from "../collections/payment-form";
-import { paymentsOf } from "@/lib/enterprise";
+import { paymentsOf, lastCollection } from "@/lib/enterprise";
+import { waPhone } from "@/lib/collections";
 import { csvDownload } from "@/lib/export";
 import { Wallet } from "lucide-react";
 
@@ -51,7 +52,8 @@ export default function ClientFile({ id, onClose, initialTab }: { id: string; on
     ...reservations.map((r) => ({ at: r.createdAt, by: r.seller.name, text: `Reserva ${r.id} · ${unitShort(r.unitId)}`, kind: "Reserva" })),
     ...visible.flatMap((k) => (state.contractMeta[k.id]?.history ?? []).map((h) => ({ at: `${h.date}T12:00`, by: "", text: `${k.number} · ${h.status}: ${h.note}`, kind: "Contrato" }))),
   ].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  const wa = (c.whatsapp ?? c.phone ?? "").replace(/\D/g, "");
+  const wa = waPhone(c.whatsapp || c.phone || "");
+  const lastBy = (cur: string) => visible.filter((k) => k.currency === cur).map((k) => lastCollection(state, k.id)).filter((x) => x !== null).sort((a, b) => b!.date.localeCompare(a!.date))[0] ?? null;
 
   return (
     <Drawer open wide eyebrow={`CLIENTE · ${c.id}`} title={c.name} onClose={onClose}>
@@ -64,13 +66,13 @@ export default function ClientFile({ id, onClose, initialTab }: { id: string; on
             <span className="muted small">Responsable: {c.seller ?? "—"}</span>
             {c.migrated && <span className="sl-status st-warn">Ficha migrada · completar datos</span>}
           </div>
-          <div className="sl-contact">
-            {c.phone && <a href={`tel:${c.phone}`}><Phone size={14} /> {c.phone}</a>}
-            {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> WhatsApp</a>}
-            {c.email && <a href={`mailto:${c.email}`}><Mail size={14} /> {c.email}</a>}
-            {c.address && <span><MapPin size={14} /> {c.address}</span>}
-            {!c.phone && !c.email && <span className="muted">Sin datos de contacto</span>}
+          <div className="bc-contact">
+            {c.phone ? <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}><Phone size={15} /> {c.phone}</a> : <span className="bc-miss">Sin teléfono registrado</span>}
+            {wa && <a className="btn small" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><MessageCircle size={15} /> WhatsApp</a>}
+            {c.email ? <a className="btn small ghost" href={`mailto:${c.email}`}><Mail size={15} /> {c.email}</a> : <span className="bc-miss">Sin correo registrado</span>}
+            {(!c.phone || !c.email) && acc.salesEdit && !edit && <button className="btn small ghost" onClick={() => setEdit(true)}><Plus size={14} /> Agregar contacto</button>}
           </div>
+          {c.address && <p className="muted small"><MapPin size={13} /> {c.address}</p>}
         </div>
         {acc.salesEdit && (
           <div className="sl-file-actions">
@@ -93,30 +95,37 @@ export default function ClientFile({ id, onClose, initialTab }: { id: string; on
       <div className="inv-tabpanel">
         {tab === "Resumen" && (
           <div className="sl-stack">
-            <dl className="inv-facts">
-              <div><dt>Creada</dt><dd>{date(c.created)}</dd></div>
-              <div><dt>Actualizada</dt><dd>{date(c.updated)}</dd></div>
-              <div><dt>Unidades</dt><dd>{visible.filter((k) => k.status !== "Anulado" && k.status !== "Rescindido").length}</dd></div>
-              <div><dt>Cotizaciones vigentes</dt><dd>{quotes.filter((q) => quoteStatus(q, today) === "Vigente").length}</dd></div>
-            </dl>
             {acc.money && pf.totals.length > 0 && <Totals totals={pf.totals} />}
-            {acc.money && pf.totals.length > 0 && (
-              <div className="sl-inline">
-                {acc.moneyEdit && <button className="btn small primary" onClick={() => setPaying(true)}><Wallet size={14} /> Registrar cobro</button>}
-                {acc.docs && <Link className="btn small" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={14} /> Estado de cuenta</Link>}
-              </div>
-            )}
+            <div className="bc-actions">
+              {acc.money && acc.moneyEdit && visible.some((k) => k.account && k.account.balance > 0) && <button className="btn primary" onClick={() => setPaying(true)}><Wallet size={15} /> Registrar cobro</button>}
+              {acc.money && pf.totals.length > 0 && <button className="btn" onClick={() => setTab("Cobros")}><ReceiptText size={15} /> Cobros y recibos</button>}
+              {acc.docs && acc.money && pf.totals.length > 0 && <Link className="btn ghost" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={15} /> Estado de cuenta</Link>}
+              {acc.docs && visible.length > 0 && <button className="btn ghost" onClick={() => setTab("Documentos")}><FileText size={15} /> Contratos y planes</button>}
+            </div>
+            <p className="muted small">{`Ficha creada ${date(c.created)} · actualizada ${date(c.updated)} · cotizaciones vigentes: ${quotes.filter((q) => quoteStatus(q, today) === "Vigente").length}`}</p>
             <div className="sl-units">
               {visible.map((k) => (
-                <button key={k.id} className="inv-card sl-unit-card" onClick={() => setOpen({ id: k.id, draft: !k.account && k.status !== "Anulado" && k.status !== "Rescindido" })}>
-                  <h4>{pname(k.project)} · {unitShort(k.id)} <SlStatus s={k.status} /></h4>
-                  <p className="muted small">{k.number}{k.parkings.length ? ` · cocheras ${k.parkings.join(", ")}` : ""}</p>
-                  {acc.money && k.account && <p className="small">Saldo {fmt(k.account.balance, k.currency)}{k.overdue > 0 ? <b className="ovd"> · vencido {fmt(k.overdue, k.currency)}</b> : ""}</p>}
-                </button>
+                <div key={k.id} className="inv-card sl-unit-card">
+                  <button type="button" className="sl-unit-main" onClick={() => setOpen({ id: k.id, draft: !k.account && k.status !== "Anulado" && k.status !== "Rescindido" })}>
+                    <h4>{pname(k.project)} · {unitShort(k.id)} <SlStatus s={k.status} /></h4>
+                    <p className="muted small">{k.number}{k.parkings.length ? ` · cocheras ${k.parkings.join(", ")}` : ""}</p>
+                    {acc.money && k.account && <p className="small">Saldo {fmt(k.account.balance, k.currency)}{k.overdue > 0 ? <b className="ovd"> · vencido {fmt(k.overdue, k.currency)}</b> : ""}</p>}
+                  </button>
+                  <Link className="btn small ghost" href={`/unidades/?abrir=unit:${encodeURIComponent(k.id)}`}><ArrowUpRight size={14} /> Ver unidad</Link>
+                </div>
               ))}
               {!visible.length && <Empty title="Sin contratos todavía" detail="Cree una cotización o inicie una venta desde esta ficha." />}
             </div>
             {c.notes && <p className="sl-note"><StickyNote size={14} /> {c.notes}</p>}
+            <section className="cf-notes">
+              <h4>Notas y contactos</h4>
+              {acc.salesEdit && <NoteForm id={c.id} />}
+              <ol className="sl-timeline">
+                {activity.slice(0, 3).map((a, i) => <li key={i}><span className="sl-status st-neutral">{a.kind}</span><p>{a.text}</p><small className="muted">{a.at ? date(a.at.slice(0, 10)) : ""}{a.by ? ` · ${a.by}` : ""}</small></li>)}
+                {!activity.length && <li className="muted">Sin actividad registrada.</li>}
+              </ol>
+              {activity.length > 3 && <button className="btn small ghost" onClick={() => setTab("Actividad")}>{`Ver toda la actividad (${activity.length})`}</button>}
+            </section>
           </div>
         )}
 
@@ -254,6 +263,7 @@ export default function ClientFile({ id, onClose, initialTab }: { id: string; on
             <div><dt>Saldo</dt><dd>{fmt(t.balance, t.currency)}</dd></div>
             <div className={t.overdue > 0 ? "pending" : ""}><dt>Vencido</dt><dd>{fmt(t.overdue, t.currency)}</dd></div>
             <div><dt>Próximo vencimiento</dt><dd>{t.next ? `${date(t.next.due)} · ${fmt(t.next.remaining, t.currency)}` : "—"}</dd></div>
+            <div><dt>Último cobro</dt><dd>{(() => { const l = lastBy(t.currency); return l ? `${date(l.date)} · ${fmt(l.amount, l.currency)}` : t.collected > 0 ? "previo a la carga del sistema" : "—"; })()}</dd></div>
           </dl>
         ))}
       </div>

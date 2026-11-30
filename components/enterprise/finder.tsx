@@ -3,7 +3,8 @@ import { m2 } from "@/lib/units";
 // Genel arama, bildirimler ve dosya açıcı. Arama ve bildirim sonuçları ilgili modern dosyayı
 // (müşteri/daire, imza süreci, barter, hakediş, müsait daire) sayfadan ayrılmadan açar.
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { contractCurrency } from "@/lib/enterprise";
 import {
   Building2,
   ChevronRight,
@@ -358,6 +359,13 @@ export function FileHost({
   setFile: (f: FileRef | null) => void;
 }) {
   const close = () => setFile(null);
+  const { state, currency, setCurrency } = useApp();
+  // La ficha se calcula en la moneda del contrato: si el encabezado muestra la otra moneda, se cambia (visible para el usuario).
+  const fileCur = file && (file.type === "customer" || file.type === "draft") ? contractCurrency(state, file.id) : null;
+  useEffect(() => {
+    if (fileCur && fileCur !== currency) setCurrency(fileCur);
+  }, [fileCur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (fileCur && fileCur !== currency) return null;
   return (
     <>
       {file?.type === "customer" && (

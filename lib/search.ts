@@ -1,6 +1,7 @@
 // Búsqueda global (DEMO): un índice de todos los registros de la empresa y del edificio simulado, en ambas monedas.
 // Cada resultado pasa por las reglas centrales de acceso (lib/access.ts): un registro sin permiso no aparece ni por
 // nombre, ni por monto, ni por descripción. Cada resultado abre directamente su registro (?abrir=tipo:id).
+import { clientsOf, contractClientOf } from "./enterprise.ts";
 import {
   projects,
   customerList,
@@ -39,6 +40,8 @@ export type SearchHit = {
   project?: string;
   /** Destino: pantalla del módulo + registro a abrir. */
   href: string;
+  /** Contrato del comprador (cliente, contrato, cuota): habilita llamar, WhatsApp y cobrar desde el resultado. */
+  contractId?: string;
 };
 
 /** Minúsculas y sin tildes: "Benítez" = "benitez"; "Ñ" se conserva como "n". */
@@ -73,17 +76,22 @@ export function buildIndex(s: EnterpriseState): Entry[] {
       add({ key: `pk-${pk.id}`, kind: "parking", category: "Cochera", title: `Cochera ${pk.code} · ${pname(pk.project)}`, detail: `${pk.level} · ${u ? `vinculada al ${depto(u.id)}` : "sin unidad"}`, project: pk.project, href: open("unidades", "parking", pk.id), weight: 4 }, pk.code, "cochera estacionamiento garaje");
     }
 
+    const ccl = contractClientOf(s);
+    const cls = new Map(clientsOf(s).map((x) => [x.id, x]));
     for (const c of sold.values()) {
       const cur = contractCurrency(s, c.id);
-      add({ key: `c-${c.id}`, kind: "customer", category: "Cliente", title: c.name, detail: `${depto(c.id)} · ${pname(c.project)}`, project: c.project, currency: cur, href: open("clientes", "customer", c.id), weight: 8 }, unitById(c.id)?.label);
-      add({ key: `k-${c.id}`, kind: "contract", category: "Contrato", title: `${contractNumber(c.id)} · ${c.name}`, detail: `${depto(c.id)} · firmado`, amount: c.price, currency: cur, project: c.project, href: open("contratos", "customer", c.id), weight: 7 }, "contrato boleto");
+      const cl = cls.get(ccl[c.id] ?? "");
+      // Teléfono y correo solo como términos de búsqueda: el resultado sigue sujeto al permiso de ventas.
+      const contact = cl ? [cl.phone, cl.phone?.replace(/\D/g, ""), cl.whatsapp?.replace(/\D/g, ""), cl.email, cl.doc] : [];
+      add({ key: `c-${c.id}`, kind: "customer", category: "Cliente", title: c.name, detail: `${depto(c.id)} · ${pname(c.project)}`, project: c.project, currency: cur, href: open("clientes", "customer", c.id), contractId: c.id, weight: 8 }, unitById(c.id)?.label, ...contact);
+      add({ key: `k-${c.id}`, kind: "contract", category: "Contrato", title: `${contractNumber(c.id)} · ${c.name}`, detail: `${depto(c.id)} · firmado`, amount: c.price, currency: cur, project: c.project, href: open("contratos", "customer", c.id), contractId: c.id, weight: 7 }, "contrato boleto");
     }
     for (const d of drafts.values())
       add({ key: `d-${d.id}`, kind: "draft", category: "Contrato en firma", title: `${contractNumber(d.id)} · ${d.name}`, detail: `${depto(d.id)} · ${s.contractMeta[d.id]?.status ?? "Borrador"}`, amount: d.price, currency: curOf(d), project: d.project, href: open("contratos", "draft", d.id), weight: 7 }, "contrato firma");
 
     const people = new Map([...sold.values()].map((c) => [c.id, c.name]));
     for (const r of paymentRows(s).filter((r) => r.remaining > 0).slice(0, 400))
-      add({ key: `i-${r.id}`, kind: "installment", category: "Cuota", title: `${r.label} · ${depto(r.customerId)}`, detail: `${people.get(r.customerId) ?? ""} · vence ${r.due.split("-").reverse().join("/")} · ${r.status}`, amount: r.remaining, currency: contractCurrency(s, r.customerId), project: r.project, href: open("cobros", "customer", r.customerId), weight: 3 }, people.get(r.customerId), "cuota anticipo pago");
+      add({ key: `i-${r.id}`, kind: "installment", category: "Cuota", title: `${r.label} · ${depto(r.customerId)}`, detail: `${people.get(r.customerId) ?? ""} · vence ${r.due.split("-").reverse().join("/")} · ${r.status}`, amount: r.remaining, currency: contractCurrency(s, r.customerId), project: r.project, href: open("cobros", "customer", r.customerId), contractId: r.customerId, weight: 3 }, people.get(r.customerId), "cuota anticipo pago");
     const ins = new Map(installmentList(s).map((i) => [i.id, i]));
     for (const rc of activeReceipts(s)) {
       const i = ins.get(rc.installmentId);

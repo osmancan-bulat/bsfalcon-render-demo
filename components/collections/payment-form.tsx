@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, ReceiptText } from "lucide-react";
 import { useApp } from "../enterprise/context";
+import { useAuthOptional } from "../security/auth";
 import { openItems, customerList, contractClientOf, clientById, paymentsOf, accountsOf, SNAPSHOT } from "@/lib/enterprise";
 import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
 import { allocate, PAY_METHODS, nextPaymentId } from "@/lib/collections";
@@ -55,6 +56,8 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
       return { error: e instanceof Error ? e.message : "No se puede repartir." };
     }
   }, [A, items, manual, man]);
+  const auth = useAuthOptional();
+  const seesCash = !auth || auth.can("finans", "view");
   const name = c ? clientById(state, contractClientOf(state)[c.id] ?? "")?.name ?? c.name : "";
   const list = contracts.filter((x) => !q || `${x.name} ${unitShort(x.id)}`.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
 
@@ -64,6 +67,8 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
         <p className="callout info"><Check size={16} /> Cobro {saved} registrado. La caja registra un solo movimiento.</p>
         <div className="sl-inline">
           {acc.docs && <Link className="btn primary" href={`/documento/?tipo=cobro&id=${saved}`} target="_blank"><ReceiptText size={15} /> Recibo (imprimir / PDF)</Link>}
+          {seesCash && <Link className="btn ghost" href="/caja/">Ver en caja</Link>}
+          {c && <Link className="btn ghost" href={`/clientes/?abrir=customer:${encodeURIComponent(c.id)}`}>Ficha del cliente</Link>}
           <button className="btn" onClick={onDone}>Listo</button>
         </div>
       </div>

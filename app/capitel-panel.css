@@ -299,3 +299,17 @@
   .pgm-fin2 tbody th a { font-size: 11.5px; }
   .pgm-amt { font-size: 12.5px; }
 }
+.pg-due-li { display: flex; align-items: center; gap: 6px; }
+.pg-due-li > a { flex: 1; min-width: 0; }
+.da-row { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.pg-due-li > .btn, .pg-due-li .da-row .btn { flex: none; }
+@media (max-width: 720px) {
+  .pg-due-li { flex-wrap: wrap; }
+  .pg-due-li > .btn, .pg-due-li > .da-row { margin-left: auto; }
+  .da-row .icon-button, .da-row .btn { min-height: 40px; min-width: 40px; }
+}
+@media (max-width: 720px) {
+  .pg-due-li { flex-direction: column; align-items: stretch; gap: 4px; padding-bottom: 8px; }
+  .pg-due-li > a { width: 100%; }
+  .pg-due-li > .da-row, .pg-due-li > .btn { align-self: flex-end; margin-left: 0; }
+}

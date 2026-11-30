@@ -120,6 +120,9 @@ export const TR_PATTERNS_SALES: [RegExp, string][] = [
   [/^Registrar cobro · Depto\. (.+)$/, "Tahsilat kaydet · Daire $1"],
   [/^([0-9]+) cuota\(s\) · desde (.+)$/, "$1 taksit · $2 tarihinden beri"],
   [/^Pendiente · ([0-9]+) de ([0-9]+) pasos$/, "Bekliyor · $2 adımdan $1"],
+  [/^Ver toda la actividad \(([0-9]+)\)$/, "Tüm geçmişi gör ($1)"],
+  [/^Ficha creada (.+) · actualizada (.+) · cotizaciones vigentes: ([0-9]+)$/, "Dosya oluşturma $1 · güncelleme $2 · geçerli teklifler: $3"],
+  [/^(.+) · ([0-9]+) días de atraso$/, "$1 · $2 gün gecikme"],
 ];
 
 export const TR_SALES: Record<string, string> = {
@@ -418,4 +421,27 @@ export const TR_SALES: Record<string, string> = {
   "Registrar cobro ": "Tahsilat kaydet",
   "cobros previos a la carga del sistema": "sisteme geçişten önceki tahsilatlar",
   "sin cobros": "tahsilat yok",
+  // Kullanılabilirlik 2 · müşteri dosyası, genel bakış, arama, bağlantılar
+  "Cobros y recibos": "Tahsilatlar ve makbuzlar",
+  "Contratos y planes": "Sözleşmeler ve planlar",
+  "Ver unidad": "Daireyi gör",
+  "Notas y contactos": "Notlar ve görüşmeler",
+  "Cliente no encontrado": "Müşteri bulunamadı",
+  "Rescindido": "Feshedildi",
+  "El pago sale de la cuenta elegida una sola vez y la obligación queda presentada.": "Ödeme seçilen hesaptan bir kez çıkar ve yükümlülük yerine getirilmiş olarak işaretlenir.",
+  "Se paga el saldo neto aprobado, una sola vez; sale de la cuenta elegida.": "Onaylı net tutar bir kez ödenir; seçilen hesaptan çıkar.",
+  "Los indicadores financieros de la empresa no están habilitados para su rol.": "Şirketin finansal göstergeleri rolünüz için açık değil.",
+  "No hay solicitudes pendientes.": "Bekleyen talep yok.",
+  "Acciones rápidas": "Hızlı işlemler",
+  "Moneda del gráfico": "Grafik para birimi",
+  "Estado de LUZZO": "LUZZO durumu",
+  "Abrir el centro del proyecto LUZZO": "LUZZO proje merkezini aç",
+  "LUZZO · imagen oficial": "LUZZO · resmi görsel",
+  "Cliente, depto., contrato, proveedor, patente, impuesto…": "Müşteri, telefon, daire, sözleşme, tedarikçi, plaka, vergi…",
+  "Buscar en el Centro de Gestión": "Yönetim Merkezi'nde ara",
+  "Ver en caja": "Kasada gör",
+  "Buscar contrato": "Sözleşme ara",
+  "Reparto": "Dağılım",
+  "Solicitud y proveedor": "Talep ve tedarikçi",
+  "previo a la carga del sistema": "sisteme geçişten önce",
 };

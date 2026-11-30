@@ -70,6 +70,7 @@ import ArchiveView from "./enterprise/archive";
 import UnitsView from "./enterprise/inventory/inventory-view";
 import { ContractsPage } from "./views/Pages";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useScrollMemory } from "./use-sticky";
 import { FileHost, type FileRef } from "./enterprise/finder";
 import GlobalSearch from "./capitel/global-search";
 import MoreSheet from "./capitel/more-sheet";
@@ -103,6 +104,8 @@ function Shell({ section }: { section: string }) {
   const visibleTabs = (g: { tabs: [string, string][] }) => g.tabs.filter(([id]) => allowed(id));
   const sp = useSearchParams();
   const bldTab = sp.get("tab") ?? "resumen";
+  // Al volver atrás, cada pantalla reaparece donde estaba (filtros y pestañas se guardan en cada pantalla).
+  useScrollMemory(`${section}:${bldTab}`);
   // Exportación CSV e informes: permiso de descarga + reautenticación + registro de acceso
   useEffect(() => {
     setExportGate(async (name) => {

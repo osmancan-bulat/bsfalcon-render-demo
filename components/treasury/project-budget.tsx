@@ -3,6 +3,7 @@
 // pagado, pendiente de pago, disponible y estimado al terminar. Cada costo se imputa a un rubro y cuenta una sola vez.
 // No muestra caja ni ingresos de ventas: se puede abrir con permiso de presupuesto (p. ej. Arquitecto).
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Plus, TriangleAlert, ArrowUpRight } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { Drawer, Empty } from "../enterprise/shared";
@@ -154,7 +155,7 @@ function LineDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             {reqs.map((q) => (
               <li key={q.id}>
                 <div className="fc-mrow">
-                  <span className="sl-op-main"><b>{q.id} · {q.type}</b><small>{q.company} · {q.name} · {date(q.due)} · {requestStatus(state, q)}</small></span>
+                  <span className="sl-op-main"><b><Link href={`/${q.type === "Compra" ? "compras" : q.type === "Gasto de obra" ? "presupuestos" : "certificaciones"}/?abrir=request:${q.id}`}>{q.id} · {q.type}</Link></b><small>{q.company} · {q.name} · {date(q.due)} · {requestStatus(state, q)}</small></span>
                   <span className="sl-op-amt">{gs(q.amount)}</span>
                   <button type="button" className="btn small ghost" aria-expanded={att === q.id} onClick={() => setAtt(att === q.id ? null : q.id)}>Comprobantes</button>
                   {edit && (

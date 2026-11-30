@@ -1,4 +1,6 @@
 "use client";
+import { useDueActions } from "./due-actions";
+import type { DueItem } from "@/lib/vencimientos";
 // Búsqueda global: se enfoca sola, busca sin tildes en ambas monedas y muestra solo lo que el usuario puede ver
 // (lib/search.ts + lib/access.ts). Flechas ↑↓ para moverse, Enter para abrir el registro.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +22,7 @@ export default function GlobalSearch({ onClose, scope }: { onClose: () => void; 
     const t = setTimeout(() => input.current?.focus(), 30);
     return () => clearTimeout(t);
   }, []);
+  const da = useDueActions();
   const hits = useMemo(() => search(state, q, { viewer, project: scope }), [state, q, viewer, scope]);
   useEffect(() => setSel(0), [q]);
   const go = (href: string) => {
@@ -63,7 +66,7 @@ export default function GlobalSearch({ onClose, scope }: { onClose: () => void; 
       ) : (
         <ul className="gs-results" id="gs-results" role="listbox" aria-label="Resultados">
           {hits.map((h, i) => (
-            <li key={h.key} id={`gs-${h.key}`} role="option" aria-selected={i === sel}>
+            <li key={h.key} id={`gs-${h.key}`} role="option" aria-selected={i === sel} className={h.contractId ? "gs-has-act" : ""}>
               <button type="button" className={i === sel ? "on" : ""} onMouseEnter={() => setSel(i)} onClick={() => go(h.href)}>
                 <span className="gs-cat">{h.category}</span>
                 <span className="gs-main"><b>{h.title}</b><small>{h.detail}</small></span>
@@ -73,10 +76,12 @@ export default function GlobalSearch({ onClose, scope }: { onClose: () => void; 
                 </span>
                 {i === sel && <CornerDownLeft size={14} className="gs-enter" aria-hidden />}
               </button>
+              {h.contractId && <span className="gs-act">{da.actions({ id: `CLI:${h.key}`, cat: "Cuotas de clientes", title: h.title, detail: h.detail, due: "", contractId: h.contractId, done: false, href: h.href } as DueItem)}</span>}
             </li>
           ))}
         </ul>
       )}
+      {da.drawer}
     </div>
   );
 }

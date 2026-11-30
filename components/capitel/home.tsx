@@ -1,4 +1,6 @@
 "use client";
+import { useDueActions } from "./due-actions";
+import { dayDiff } from "@/lib/vencimientos";
 // Panel general (escritorio) de Grupo Capitel Urbano. Todas las cifras salen de lib/panel.ts, que reutiliza los
 // motores existentes (financialReport, summary, paymentRows, dueItems, budgetReport, salesReport). USD y PYG se
 // muestran en filas separadas y nunca se suman. La fecha es la del escenario de la demo, no la de hoy.
@@ -250,6 +252,7 @@ export function DueBoardPanel({ board, access, compactView = false }: { board: B
   const seePago = (d: DueItem) => dueKind(d) === "aviso" || (access.pay && access.dueCat(d.cat));
   const pagos = cur.pagos.filter(seePago);
   const pagoTotals = pagos.reduce<Partial<Record<Currency, number>>>((t, d) => (d.amount && d.currency ? { ...t, [d.currency]: (t[d.currency] ?? 0) + d.amount } : t), {});
+  const da = useDueActions();
   const count = (id: DueWindow) => (access.collect ? board.windows[id].cobros.length : 0) + board.windows[id].pagos.filter(seePago).length;
   const max = compactView ? 3 : 5;
   const ver = WINDOWS.find((x) => x.id === w)!.bucket;
@@ -269,25 +272,27 @@ export function DueBoardPanel({ board, access, compactView = false }: { board: B
         ))}
       </div>
       <div className="pg-due-cols">
-        {access.collect && <DueColumn title="A cobrar · clientes" items={cobros} totals={cur.cobroTotals} max={max} />}
-        <DueColumn title={access.pay ? "A pagar · empresa" : "Recordatorios"} items={pagos} totals={pagoTotals} max={max} />
+        {access.collect && <DueColumn title="A cobrar · clientes" items={cobros} totals={cur.cobroTotals} max={max} actions={da.actions} />}
+        <DueColumn title={access.pay ? "A pagar · empresa" : "Recordatorios"} items={pagos} totals={pagoTotals} max={max} actions={da.actions} />
+        {da.drawer}
       </div>
     </section>
   );
 }
 
-function DueColumn({ title, items, totals, max }: { title: string; items: DueItem[]; totals: Partial<Record<Currency, number>>; max: number }) {
+function DueColumn({ title, items, totals, max, actions }: { title: string; items: DueItem[]; totals: Partial<Record<Currency, number>>; max: number; actions: (d: DueItem) => React.ReactNode }) {
   return (
     <div className="pg-due-col">
       <div className="pg-due-title"><span>{title}</span><b>{totalsText(totals)}</b></div>
       <ul className="pg-list">
         {items.slice(0, max).map((d) => (
-          <li key={d.id}>
+          <li key={d.id} className="pg-due-li">
             <Link href={d.href}>
               <span className={`pg-date ${d.due < DEMO_DATE ? "bad" : ""}`}>{dayMonth(d.due)}</span>
-              <span><b title={d.title}>{d.title}</b><small>{d.cat}</small></span>
+              <span><b title={d.title}>{d.title}</b><small>{d.contractId ? `${d.detail.split(" · ")[0]}${d.due < DEMO_DATE ? ` · ${dayDiff(d.due) * -1} días de atraso` : ""}` : d.cat}</small></span>
               {d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}
             </Link>
+            {actions(d)}
           </li>
         ))}
         {items.length === 0 && <li className="pg-empty">Nada en este período.</li>}

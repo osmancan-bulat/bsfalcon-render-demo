@@ -1,13 +1,12 @@
 "use client";
 import { useSticky } from "../use-sticky";
-import PaymentForm from "../collections/payment-form";
-import { QuickContact } from "../sales/buyer-card";
+import { useDueActions } from "./due-actions";
 // Centro de Vencimientos: todos los vencimientos de la empresa en una sola lista (cuotas, impuestos, vehículos,
 // proveedores, contratos, edificio, mantenimiento y recordatorios). Fecha, responsable y días de aviso son editables.
 // Los impuestos usan fechas de ejemplo: no se cargaron calendarios oficiales sin verificación.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Pencil, Plus, Check, ExternalLink, Wallet } from "lucide-react";
+import { CalendarDays, Pencil, Plus, Check, ExternalLink } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
 import { Badge, Panel, Drawer, Empty } from "../enterprise/shared";
@@ -30,8 +29,7 @@ export default function DueCenter({ space = "obra", scope = "all" }: { space?: S
   const { state, act, project } = useApp();
   const auth = useAuthOptional();
   const editable = !auth || auth.can("takvim", "edit");
-  const canCollect = !auth || auth.can("tahsilat", "edit");
-  const [paying, setPaying] = useState<string | null>(null);
+  const da = useDueActions();
   const all = useMemo(() => spaceDues(state, space, { viewer, project: scope }), [state, space, viewer, scope]);
   const s = dueSummary(all);
   const [view, setView] = useSticky<View>("vencimientos:view", "Próximos 7 días");
@@ -113,8 +111,7 @@ export default function DueCenter({ space = "obra", scope = "all" }: { space?: S
                       <td data-label="Aviso">{x.lead} días antes</td>
                       <td data-label="Monto" className="numeric">{x.amount && x.currency ? moneyIn(x.amount, x.currency) : "—"}</td>
                       <td className="dc-act">
-                        {x.contractId && !x.done && <QuickContact contractId={x.contractId} />}
-                        {x.contractId && !x.done && canCollect && <button className="btn small primary" onClick={() => setPaying(x.contractId!)}><Wallet size={14} /> Cobrar</button>}
+                        {da.actions(x)}
                         {editable && <button className="icon-button" aria-label={`Editar ${x.title}`} title="Editar fecha, responsable y aviso" onClick={() => setEdit(x)}><Pencil size={15} /></button>}
                       </td>
                     </tr>
@@ -130,9 +127,7 @@ export default function DueCenter({ space = "obra", scope = "all" }: { space?: S
         </p>
       </Panel>
 
-      <Drawer open={!!paying} title="Registrar cobro" eyebrow="CENTRO DE VENCIMIENTOS" onClose={() => setPaying(null)}>
-        {paying && <PaymentForm contractId={paying} onDone={() => setPaying(null)} />}
-      </Drawer>
+      {da.drawer}
 
       <Drawer open={!!edit} title="Editar vencimiento" eyebrow={edit?.cat.toUpperCase()} onClose={() => setEdit(null)}>
         {edit && <EditDue item={edit} owners={owners} onDone={() => setEdit(null)} />}

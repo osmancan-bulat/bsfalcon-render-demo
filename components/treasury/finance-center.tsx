@@ -447,6 +447,7 @@ function MovementList({ onAccount }: { onAccount: (id: string) => void }) {
   const pg = Math.min(page, pages - 1);
   const types = [...new Set(all.map((m) => m.type))].sort();
   const ops = new Map((state.cashOps ?? []).map((o) => [o.id, o]));
+  const acc = useSalesAccess();
   return (
     <div className="sl-stack">
       <div className="inv-toolbar sl-filters">
@@ -465,7 +466,15 @@ function MovementList({ onAccount }: { onAccount: (id: string) => void }) {
             return (
               <li key={m.id + m.account}>
                 <div className={`fc-mrow ${m.amount < 0 ? "neg" : "pos"}`}>
-                  <span className="sl-op-main"><b>{m.type}{m.transfer ? " · interna" : ""}</b><small>{date(m.date || SNAPSHOT)} · {m.description} · {m.reference}</small></span>
+                  <span className="sl-op-main"><b>{m.type}{m.transfer ? " · interna" : ""}</b><small>{date(m.date || SNAPSHOT)} · {m.description} · {m.reference}</small>
+                    <span className="fc-links">
+                      {m.contractId && acc.sales && <Link href={`/clientes/?abrir=customer:${encodeURIComponent(m.contractId)}`}>Cliente</Link>}
+                      {m.contractId && acc.sales && <Link href={`/unidades/?abrir=unit:${encodeURIComponent(m.contractId)}`}>Unidad</Link>}
+                      {m.paymentId && acc.docs && <Link href={`/documento/?tipo=cobro&id=${m.paymentId}`} target="_blank">Recibo</Link>}
+                      {!m.paymentId && m.contractId && acc.docs && (m.type === "Cobro") && <Link href={`/documento/?tipo=recibo&id=${m.id}`} target="_blank">Recibo</Link>}
+                      {m.requestId && <Link href={`/certificaciones/?abrir=request:${m.requestId}`}>Solicitud y proveedor</Link>}
+                    </span>
+                  </span>
                   <button type="button" className="fc-acc-link" onClick={() => onAccount(m.account)}>{names.get(m.account) ?? m.account}</button>
                   <span className="sl-op-amt">{fmt(m.amount, m.currency)}</span>
                   {m.opId && !m.id.endsWith("-IN") && !m.id.endsWith("-COM") && <button className="btn small ghost" aria-expanded={att === m.opId} onClick={() => setAtt(att === m.opId ? null : m.opId!)}>Comprobantes</button>}

@@ -16,6 +16,7 @@ import { dueItems, dueNature } from "../lib/vencimientos.ts";
 import { attachmentError } from "../lib/treasury.ts";
 import { lastCollection, clientPortfolio, contractClientOf } from "../lib/enterprise.ts";
 import fs from "node:fs";
+import { search } from "../lib/search.ts";
 
 let checks = 0;
 const test = (name, fn) => {
@@ -342,6 +343,24 @@ test("Buyer card: installment dues carry their contract; last collection comes f
   assert.equal(after.amount, k.currency === "USD" ? 100 : 100000);
   s = applyAction(s, { type: "payment-reverse", id: s.payments.at(-1).id, reason: "error", actor: BOSS });
   assert.deepEqual(lastCollection(s, cid), before, "a reversed payment is not the last collection");
+});
+
+test("Links between modules: collections carry their contract, supplier payments their request; search finds a buyer by phone", () => {
+  let s = seed();
+  const cid = dueItems(s, 400).find((d) => d.cat === "Cuotas de clientes").contractId;
+  const k = clientPortfolio(s, contractClientOf(s)[cid]).contracts.find((x) => x.id === cid);
+  s = applyAction(s, { type: "payment", contractId: cid, amount: k.currency === "USD" ? 100 : 100000, date: "2026-11-15", method: "Transferencia bancaria", account: k.currency === "USD" ? "CTA-01" : "CTA-03", reference: "T-9", actor: FIN });
+  const pay = s.payments.at(-1);
+  const mv = cashMovements(s).find((m) => m.paymentId === pay.id);
+  assert.equal(mv.contractId, cid);
+  const approved = requestList(s).find((r) => r.status === "Aprobado" && (r.currency ?? "PYG") === "PYG");
+  s = applyAction(s, { type: "pay-order", id: approved.id, account: "CTA-03" });
+  assert.equal(cashMovements(s).find((m) => m.id === approved.id).requestId, approved.id);
+  const clientId = contractClientOf(s)[cid];
+  s = applyAction(s, { type: "client-update", id: clientId, patch: { phone: "0981 555 777" } });
+  const hits = search(s, "0981555777", {});
+  assert(hits.some((h) => h.kind === "customer" && h.contractId === cid), "phone digits find the buyer");
+  assert.equal(search(s, "0981555777", { viewer: { role: "architect", projects: [] } }).length, 0, "without sales permission the phone finds nothing");
 });
 
 console.log(`${checks} treasury checks passed.`);
