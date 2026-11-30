@@ -12,7 +12,7 @@ import DraftPanel from "../enterprise/draft-panel";
 import {
   clientById, clientPortfolio, pname, leadsOf, quotesOf, reservationsOf, contractClientOf, installmentList, SNAPSHOT,
 } from "@/lib/enterprise";
-import { setCurrencyView, currencyView } from "@/lib/currency";
+import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
 import { quoteStatus, type Client } from "@/lib/sales-model";
 import { unitShort } from "@/lib/units";
 import { date } from "@/lib/data";
@@ -28,9 +28,14 @@ import { Wallet } from "lucide-react";
 const TABS = ["Resumen", "Contratos", "Finanzas", "Cobros", "Documentos", "Actividad"] as const;
 
 export default function ClientFile({ id, onClose, initialTab }: { id: string; onClose: () => void; initialTab?: (typeof TABS)[number] }) {
-  const { state, act } = useApp();
+  const { state, act, currency, setCurrency } = useApp();
   const acc = useSalesAccess();
   const c = clientById(state, id);
+  // El panel del contrato se calcula en su moneda: si el encabezado muestra la otra, se cambia antes de abrirlo.
+  const openContract = (k: { id: string; currency: Currency }, draft: boolean) => {
+    if (k.currency !== currency) setCurrency(k.currency);
+    setOpen({ id: k.id, draft });
+  };
   const [tab, setTab] = useState<(typeof TABS)[number]>(initialTab ?? "Resumen");
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<{ id: string; draft: boolean } | null>(null);
@@ -106,7 +111,7 @@ export default function ClientFile({ id, onClose, initialTab }: { id: string; on
             <div className="sl-units">
               {visible.map((k) => (
                 <div key={k.id} className="inv-card sl-unit-card">
-                  <button type="button" className="sl-unit-main" onClick={() => setOpen({ id: k.id, draft: !k.account && k.status !== "Anulado" && k.status !== "Rescindido" })}>
+                  <button type="button" className="sl-unit-main" onClick={() => openContract(k, !k.account && k.status !== "Anulado" && k.status !== "Rescindido")}>
                     <h4>{pname(k.project)} · {unitShort(k.id)} <SlStatus s={k.status} /></h4>
                     <p className="muted small">{k.number}{k.parkings.length ? ` · cocheras ${k.parkings.join(", ")}` : ""}</p>
                     {acc.money && k.account && <p className="small">Saldo {fmt(k.account.balance, k.currency)}{k.overdue > 0 ? <b className="ovd"> · vencido {fmt(k.overdue, k.currency)}</b> : ""}</p>}
@@ -144,7 +149,7 @@ export default function ClientFile({ id, onClose, initialTab }: { id: string; on
                 </dl>
                 <div className="sl-inline">
                   {k.status !== "Anulado" && k.status !== "Rescindido" && (
-                    <button className="btn small" onClick={() => setOpen({ id: k.id, draft: !k.account })}><ArrowUpRight size={14} /> Abrir contrato</button>
+                    <button className="btn small" onClick={() => openContract(k, !k.account)}><ArrowUpRight size={14} /> Abrir contrato</button>
                   )}
                   {acc.docs && <Link className="btn small ghost" href={`/documento/?tipo=contrato&id=${k.id}`} target="_blank"><FileText size={14} /> Documento</Link>}
                 </div>

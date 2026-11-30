@@ -363,4 +363,24 @@ test("Links between modules: collections carry their contract, supplier payments
   assert.equal(search(s, "0981555777", { viewer: { role: "architect", projects: [] } }).length, 0, "without sales permission the phone finds nothing");
 });
 
+test("A buyer with USD and PYG contracts: the client file shows every contract under any header currency, totals never mixed", () => {
+  const s = seed();
+  const map = contractClientOf(s);
+  const usd = Object.keys(map).find((k) => clientPortfolio(s, map[k]).contracts.some((x) => x.id === k && x.currency === "USD"));
+  const pyg = Object.keys(map).find((k) => clientPortfolio(s, map[k]).contracts.some((x) => x.id === k && x.currency === "PYG"));
+  s.contractClient = { ...map, [pyg]: map[usd] };
+  for (const view of [null, "USD", "PYG"]) {
+    setCurrencyView(view);
+    const pf = clientPortfolio(s, map[usd]);
+    assert.deepEqual(pf.contracts.map((k) => k.id).sort(), [usd, pyg].sort(), `view ${view}`);
+    assert.deepEqual(pf.totals.map((x) => x.currency).sort(), ["PYG", "USD"], "one total per currency");
+    const pT = pf.totals.find((x) => x.currency === "PYG");
+    assert.equal(pT.price, pf.contracts.find((k) => k.id === pyg).price, "PYG total has only PYG contracts");
+  }
+  setCurrencyView(null);
+  const ui = fs.readFileSync("components/sales/client-file.tsx", "utf8");
+  assert.match(ui, /if \(k\.currency !== currency\) setCurrency\(k\.currency\)/, "opening a contract switches to its currency first");
+  assert.match(fs.readFileSync("components/enterprise/finder.tsx", "utf8"), /if \(fileCur && fileCur !== currency\) setCurrency\(fileCur\)/);
+});
+
 console.log(`${checks} treasury checks passed.`);
