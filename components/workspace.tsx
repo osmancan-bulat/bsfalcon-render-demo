@@ -42,7 +42,6 @@ import SecurityCenter from "./security/security-center";
 import FleetView from "./fleet/fleet-view";
 import AftersalesView from "./aftersales/aftersales-center";
 import CapitelHome from "./capitel/home";
-import MobileHome from "./capitel/mobile-home";
 import DueCenter from "./capitel/due-center";
 import TaxesView from "./capitel/taxes-view";
 import BuildingsView from "./capitel/buildings-view";
@@ -54,6 +53,7 @@ import { setExportGate } from "@/lib/export";
 import { spaceCounts, withView } from "@/lib/panel";
 import { Provider, useApp } from "./enterprise/context";
 import { Logo, Drawer, SearchBox, AuditTrail } from "./enterprise/shared";
+import { date } from "@/lib/data";
 import { requestList, requestStatus, pname, paymentRows } from "@/lib/enterprise";
 import ProjectBudget from "./treasury/project-budget";
 import FinanceCenter from "./treasury/finance-center";
@@ -79,8 +79,10 @@ import { canSeeAudit } from "@/lib/inventory-access";
 import MyAccount from "./capitel/my-account";
 import { useDismiss, leaveSheet } from "./capitel/use-dismiss";
 import { useViewer } from "./security/use-viewer";
-import { canOpenFile, canOpenSection } from "@/lib/access";
-import { DEV_GROUPS, DEV_MENU, BLD_MENU, HOME_ITEM, BLD_HOME, groupOf, visibleMenu, bottomItems, type NavItem } from "./capitel/nav-config";
+import { canOpenFile, canOpenSection, canSeeRecord } from "@/lib/access";
+import { seedFleet } from "@/lib/fleet";
+import { seedTaxes } from "@/lib/taxes";
+import { DEV_GROUPS, DEV_MENU, BLD_MENU, HOME_ITEM, REMINDERS_ITEM, BLD_HOME, groupOf, visibleMenu, bottomItems, type NavItem } from "./capitel/nav-config";
 import { Empty } from "./enterprise/shared";
 
 // Dos espacios de trabajo con una sola cuenta: Desarrolladora / Constructora y Administración de edificios.
@@ -96,7 +98,7 @@ export default function Workspace({ section }: { section: string }) {
   );
 }
 function Shell({ section }: { section: string }) {
-  const { state, ready, project, setProject, act, toast, notify } = useApp();
+  const { state, ready, today, project, setProject, act, toast, notify } = useApp();
   const auth = useAuth();
   const signedIn = useSessionGuard();
   const viewer = useViewer();
@@ -128,6 +130,8 @@ function Shell({ section }: { section: string }) {
   const canDev = allowed("resumen"), canBld = allowed("edificios");
   const [sheet, setSheet] = useState(false);
   const [record, setRecord] = useState<RecordRef | null>(null);
+  // Las fichas abiertas por enlaces se cierran al cambiar de módulo.
+  useEffect(() => setRecord(null), [section]);
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>({});
   useEffect(() => {
     try { setOpenSecs(JSON.parse(localStorage.getItem("capitel-menu") ?? "{}")); } catch {}
@@ -186,6 +190,12 @@ function Shell({ section }: { section: string }) {
     rest.delete("abrir");
     router.replace(`${location.pathname}${rest.toString() ? "?" + rest.toString() : ""}`, { scroll: false });
   }, [abrir, ready, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const linkedVehicle = section === "vehiculos" && record?.kind === "vehicle"
+    ? (state.fleet ?? seedFleet).vehicles.find((v) => v.id === record.id) : undefined;
+  const linkedTax = section === "impuestos" && record?.kind === "tax"
+    ? (state.taxes ?? seedTaxes).items.find((t) => t.id === record.id) : undefined;
+  const focusVehicleId = linkedVehicle && (viewer === undefined || canSeeRecord(viewer, "vehicle", linkedVehicle.project)) ? linkedVehicle.id : null;
+  const focusTaxId = linkedTax && (viewer === undefined || canSeeRecord(viewer, "tax", linkedTax.project)) ? linkedTax.id : null;
   const homeSection = projectHub || section === "resumen" || section === "proyecto";
   const router = useRouter();
   useEffect(() => {
@@ -232,6 +242,7 @@ function Shell({ section }: { section: string }) {
   const space = buildingSpace ? "edificios" : "obra";
   const dues = spaceCounts(state, space, { viewer, project: scope });
   const alertCount = dues.alerts;
+  const reminderCount = allowed("vencimientos") ? spaceCounts(state, "all", { viewer, project: scope }).alerts : 0;
   const pill = (n: number, label: string, cls = "") => (
     <small className={cls} title={label} aria-label={label}>
       {n}
@@ -246,8 +257,8 @@ function Shell({ section }: { section: string }) {
           ? pill(certPending, `${certPending} certificados pendientes de aprobación`)
           : id === "compras" && purchasePending
             ? pill(purchasePending, `${purchasePending} compras pendientes de aprobación`)
-            : id === "vencimientos" && dues.overdue
-              ? pill(dues.overdue, `${dues.overdue} vencimientos atrasados (${buildingSpace ? "edificios · simulación" : "desarrolladora"})`, "danger-pill")
+            : id === "vencimientos" && reminderCount
+              ? pill(reminderCount, `${reminderCount} avisos pendientes`, "danger-pill")
               : null;
   const groupBadge = (g: { id: string }) =>
     g.id === "cobranzas" ? badge("cobros")
@@ -278,20 +289,15 @@ function Shell({ section }: { section: string }) {
       <AccessDenied what={section} module={`proyecto ${pname(urlProject)}`} />
     ) : (
       <>
-        {section === "resumen" && (
-          <>
-            <div className="only-mobile"><MobileHome /></div>
-            <div className="only-desktop"><CapitelHome /></div>
-          </>
-        )}
+        {section === "resumen" && <CapitelHome />}
         {section === "notificaciones" && <NotificationCenter page space={space} scope={scope} />}
         {section === "presupuestos" && <ProjectBudget />}
         {section === "informes" && <ReportsView />}
-        {section === "vehiculos" && <FleetView />}
+        {section === "vehiculos" && <FleetView focusVehicleId={focusVehicleId} onFocusClose={() => setRecord(null)} />}
         {section === "postventa" && <AftersalesView />}
         {section === "seguridad" && <SecurityCenter />}
-        {section === "vencimientos" && <DueCenter space={space} scope={scope} />}
-        {section === "impuestos" && <TaxesView />}
+        {section === "vencimientos" && <DueCenter scope={scope} />}
+        {section === "impuestos" && <TaxesView focusTaxId={focusTaxId} />}
         {section === "edificios" && <BuildingsView urlTab={sp.get("tab")} />}
         {section === "mi-cuenta" && <MyAccount />}
         {section === "cuentas-corrientes" && <ClientAccounts />}
@@ -336,12 +342,13 @@ function Shell({ section }: { section: string }) {
         )}
         <nav className="cu-nav" aria-label="Menú principal">
           {homeItem && navLink(homeItem)}
+          {allowed("vencimientos") && navLink(REMINDERS_ITEM)}
           {menu.map((sec) => {
             const hasActive = sec.items.some(isActive);
-            const open = hasActive || (openSecs[sec.id] ?? (sec.id === "operacion" || sec.id === "edificio"));
+            const open = openSecs[sec.id] ?? (hasActive || sec.id === "operacion" || sec.id === "edificio");
             return (
               <div className="cu-nav-sec" key={sec.id}>
-                <button type="button" className="cu-nav-h" aria-expanded={open} aria-controls={`nav-${sec.id}`} onClick={() => !hasActive && toggleSec(sec.id, open)} disabled={hasActive} title={hasActive ? "Contiene la página actual" : undefined}>
+                <button type="button" className="cu-nav-h" aria-expanded={open} aria-controls={`nav-${sec.id}`} onClick={() => toggleSec(sec.id, open)}>
                   <span>{sec.title}</span>
                   <ChevronDown size={14} aria-hidden />
                 </button>
@@ -388,7 +395,7 @@ function Shell({ section }: { section: string }) {
             </button>
             <button className="e-demo-label" title="Demostración: los datos viven en este navegador y son de ejemplo" onClick={() => setOverlay("demo")}>
               <i />
-              <span>Demo · datos de ejemplo · 15 nov 2026</span>
+              <span><span>Demo · datos de ejemplo</span> · <span>{date(today)}</span></span>
             </button>
             <button className="icon-button" aria-label={`Abrir notificaciones (${alertCount})`} aria-haspopup="dialog" onClick={() => setOverlay("alerts")}>
               <Bell size={19} />
@@ -422,7 +429,7 @@ function Shell({ section }: { section: string }) {
         {bottom.map((i) => (
           <Link key={i.id} href={i.href} className={!sheet && isActive(i) ? "on" : ""} aria-current={isActive(i) ? "page" : undefined}>
             <i.icon size={20} aria-hidden /><span>{i.title}</span>
-            {i.id === "vencimientos" && dues.overdue > 0 && <i aria-label={`${dues.overdue} vencidos`}>{dues.overdue}</i>}
+            {i.id === "vencimientos" && reminderCount > 0 && <i aria-label={`${reminderCount} avisos pendientes`}>{reminderCount}</i>}
           </Link>
         ))}
         <button type="button" className={sheet ? "on" : ""} aria-haspopup="dialog" aria-expanded={sheet} onClick={() => setSheet(true)}><MoreHorizontal size={20} aria-hidden /><span>Más</span></button>
@@ -528,7 +535,7 @@ function Shell({ section }: { section: string }) {
         )}
       </Drawer>
       <FileHost file={file && (viewer === undefined || canOpenFile(viewer, file)) ? file : null} setFile={setFile} />
-      <RecordHost record={record} onClose={() => setRecord(null)} />
+      <RecordHost record={focusVehicleId || focusTaxId ? null : record} onClose={() => setRecord(null)} />
       {toast && (
         <div className="e-toast" role="status">
           <ShieldCheck size={18} />

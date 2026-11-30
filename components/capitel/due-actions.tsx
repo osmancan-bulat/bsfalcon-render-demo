@@ -21,6 +21,16 @@ export function useDueActions() {
   const [pay, setPay] = useState<Pay | null>(null);
   const can = (m: Parameters<NonNullable<typeof auth>["can"]>[0]) => !auth || auth.can(m, "edit");
   const approver = !auth || auth.user?.role === "admin" || !!auth.perms?.flags.approve;
+  const companyPay = (d: DueItem) => {
+    if (d.done) return null;
+    if (d.id.startsWith("PRV:") && can("hakedis") && approver) return "proveedor" as const;
+    if (d.id.startsWith("IMP:") && can("impuesto") && (d.currency ?? "PYG") === "PYG") return "impuesto" as const;
+    return null;
+  };
+  const openCompanyPayment = (d: DueItem) => {
+    const kind = companyPay(d);
+    if (kind) setPay({ kind, item: d });
+  };
   const actions = (d: DueItem) => {
     if (d.done) return null;
     if (d.contractId)
@@ -30,10 +40,8 @@ export function useDueActions() {
           {can("tahsilat") && <button type="button" className="btn small primary" onClick={() => setPay({ kind: "cobro", id: d.contractId! })}><Wallet size={14} /> Cobrar</button>}
         </span>
       );
-    if (d.id.startsWith("PRV:") && can("hakedis") && approver)
-      return <button type="button" className="btn small" onClick={() => setPay({ kind: "proveedor", item: d })}><Check size={14} /> Pagar</button>;
-    if (d.id.startsWith("IMP:") && can("impuesto"))
-      return <button type="button" className="btn small" onClick={() => setPay({ kind: "impuesto", item: d })}><Check size={14} /> Pagar</button>;
+    if (companyPay(d))
+      return <button type="button" className="btn small" onClick={() => openCompanyPayment(d)}><Check size={14} /> Pagar</button>;
     return null;
   };
   const drawer = pay && (
@@ -41,7 +49,7 @@ export function useDueActions() {
       {pay.kind === "cobro" ? <PaymentForm contractId={pay.id} onDone={() => setPay(null)} /> : <CompanyPay item={pay.item} kind={pay.kind} onDone={() => setPay(null)} />}
     </Drawer>
   );
-  return { actions, drawer };
+  return { actions, drawer, companyPay, openCompanyPayment };
 }
 
 function CompanyPay({ item, kind, onDone }: { item: DueItem; kind: "proveedor" | "impuesto"; onDone: () => void }) {
@@ -68,7 +76,7 @@ function CompanyPay({ item, kind, onDone }: { item: DueItem; kind: "proveedor" |
       <p className="muted small">{item.detail}</p>
       <div className="sl-grid">
         <label className="span2">Cuenta de pago<select value={account} onChange={(e) => setAccount(e.target.value)}>{accs.map((a) => <option key={a.id} value={a.id}>{`${a.name} · ${moneyIn(accountBalance(state, a.id), cur)}`}</option>)}</select></label>
-        {kind === "impuesto" && <label>Monto pagado (₲)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>}
+        {kind === "impuesto" && <label>Monto pagado (₲)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} readOnly={item.finalized} required /></label>}
         {kind === "impuesto" && <label>Fecha de pago<input type="date" max={SNAPSHOT} value={day} onChange={(e) => setDay(e.target.value)} required /></label>}
       </div>
       <p className="muted small">{kind === "proveedor" ? "Se paga el saldo neto aprobado, una sola vez; sale de la cuenta elegida." : "El pago sale de la cuenta elegida una sola vez y la obligación queda presentada."}</p>

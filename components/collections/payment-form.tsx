@@ -3,7 +3,7 @@
 // Un cobro = una operación y un movimiento de caja. Sin excedentes, sin conversión de monedas.
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, ReceiptText } from "lucide-react";
+import { Check, ReceiptText, Share2 } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
 import { openItems, customerList, contractClientOf, clientById, paymentsOf, accountsOf, SNAPSHOT } from "@/lib/enterprise";
@@ -14,7 +14,7 @@ import { date } from "@/lib/data";
 import { fmt, useSalesAccess } from "../sales/common";
 
 const num = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
-export default function PaymentForm({ contractId: initial, clientId, onDone }: { contractId?: string; clientId?: string; onDone: () => void }) {
+export default function PaymentForm({ contractId: initial, initialTarget, clientId, onDone }: { contractId?: string; initialTarget?: string; clientId?: string; onDone: () => void }) {
   const { state, act } = useApp();
   const acc = useSalesAccess();
   const contracts = useMemo(() => {
@@ -34,14 +34,24 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
   const items = useMemo(() => (cid ? openItems(state, cid) : []), [state, cid]);
   const debt = items.reduce((a, i) => a + i.remaining, 0);
   const overdue = items.filter((i) => i.due < SNAPSHOT).reduce((a, i) => a + i.remaining, 0);
-  const [amount, setAmount] = useState("");
+  const preselected = initialTarget ? items.find((item) => item.target === initialTarget) : undefined;
+  const [amount, setAmount] = useState(() => preselected ? String(preselected.remaining).replace(".", ",") : "");
   const [d, setD] = useState(SNAPSHOT);
   const [method, setMethod] = useState<string>(PAY_METHODS[0]);
   const [account, setAccount] = useState("");
   const [ref, setRef] = useState("");
   const [note, setNote] = useState("");
-  const [manual, setManual] = useState(false);
-  const [man, setMan] = useState<Record<string, string>>({});
+  const [manual, setManual] = useState(!!preselected);
+  const [man, setMan] = useState<Record<string, string>>(() => preselected ? { [preselected.target]: String(preselected.remaining).replace(".", ",") } : {});
+  const [showAllTargets, setShowAllTargets] = useState(!preselected);
+  const updateAmount = (value: string) => {
+    setAmount(value);
+    if (manual && preselected && !showAllTargets) setMan({ [preselected.target]: value });
+  };
+  const useAutoAmount = (value: number) => {
+    setManual(false);
+    setAmount(value > 0 ? String(value).replace(".", ",") : "");
+  };
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const A = num(amount);
@@ -67,6 +77,7 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
         <p className="callout info"><Check size={16} /> Cobro {saved} registrado. La caja registra un solo movimiento.</p>
         <div className="sl-inline">
           {acc.docs && <Link className="btn primary" href={`/documento/?tipo=cobro&id=${saved}`} target="_blank"><ReceiptText size={15} /> Recibo (imprimir / PDF)</Link>}
+          {acc.docs && typeof navigator !== "undefined" && typeof navigator.share === "function" && <button className="btn ghost" onClick={() => navigator.share({ title: `Recibo ${saved}`, url: `${location.origin}/documento/?tipo=cobro&id=${encodeURIComponent(saved)}` }).catch(() => {})}><Share2 size={15} /> Compartir recibo</button>}
           {seesCash && <Link className="btn ghost" href="/caja/">Ver en caja</Link>}
           {c && <Link className="btn ghost" href={`/clientes/?abrir=customer:${encodeURIComponent(c.id)}`}>Ficha del cliente</Link>}
           <button className="btn" onClick={onDone}>Listo</button>
@@ -104,17 +115,17 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
           </dl>
           <div className="sl-grid">
             <label>{`Monto cobrado (${cur})`}
-              <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
+              <input inputMode="decimal" value={amount} onChange={(e) => updateAmount(e.target.value)} required autoFocus />
             </label>
             <label>Fecha del pago<input type="date" max={SNAPSHOT} value={d} onChange={(e) => setD(e.target.value)} required /></label>
-            <label>Medio<select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label>
-            <label>Cuenta<select value={acct} onChange={(e) => setAccount(e.target.value)}>{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+            <label>Medio<select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
+            <label>{`Cuenta de ingreso (${cur})`}<select value={acct} onChange={(e) => setAccount(e.target.value)} required><option value="" disabled>Elegir cuenta…</option>{accs.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</select></label>
             <label>Comprobante / referencia<input value={ref} onChange={(e) => setRef(e.target.value)} required={method !== "Efectivo"} placeholder={method === "Efectivo" ? "Opcional en efectivo" : "N.º de transferencia…"} /></label>
             <label>Nota<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
           </div>
           <div className="sl-inline">
-            <button type="button" className="btn small ghost" onClick={() => setAmount(String(overdue || items[0]?.remaining || ""))} disabled={!items.length}>{overdue ? "Monto vencido" : "Próxima cuota"}</button>
-            <button type="button" className="btn small ghost" onClick={() => setAmount(String(debt))} disabled={!debt}>Saldo total</button>
+            <button type="button" className="btn small ghost" onClick={() => useAutoAmount(overdue || items[0]?.remaining || 0)} disabled={!items.length}>{overdue ? "Monto vencido" : "Próxima cuota"}</button>
+            <button type="button" className="btn small ghost" onClick={() => useAutoAmount(debt)} disabled={!debt}>Saldo total</button>
           </div>
           <div className="inv-seg" role="group" aria-label="Reparto">
             <button type="button" className={!manual ? "on" : ""} onClick={() => setManual(false)}>Automático (más antiguo primero)</button>
@@ -125,14 +136,19 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
               <table className="sl-table sl-plain">
                 <thead><tr><th>Partida</th><th>Vence</th><th className="r">Saldo</th><th className="r">Aplicar</th></tr></thead>
                 <tbody>
-                  {targets.map((i) => (
+                  {targets.filter((i) => showAllTargets || i.target === preselected?.target).map((i) => (
                     <tr key={i.target} className={i.due < SNAPSHOT ? "cb-late" : ""}>
                       <td>{i.target === "deposit" ? "Anticipo" : i.label}</td><td>{date(i.due)}</td><td className="r">{fmt(i.remaining, cur)}</td>
-                      <td className="r"><input inputMode="decimal" aria-label={`Aplicar a ${i.label}`} value={man[i.target] ?? ""} onChange={(e) => setMan({ ...man, [i.target]: e.target.value })} /></td>
+                      <td className="r"><input inputMode="decimal" aria-label={`Aplicar a ${i.label}`} value={man[i.target] ?? ""} onChange={(e) => {
+                        const value = e.target.value;
+                        setMan({ ...man, [i.target]: value });
+                        if (!showAllTargets) setAmount(value);
+                      }} /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {!showAllTargets && targets.length > 1 && <button type="button" className="btn small ghost" onClick={() => setShowAllTargets(true)}>Ver otras cuotas</button>}
             </div>
           )}
           {preview && "error" in preview && <p className="sl-error" role="alert">{preview.error}{A > debt ? " El excedente no se registra hasta que la empresa defina su política de anticipos de clientes." : ""}</p>}
@@ -150,7 +166,7 @@ export default function PaymentForm({ contractId: initial, clientId, onDone }: {
           )}
           <div className="sl-wizard-foot">
             <button type="button" className="btn ghost" onClick={onDone}>Cancelar</button>
-            <button className="btn primary" disabled={busy || !preview || "error" in preview || (!ref.trim() && method !== "Efectivo")}><Check size={16} /> Registrar cobro</button>
+            <button className="btn primary" disabled={busy || !acct || !preview || "error" in preview || (!ref.trim() && method !== "Efectivo")}><Check size={16} /> Registrar cobro</button>
           </div>
         </>
       )}

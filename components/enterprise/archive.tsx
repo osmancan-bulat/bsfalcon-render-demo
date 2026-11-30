@@ -663,7 +663,7 @@ export default function ArchiveView() {
               <input
                 name="date"
                 type="date"
-                defaultValue="2026-11-15"
+                defaultValue={SNAPSHOT}
                 required
               />
             </label>

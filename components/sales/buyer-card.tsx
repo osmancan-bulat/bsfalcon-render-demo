@@ -3,7 +3,7 @@
 // Se usa en la unidad, en vencimientos y donde haga falta. Todo sale del motor (cartera, caja); respeta permisos.
 import { useState } from "react";
 import Link from "next/link";
-import { Phone, MessageCircle, Mail, UserRound, Wallet, FileText, CalendarDays, Plus, ShieldCheck } from "lucide-react";
+import { Phone, MessageCircle, UserRound, Wallet, FileText, CalendarDays, Plus, ShieldCheck } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useViewer } from "../security/use-viewer";
 import { clientById, clientPortfolio, contractClientOf, lastCollection } from "@/lib/enterprise";
@@ -17,7 +17,7 @@ export default function BuyerCard({ contractId, onPay }: { contractId: string; o
   const acc = useSalesAccess();
   const viewer = useViewer();
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ phone: "", email: "" });
+  const [phone, setPhone] = useState("");
   const clientId = contractClientOf(state)[contractId];
   const cl = clientId ? clientById(state, clientId) : undefined;
   const k = cl ? clientPortfolio(state, cl.id).contracts.find((x) => x.id === contractId) : undefined;
@@ -25,7 +25,7 @@ export default function BuyerCard({ contractId, onPay }: { contractId: string; o
   if (!cl || !k) return null;
   const signed = k.status === "Activo" || k.status === "Finalizado";
   const fileOk = viewer === undefined || canOpenFile(viewer, { type: signed ? "customer" : "draft", id: k.id });
-  const fileHref = `/${signed ? "clientes" : "ventas"}/?abrir=${signed ? "customer" : "draft"}:${k.id}`;
+  const fileHref = signed ? `/clientes/?cliente=${encodeURIComponent(cl.id)}` : `/ventas/?abrir=draft:${k.id}`;
   const a = k.account;
   const last = acc.money ? lastCollection(state, k.id) : null;
   const wa = waPhone(cl.whatsapp || cl.phone || "");
@@ -43,14 +43,12 @@ export default function BuyerCard({ contractId, onPay }: { contractId: string; o
       <div className="bc-contact">
         {cl.phone ? <a className="btn small" href={`tel:${cl.phone.replace(/[^\d+]/g, "")}`}><Phone size={15} /> {cl.phone}</a> : <span className="bc-miss">Sin teléfono registrado</span>}
         {wa && <a className="btn small" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><MessageCircle size={15} /> WhatsApp</a>}
-        {cl.email ? <a className="btn small ghost" href={`mailto:${cl.email}`}><Mail size={15} /> {cl.email}</a> : <span className="bc-miss">Sin correo registrado</span>}
-        {(!cl.phone || !cl.email) && acc.salesEdit && !adding && <button className="btn small ghost" onClick={() => { setF({ phone: cl.phone ?? "", email: cl.email ?? "" }); setAdding(true); }}><Plus size={14} /> Agregar contacto</button>}
+        {!cl.phone && acc.salesEdit && !adding && <button className="btn small ghost" onClick={() => { setPhone(cl.phone ?? ""); setAdding(true); }}><Plus size={14} /> Agregar teléfono</button>}
       </div>
       {adding && (
-        <form className="sl-noteform bc-add" onSubmit={(e) => { e.preventDefault(); if (act({ type: "client-update", id: cl.id, patch: { ...(f.phone.trim() ? { phone: f.phone } : {}), ...(f.email.trim() ? { email: f.email } : {}) } })) setAdding(false); }}>
-          <input type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="Teléfono (ej. 0981 123 456)" aria-label="Teléfono" />
-          <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="Correo electrónico" aria-label="Correo electrónico" />
-          <button className="btn small primary" disabled={!f.phone.trim() && !f.email.trim()}>Guardar</button>
+        <form className="sl-noteform bc-add" onSubmit={(e) => { e.preventDefault(); if (phone.trim() && act({ type: "client-update", id: cl.id, patch: { phone: phone.trim() } })) setAdding(false); }}>
+          <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Teléfono (ej. 0981 123 456)" aria-label="Teléfono" />
+          <button className="btn small primary" disabled={!phone.trim()}>Guardar</button>
           <button type="button" className="btn small ghost" onClick={() => setAdding(false)}>Cancelar</button>
         </form>
       )}

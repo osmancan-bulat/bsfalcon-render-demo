@@ -7,15 +7,16 @@ import { useRouter } from "next/navigation";
 // separadas de las cuotas de compraventa (no se suman ni se compensan).
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Building, AlertTriangle, Plus, Check, X } from "lucide-react";
+import { Building, AlertTriangle, Plus, Check, X, Phone, MessageCircle } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuthOptional } from "../security/auth";
-import { Badge, Panel, Empty } from "../enterprise/shared";
+import { Badge, Panel, Empty, Drawer } from "../enterprise/shared";
+import Attachments from "../treasury/attachments";
 import { SNAPSHOT, allCustomers } from "@/lib/enterprise";
 import { date, moneyIn } from "@/lib/data";
 import { unitById } from "@/lib/units";
 import { isDelivered } from "@/lib/aftersales";
-import { AMENITIES, SLOTS, buildingSummary, feeBalance, feePaid, feeFor, seedBuildings, unitFeeAccount, type WorkOrder, type Incident } from "@/lib/buildings";
+import { AMENITIES, SLOTS, buildingCash, buildingSummary, feeBalance, feePaid, feeFor, seedBuildings, unitFeeAccount, type WorkOrder, type Incident, type BUnit } from "@/lib/buildings";
 
 const TABS: [string, string][] = [
   ["resumen", "Resumen"], ["unidades", "Unidades"], ["propietarios", "Propietarios y residentes"], ["expensas", "Expensas"],
@@ -37,6 +38,13 @@ export default function BuildingsView({ urlTab }: { urlTab?: string | null }) {
   const go = (t: string) => router.replace(`/edificios/?tab=${t}`, { scroll: false });
   const label = (unitId: string) => b.bunits.find((u) => u.unitId === unitId)?.label ?? unitById(unitId)?.label ?? unitId;
   const periods = [...new Set(b.fees.map((f) => f.period))].sort().reverse();
+  const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
+  const [opening, setOpening] = useState("");
+  const currentPeriod = SNAPSHOT.slice(0, 7);
+  const monthFees = b.fees.filter((f) => f.building === bld.id && f.period === currentPeriod);
+  const monthCharged = monthFees.reduce((n, f) => n + f.amount, 0);
+  const monthPaid = monthFees.reduce((n, f) => n + feePaid(b, f.id), 0);
+  const cash = buildingCash(b, bld.id);
 
   return (
     <div className="fc-page cu-bld">
@@ -47,56 +55,55 @@ export default function BuildingsView({ urlTab }: { urlTab?: string | null }) {
           <p>Unidades, expensas, cobranzas, mantenimiento y amenities del edificio, separados de la gestión de ventas.</p>
         </div>
       </header>
-      <p className="callout cu-sim"><AlertTriangle size={15} /> <b>Escenario futuro simulado.</b> LUZZO está en obra y no fue entregado: propietarios, expensas y gastos de esta sección muestran cómo se administraría el edificio después de la entrega. Las fechas usan el calendario de la demo solo para mostrar el funcionamiento.</p>
-
-      <label className="cu-bld-pick only-mobile">
-        <span>Sección</span>
-        <select value={tab} onChange={(e) => go(e.target.value)} aria-label="Sección del edificio">
-          {TABS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-        </select>
-      </label>
-      <nav className="cu-subtabs cu-subtabs-wrap only-desktop-flex" aria-label="Secciones del edificio">
-        {TABS.map(([k, t]) => (
-          <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}>{t}</button>
-        ))}
-      </nav>
+      <p className="callout cu-sim"><AlertTriangle size={15} /> <b>Escenario futuro simulado.</b> LUZZO aún no fue entregado. Propietarios, expensas y gastos son datos de ejemplo para probar la administración futura.</p>
 
       {tab === "resumen" && (
         <>
-          <section className="fc-kpis">
-            <div className="fc-kpi"><span>Unidades en administración</span><b>{sum.units}</b><small>de {bld.units} departamentos · {sum.tenants} con inquilino</small></div>
-            <div className="fc-kpi"><span>Expensas emitidas</span><b>{gs(sum.charged)}</b><small>{periods.length} períodos</small></div>
-            <div className="fc-kpi"><span>Cobrado</span><b>{gs(sum.collected)}</b><small>{sum.charged ? Math.round((sum.collected / sum.charged) * 100) : 0} %</small></div>
-            <div className="fc-kpi warn"><span>Morosidad</span><b>{gs(sum.overdue)}</b><small>{sum.morosos} unidades con atraso</small></div>
-            <div className="fc-kpi"><span>Gastos comunes</span><b>{gs(sum.expenses)}</b><small>{gs(sum.expensesUnpaid)} sin pagar</small></div>
+          <section className="cu-bld-finance" aria-label="Resumen financiero del edificio">
+            <div className="cu-bld-finance-main">
+              <span className="eyebrow">CONSORCIO LUZZO · PYG</span>
+              <h2>Saldo del edificio</h2>
+              <strong>{gs(cash)}</strong>
+              <small>{bld.openingBalance === undefined ? "Apertura pendiente · importe basado en movimientos registrados" : `Apertura ${gs(bld.openingBalance)} + movimientos registrados`}</small>
+            </div>
+            <div className="cu-bld-finance-stats">
+              <div><span>Expensas del mes</span><b>{gs(monthPaid)}</b><small><span>Emitidos</span> {gs(monthCharged)} · {currentPeriod}</small></div>
+              <div><span>Morosidad</span><b>{gs(sum.overdue)}</b><small>{sum.morosos} unidades con atraso</small></div>
+              <div><span>Gastos comunes</span><b>{gs(sum.expenses)}</b><small>{gs(sum.expensesUnpaid)} sin pagar</small></div>
+            </div>
           </section>
+          {editable && bld.openingBalance === undefined && <form className="cu-bld-opening" onSubmit={(e) => { e.preventDefault(); if (act({ type: "bld-opening", building: bld.id, amount: Number(opening.replace(/[.\s]/g, "")) })) setOpening(""); }}><label>Saldo de apertura del edificio (₲)<input inputMode="numeric" value={opening} onChange={(e) => setOpening(e.target.value)} required placeholder="0" /></label><button className="btn small" type="submit">Registrar apertura</button><small>Una sola vez · cuenta separada de la constructora</small></form>}
+          <div className="cu-bld-actions">
+            <button className="btn primary" onClick={() => go("cobranzas")}>Cobrar expensa</button>
+            <button className="btn" onClick={() => go("gastos")}>Registrar gasto</button>
+            <button className="btn" onClick={() => go("unidades")}>Abrir unidad</button>
+            <button className="btn" onClick={() => go("incidencias")}>Ver incidencias</button>
+          </div>
           <div className="fc-grid">
             <Panel title="Pendientes del edificio" subtitle="Mantenimiento, incidencias y reservas próximas">
               <ul className="fh-list">
                 {b.orders.filter((o) => o.status !== "Resuelto").map((o) => (
-                  <li key={o.id}><span className={`fh-date ${o.due < SNAPSHOT ? "red" : ""}`}>{date(o.due).replace(/ \d{4}$/, "")}</span><span><b>{o.title}</b><small>{o.id} · {o.area} · {o.status}</small></span><em>{gs(o.cost)}</em></li>
+                  <li key={o.id} onClick={() => go("mantenimiento")} className="cu-bld-link"><span className={`fh-date ${o.due < SNAPSHOT ? "red" : ""}`}>{date(o.due).replace(/ \d{4}$/, "")}</span><span><b>{o.title}</b><small>{o.id} · {o.area} · <span>{o.status}</span></small></span><em>{gs(o.cost)}</em></li>
                 ))}
                 {b.incidents.filter((i) => i.status !== "Cerrada").map((i) => (
-                  <li key={i.id}><span className="fh-date">{i.priority === "Alta" ? "!" : "·"}</span><span><b>{i.title}</b><small>{i.id} · {i.reportedBy} · {i.status}</small></span></li>
+                  <li key={i.id} onClick={() => go("incidencias")} className="cu-bld-link"><span className="fh-date">{i.priority === "Alta" ? "!" : "·"}</span><span><b>{i.title}</b><small>{i.id} · {i.reportedBy} · <span>{i.status}</span></small></span></li>
                 ))}
                 {b.bookings.filter((x) => x.status === "Confirmada" && x.date >= SNAPSHOT).map((x) => (
                   <li key={x.id}><span className="fh-date">{date(x.date).replace(/ \d{4}$/, "")}</span><span><b>{x.amenity}</b><small>Depto. {label(x.unitId)} · {x.slot}</small></span></li>
                 ))}
               </ul>
             </Panel>
-            <Panel title="Separación de cuentas" subtitle="Compraventa y consorcio">
-              <ul className="cu-rules">
-                <li><b>Cuotas de compraventa</b> (Desarrolladora): contrato, plan de pagos y saldo en USD o PYG.</li>
-                <li><b>Expensas</b> (Edificio): cargos mensuales del consorcio en guaraníes, según m² de la unidad.</li>
-                <li>Un cobro de expensas nunca reduce la deuda de compraventa, y viceversa.</li>
-                <li>Una unidad entra a la administración solo después de la entrega de llaves, desde <Link className="e-text-link" href="/postventa">Entregas y postventa</Link> o desde Unidades.</li>
-              </ul>
+            <Panel title="Cuentas del edificio" subtitle="Separadas de la desarrolladora">
+              <div className="cu-bld-mini"><span>Expensas por cobrar</span><b>{gs(sum.balance)}</b></div>
+              <div className="cu-bld-mini"><span>Gastos comunes pendientes</span><b>{gs(sum.expensesUnpaid)}</b></div>
+              <div className="cu-bld-mini"><span>Trabajos · incidencias</span><b>{sum.openOrders} · {sum.openIncidents}</b></div>
+              <p className="fc-note">Los cobros del edificio no reducen las cuotas de compraventa. La transferencia se realiza tras la entrega de llaves.</p>
             </Panel>
           </div>
         </>
       )}
 
-      {tab === "unidades" && <UnitsTab editable={editable} />}
+      {tab === "unidades" && <UnitsTab editable={editable} onOpen={setSelectedUnit} />}
 
       {tab === "propietarios" && (
         <Panel title="Propietarios y residentes" subtitle={`${b.bunits.length} unidades`}>
@@ -106,7 +113,7 @@ export default function BuildingsView({ urlTab }: { urlTab?: string | null }) {
               <tbody>
                 {b.bunits.map((u) => (
                   <tr key={u.unitId}>
-                    <td data-label="Unidad">Depto. {u.label}<small>{u.m2} m²</small></td>
+                    <td data-label="Unidad"><button className="cu-bld-unit-button" onClick={() => setSelectedUnit(u.unitId)}>Depto. {u.label}</button><small>{u.m2} m²</small></td>
                     <td data-label="Propietario">{u.owner}</td>
                     <td data-label="Residente">{u.resident}</td>
                     <td data-label="Tipo"><Badge tone={u.residentType === "Inquilino" ? "info" : u.residentType === "Desocupada" ? "neutral" : "green"}>{u.residentType}</Badge></td>
@@ -127,7 +134,7 @@ export default function BuildingsView({ urlTab }: { urlTab?: string | null }) {
               const fs = b.fees.filter((f) => f.period === p);
               const ch = fs.reduce((a, f) => a + f.amount, 0), pd = fs.reduce((a, f) => a + feePaid(b, f.id), 0);
               return (
-                <div key={p} className="cu-period">
+                <div key={p} id={`expensas-${p}`} className="cu-period">
                   <b>{p.slice(5)}/{p.slice(0, 4)}</b>
                   <span>{fs.length} unidades · vence {date(fs[0].due)}</span>
                   <span>Emitido {gs(ch)} · cobrado {gs(pd)} · saldo <b className={ch - pd > 0 ? "neg" : ""}>{gs(ch - pd)}</b></span>
@@ -211,16 +218,17 @@ export default function BuildingsView({ urlTab }: { urlTab?: string | null }) {
               <li key={d.id}><span className="fh-date">{d.kind.slice(0, 3)}</span><span><b>{d.title}</b><small>{d.id} · {date(d.date)}</small></span><Badge tone="neutral">{d.status}</Badge></li>
             ))}
           </ul>
-          <p className="fc-note">En producción los archivos se guardan en un almacenamiento seguro con acceso por rol (ver Centro de seguridad).</p>
+          <Attachments record={`edificio:${bld.id}`} project="luzzo" module="edificio" kind="Documento del edificio" sensitive={false} />
         </Panel>
       )}
 
       {tab === "informes" && <BuildingReport />}
+      <UnitFile unit={b.bunits.find((u) => u.unitId === selectedUnit)} editable={editable} onClose={() => setSelectedUnit(null)} go={(t) => { setSelectedUnit(null); go(t); }} />
     </div>
   );
 }
 
-function UnitsTab({ editable }: { editable: boolean }) {
+function UnitsTab({ editable, onOpen }: { editable: boolean; onOpen: (id: string) => void }) {
   const { state, act } = useApp();
   const b = state.buildings ?? seedBuildings;
   const sold = allCustomers(state).filter((c) => c.project === "luzzo");
@@ -236,7 +244,7 @@ function UnitsTab({ editable }: { editable: boolean }) {
                 const a = unitFeeAccount(b, u.unitId);
                 return (
                   <tr key={u.unitId} className={a.overdue > 0 ? "late" : ""}>
-                    <td data-label="Unidad">Depto. {u.label}<small>{u.owner}</small></td>
+                    <td data-label="Unidad"><button className="cu-bld-unit-button" onClick={() => onOpen(u.unitId)}>Depto. {u.label}</button><small>{u.owner}</small></td>
                     <td data-label="m²">{u.m2}</td>
                     <td data-label="Expensa" className="numeric">{moneyIn(feeFor(u.m2, b.buildings[0].feePerM2), "PYG")}</td>
                     <td data-label="Saldo" className="numeric">{a.balance ? <b className={a.overdue ? "neg" : ""}>{moneyIn(a.balance, "PYG")}</b> : "—"}</td>
@@ -269,6 +277,38 @@ function UnitsTab({ editable }: { editable: boolean }) {
       </Panel>
     </div>
   );
+}
+
+function UnitFile({ unit, editable, onClose, go }: { unit?: BUnit; editable: boolean; onClose: () => void; go: (tab: string) => void }) {
+  const { state, act } = useApp();
+  const b = state.buildings ?? seedBuildings;
+  const [payId, setPayId] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [editPhone, setEditPhone] = useState(false);
+  const [phoneValue, setPhoneValue] = useState("");
+  const account = unit ? unitFeeAccount(b, unit.unitId) : null;
+  const next = account?.fees.find((f) => feeBalance(b, f) > 0);
+  const phone = unit?.phone?.replace(/\D/g, "") ?? "";
+  return <Drawer open={!!unit} title={`Depto. ${unit?.label ?? ""}`} eyebrow="LUZZO · EXPEDIENTE DE LA UNIDAD" onClose={onClose} wide className="cf-drawer cu-bld-drawer">
+    {unit && account && <div className="cu-bld-file">
+      <div className="cu-bld-file-meta"><b>{unit.owner}</b><span>{unit.sim ? "Simulación futura" : "Transferida tras entrega"} · {unit.m2} m²{unit.parkings?.length ? ` · Cochera ${unit.parkings.join(", ")}` : ""}</span></div>
+      <div className="cf-contact cu-bld-contact-row">
+        <div><small>Propietario / residente</small><strong>{unit.residentType === "Inquilino" ? `${unit.owner} · ${unit.resident}` : unit.residentType === "Desocupada" ? `${unit.owner} · Unidad desocupada` : unit.owner}</strong></div>
+        <div className="cf-contact-actions">
+          <b className="cf-phone"><Phone size={17} />{unit.phone || "Teléfono no registrado"}</b>
+          {phone && <><a className="btn small" href={`tel:${unit.phone}`}>Llamar</a><a className="btn small cf-whatsapp" href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} /> WhatsApp</a></>}
+          {editable && <button className="btn small" onClick={() => { setPhoneValue(unit.phone ?? ""); setEditPhone(!editPhone); }}>{phone ? "Editar teléfono" : "Agregar teléfono"}</button>}
+        </div>
+        {editPhone && <form className="cu-bld-phone-edit" onSubmit={(e) => { e.preventDefault(); if (act({ type: "bld-unit-contact", unitId: unit.unitId, phone: phoneValue })) setEditPhone(false); }}><input type="tel" value={phoneValue} onChange={(e) => setPhoneValue(e.target.value)} placeholder="+595…" aria-label="Teléfono del propietario" required /><button className="btn primary" type="submit">Guardar</button></form>}
+      </div>
+      <section className="cf-finance cu-bld-finance-file">
+        <div className="cf-finance-main"><header><h3><Building size={19} /> Expensas de la unidad</h3><span className="cf-currency">PYG</span></header><dl><div><dt>Expensa mensual</dt><dd>{gs(feeFor(unit.m2, b.buildings[0].feePerM2))}</dd></div><div><dt>Cobrado</dt><dd>{gs(account.paid)}</dd></div><div><dt>Saldo de expensas</dt><dd>{gs(account.balance)}</dd></div></dl><small>Vencido {gs(account.overdue)} · separado de la compraventa</small></div>
+        <div className="cf-next"><h4>Próxima expensa</h4>{next ? <><strong>{gs(feeBalance(b, next))}</strong><small>{date(next.due)} · {next.period}</small>{editable && <button className="btn primary small" onClick={() => { setPayId(next.id); setAmount(String(feeBalance(b, next))); }}>Cobrar expensa</button>}</> : <strong>Sin saldo pendiente</strong>}</div>
+      </section>
+      <div className="cf-columns cu-bld-columns"><section className="cf-card"><header><h3>Expensas y cobros</h3><button className="cf-link" onClick={() => go("cobranzas")}>Todas las cobranzas</button></header>{account.fees.length ? <ul className="fh-list">{account.fees.map((f) => { const left = feeBalance(b, f); return <li key={f.id} className={payId === f.id ? "open" : ""}><span className="fh-date">{f.period.slice(5)}/{f.period.slice(2,4)}</span><span><b>{gs(f.amount)}</b><small>Vence {date(f.due)} · cobrado {gs(feePaid(b, f.id))}</small></span><em className={left && f.due < SNAPSHOT ? "neg" : ""}>{left ? gs(left) : "Pagado"}</em>{editable && left > 0 && <button className="btn small" onClick={() => { setPayId(f.id); setAmount(String(left)); }}>Cobrar</button>}{payId === f.id && <form className="cu-inline-pay" onSubmit={(e) => { e.preventDefault(); if (act({ type: "bld-fee-pay", feeId: f.id, amount: Number(amount.replace(/[.\s]/g, "")), date: SNAPSHOT, method: "Transferencia bancaria" })) setPayId(null); }}><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Monto a cobrar (₲)" /><button className="btn primary small" type="submit">Registrar ₲</button><button className="icon-button" type="button" onClick={() => setPayId(null)} aria-label="Cancelar"><X size={14}/></button></form>}</li>; })}</ul> : <p className="muted">No hay expensas emitidas para esta unidad.</p>}</section>
+      <div className="cf-stack"><section className="cf-card"><header><h3>Unidad y áreas comunes</h3></header><p>{unit.residentType === "Inquilino" ? `Inquilino: ${unit.resident}` : unit.residentType === "Desocupada" ? "Unidad desocupada" : "Reside el propietario"}</p><div className="cu-bld-actions"><button className="cf-link" onClick={() => go("incidencias")}>Incidencias</button><button className="cf-link" onClick={() => go("reservas")}>Áreas comunes</button></div>{b.incidents.filter((i) => i.unitId === unit.unitId && i.status !== "Cerrada").map((i) => <p key={i.id} className="fc-note">Incidencia pendiente: {i.title}</p>)}</section><section className="cf-card"><header><h3>Documentos</h3><button className="cf-link" onClick={() => go("documentos")}>Archivo del edificio</button></header><Attachments record={`edificio:unidad:${unit.unitId}`} project="luzzo" module="edificio" kind="Documento de unidad" sensitive={false} /></section></div></div>
+    </div>}
+  </Drawer>;
 }
 
 function GenerateFees() {

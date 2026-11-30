@@ -2,12 +2,15 @@
 // Vehículos de la empresa: asignación y proyecto, kilometraje, patente municipal / seguro / inspección / mantenimiento /
 // neumáticos, combustible y talleres, documentos e historial. Los recordatorios se calculan en la aplicación y
 // aparecen en el centro de notificaciones; no se envían correos, SMS ni WhatsApp. Registros de demostración.
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Truck, AlertTriangle, CalendarClock, Fuel, Wrench, Plus, FileText, History, Gauge, CheckCircle2 } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { useAuth } from "../security/auth";
 import { Panel, Badge, Drawer, SearchBox } from "../enterprise/shared";
 import { pname, projects } from "@/lib/enterprise";
+import { accountsOf } from "@/lib/enterprise";
+import Attachments from "../treasury/attachments";
+import Link from "next/link";
 import { date as fmtDate } from "@/lib/data";
 import {
   seedFleet, fleetReminders, vehicleSummary, bucketOf, daysLeft, BUCKETS, OBLIGATION_KINDS, FLEET_SNAPSHOT,
@@ -29,7 +32,7 @@ function defaultNext(o: Obligation, v?: Vehicle) {
 }
 const projectName = (id: string) => (id === "general" ? "Oficina central / general" : pname(id));
 
-export default function FleetView() {
+export default function FleetView({ focusVehicleId = null, onFocusClose }: { focusVehicleId?: string | null; onFocusClose?: () => void }) {
   const { state } = useApp();
   const auth = useAuth();
   const fleet = state.fleet ?? seedFleet;
@@ -37,13 +40,16 @@ export default function FleetView() {
   const [bucket, setBucket] = useState<Bucket>("Vencido");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [focusKind, setFocusKind] = useState<string | null>(null);
+  useEffect(() => { if (focusVehicleId) setOpen(focusVehicleId); }, [focusVehicleId]);
+  useEffect(() => { const kind = new URLSearchParams(location.search).get("islem"); if (kind) setFocusKind(kind); }, []);
   const [adding, setAdding] = useState(false);
   const [completing, setCompleting] = useState<string | null>(null);
-  const rem = useMemo(() => fleetReminders(fleet), [fleet]);
+  const rem = fleetReminders(fleet);
   const month = FLEET_SNAPSHOT.slice(0, 7);
   const fuelMonth = fleet.fuel.filter((f) => f.date.startsWith(month)).reduce((a, f) => a + f.amount, 0);
   const svcOpen = fleet.services.filter((s) => s.status === "Abierto").length;
-  const paidYear = fleet.obligations.filter((o) => o.completedAt?.startsWith("2026")).reduce((a, o) => a + (o.paid ?? 0), 0);
+  const paidYear = fleet.obligations.filter((o) => o.completedAt?.startsWith(FLEET_SNAPSHOT.slice(0, 4))).reduce((a, o) => a + (o.paid ?? 0), 0);
   const list = fleet.obligations
     .filter((o) => bucketOf(o) === bucket)
     .sort((a, b) => (bucket === "Completado" ? (b.completedAt ?? "").localeCompare(a.completedAt ?? "") : a.due.localeCompare(b.due)));
@@ -55,10 +61,7 @@ export default function FleetView() {
         <div>
           <span className="sec-eyebrow">Operación · vehículos de la empresa</span>
           <h1>Vehículos</h1>
-          <p>
-            Asignación, kilometraje, obligaciones y gastos en una sola pantalla. Los recordatorios aparecen en la aplicación y
-            en el centro de notificaciones; <b>no se envían correos, SMS ni WhatsApp.</b> Vehículos, fechas y montos son de demostración.
-          </p>
+          <p>Obligaciones, gastos y documentos por vehículo. Datos de demostración; avisos solo dentro de la aplicación.</p>
         </div>
         {editable && <button className="btn primary" onClick={() => setAdding(true)}><Plus size={15} /> Agregar vehículo</button>}
       </header>
@@ -67,9 +70,9 @@ export default function FleetView() {
         <K icon={<Truck size={16} />} label="Vehículos" value={String(fleet.vehicles.length)} sub={`${fleet.vehicles.filter((v) => v.status === "En taller").length} en taller · ${fleet.vehicles.filter((v) => v.status === "Activo").length} activos`} />
         <K icon={<AlertTriangle size={16} />} label="Vencidos" value={String(rem.counts["Vencido"])} sub="obligaciones vencidas" tone={rem.counts["Vencido"] ? "bad" : "good"} />
         <K icon={<CalendarClock size={16} />} label="Próximos 30 días" value={String(rem.within30.length)} sub={`${rem.counts["7 días"]} en los próximos 7 días`} tone="warn" />
-        <K icon={<Fuel size={16} />} label="Combustible noviembre" value={tl(fuelMonth)} sub={`${fleet.fuel.filter((f) => f.date.startsWith(month)).length} cargas`} />
+        <K icon={<Fuel size={16} />} label="Combustible del mes" value={tl(fuelMonth)} sub={`${fleet.fuel.filter((f) => f.date.startsWith(month)).length} cargas`} />
         <K icon={<Wrench size={16} />} label="Averías / taller abiertos" value={String(svcOpen)} sub="registros sin cerrar" tone={svcOpen ? "warn" : undefined} />
-        <K icon={<CheckCircle2 size={16} />} label="Obligaciones pagadas 2026" value={tl(paidYear)} sub="patente, seguro, inspección, etc." />
+        <K icon={<CheckCircle2 size={16} />} label="Obligaciones pagadas del año" value={tl(paidYear)} sub="patente, seguro, inspección, etc." />
       </div>
 
       <Panel title="Recordatorios" subtitle={`Fecha del escenario ${fmtDate(FLEET_SNAPSHOT)} · patente, seguro, inspección, mantenimiento y neumáticos (fechas de ejemplo)`}>
@@ -92,11 +95,11 @@ export default function FleetView() {
                 const d = daysLeft(o);
                 return (
                   <tr key={o.id}>
-                    <td><b>{v?.plate}</b><small>{v?.brand} {v?.model}</small></td>
+                    <td><button className="fl-link" onClick={() => { setFocusKind(o.kind); setOpen(o.vehicleId); }}>{v?.plate}</button><small>{v?.brand} {v?.model}</small></td>
                     <td>{o.kind}{o.note && <small>{o.note}</small>}</td>
                     <td>{fmtDate(o.due)}{o.completedAt && <small>Completado {fmtDate(o.completedAt)}</small>}</td>
                     <td>{o.status === "Completado" ? <Badge tone="green">Listo</Badge> : <Badge tone={BUCKET_TONE[bucketOf(o)]}>{d < 0 ? `${-d} días de atraso` : d === 0 ? "Hoy" : `${d} días`}</Badge>}</td>
-                    <td className="numeric">{o.paid !== undefined ? tl(o.paid) : o.amount !== undefined ? tl(o.amount) : "—"}</td>
+                    <td className="numeric">{o.paid !== undefined ? tl(o.paid) : o.amount !== undefined ? <>{tl(o.amount)}<small>Estimado</small></> : "—"}</td>
                     <td>{o.provider ?? "—"}{o.reference && <small>{o.reference}</small>}</td>
                     <td>{o.status === "Abierto" && editable && <button className="btn small" onClick={() => setCompleting(o.id)}>Completar</button>}</td>
                   </tr>
@@ -141,8 +144,8 @@ export default function FleetView() {
       <Drawer open={adding} title="Nuevo vehículo" eyebrow="VEHÍCULOS" onClose={() => setAdding(false)}>
         {adding && <VehicleForm onDone={() => setAdding(false)} />}
       </Drawer>
-      <Drawer open={!!open} title={open ? `${veh(open)?.plate} · ${veh(open)?.brand} ${veh(open)?.model}` : ""} eyebrow="FICHA DEL VEHÍCULO" onClose={() => setOpen(null)} wide>
-        {open && veh(open) && <VehicleFile v={veh(open)!} editable={editable} onComplete={(id) => setCompleting(id)} />}
+      <Drawer open={!!open} title={open ? `${veh(open)?.plate} · ${veh(open)?.brand} ${veh(open)?.model}` : ""} eyebrow="FICHA DEL VEHÍCULO" onClose={() => { setOpen(null); onFocusClose?.(); }} wide>
+        {open && veh(open) && <VehicleFile key={open} v={veh(open)!} editable={editable} initialKind={focusKind} onComplete={(id) => setCompleting(id)} />}
       </Drawer>
     </div>
   );
@@ -159,14 +162,14 @@ function K({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: st
 }
 
 function CompleteForm({ ob, v, onDone }: { ob: Obligation; v?: Vehicle; onDone: () => void }) {
-  const { act } = useApp();
-  const [f, setF] = useState({ date: FLEET_SNAPSHOT, paid: String(ob.amount ?? ""), nextDue: defaultNext(ob, v), reference: ob.reference ?? "", note: "" });
+  const { act, state } = useApp();
+  const [f, setF] = useState({ date: FLEET_SNAPSHOT, paid: String(ob.amount ?? ""), nextDue: defaultNext(ob, v), reference: ob.reference ?? "", note: "", account: "" });
   return (
     <form
       className="inline-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (act({ type: "vehicle-obligation-complete", id: ob.id, date: f.date, paid: Number(f.paid), nextDue: f.nextDue, reference: f.reference, note: f.note })) onDone();
+        if (act({ type: "vehicle-obligation-complete", id: ob.id, date: f.date, paid: Number(f.paid), nextDue: f.nextDue, reference: f.reference, note: f.note, account: f.account || undefined })) onDone();
       }}
     >
       <p className="drawer-intro">
@@ -176,6 +179,7 @@ function CompleteForm({ ob, v, onDone }: { ob: Obligation; v?: Vehicle; onDone: 
       <div className="form-grid">
         <label>Fecha de pago<input type="date" max={FLEET_SNAPSHOT} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></label>
         <label>Monto pagado (₲)<input type="number" min={0} step="0.01" value={f.paid} onChange={(e) => setF({ ...f, paid: e.target.value })} required /></label>
+        <label>Cuenta de pago (PYG)<select value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}><option value="">Cuenta PYG predeterminada</option>{accountsOf(state).filter((a) => a.currency === "PYG" && !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <label>Nuevo vencimiento<input type="date" value={f.nextDue} onChange={(e) => setF({ ...f, nextDue: e.target.value })} required /></label>
         <label>Póliza / comprobante<input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder="Referencia de ejemplo" /></label>
         <label className="full">Nota<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
@@ -234,15 +238,24 @@ function VehicleForm({ v, onDone }: { v?: Vehicle; onDone: () => void }) {
 }
 
 const FILE_TABS = ["General", "Obligaciones", "Combustible", "Averías y taller", "Documentos", "Historial"] as const;
-function VehicleFile({ v, editable, onComplete }: { v: Vehicle; editable: boolean; onComplete: (id: string) => void }) {
+function VehicleFile({ v, editable, initialKind, onComplete }: { v: Vehicle; editable: boolean; initialKind?: string | null; onComplete: (id: string) => void }) {
   const { state, act } = useApp();
   const fleet = state.fleet ?? seedFleet;
-  const [tab, setTab] = useState<(typeof FILE_TABS)[number]>("General");
+  const [tab, setTab] = useState<(typeof FILE_TABS)[number]>(initialKind ? "Obligaciones" : "General");
   const [editing, setEditing] = useState(false);
   const s = vehicleSummary(fleet, v.id);
   const obs = fleet.obligations.filter((o) => o.vehicleId === v.id).sort((a, b) => a.due.localeCompare(b.due));
+  const next = obs.find((o) => o.status === "Abierto" && (!initialKind || o.kind === initialKind));
   return (
     <div className="fl-file">
+      <div className="fl-actions">
+        {editable && next && <button className="btn primary" onClick={() => onComplete(next.id)}>{next.kind === "Seguro" ? "Renovar seguro" : next.kind.toLowerCase().includes("patente") ? "Pagar patente" : "Completar obligación"}</button>}
+        {editable && <button className="btn" onClick={() => setTab("General")}>Actualizar kilometraje</button>}
+        <button className="btn" onClick={() => setTab("Combustible")}>Agregar combustible / gasto</button>
+        <button className="btn" onClick={() => setTab("Averías y taller")}>Registrar mantenimiento</button>
+        <button className="btn" onClick={() => setTab("Documentos")}>Documentos</button>
+        <Link className="btn" href={`/vencimientos/?yeni=1&arac=${encodeURIComponent(v.plate)}`}>Crear recordatorio</Link>
+      </div>
       <dl className="fl-summary">
         <div><dt>Kilometraje</dt><dd>{v.km.toLocaleString("es-PY")} km</dd></div>
         <div><dt>Asignado a</dt><dd>{v.assignee}</dd></div>
@@ -286,7 +299,7 @@ function VehicleFile({ v, editable, onComplete }: { v: Vehicle; editable: boolea
                   <td>{o.kind}{o.reference && <small>{o.reference}</small>}</td>
                   <td>{fmtDate(o.due)}</td>
                   <td><Badge tone={BUCKET_TONE[bucketOf(o)]}>{bucketOf(o) === "Más adelante" ? "Programado" : bucketOf(o)}</Badge></td>
-                  <td className="numeric">{o.paid !== undefined ? tl(o.paid) : o.amount !== undefined ? tl(o.amount) : "—"}</td>
+                  <td className="numeric">{o.paid !== undefined ? tl(o.paid) : o.amount !== undefined ? <>{tl(o.amount)}<small>Estimado</small></> : "—"}</td>
                   <td>{o.status === "Abierto" && editable && <button className="btn small" onClick={() => onComplete(o.id)}>Completar</button>}</td>
                 </tr>
               ))}
@@ -307,9 +320,9 @@ function VehicleFile({ v, editable, onComplete }: { v: Vehicle; editable: boolea
           </table>
           {editable && (
             <QuickForm
-              fields={[["date", "Fecha", "date", FLEET_SNAPSHOT], ["liters", "Litros", "number", ""], ["amount", "Monto (₲)", "number", ""], ["km", "Kilometraje", "number", String(v.km)], ["station", "Estación", "text", ""]]}
+              fields={[["date", "Fecha", "date", FLEET_SNAPSHOT], ["liters", "Litros", "number", ""], ["amount", "Monto (₲)", "number", ""], ["km", "Kilometraje", "number", String(v.km)], ["station", "Estación", "text", ""], ["account", "Cuenta de pago (PYG)", "account", ""]]}
               submit="Registrar carga"
-              onSubmit={(d) => act({ type: "vehicle-fuel", record: { vehicleId: v.id, date: d.date, liters: Number(d.liters), amount: Number(d.amount), km: Number(d.km), station: d.station || "—" } })}
+              onSubmit={(d) => act({ type: "vehicle-fuel", record: { vehicleId: v.id, date: d.date, liters: Number(d.liters), amount: Number(d.amount), km: Number(d.km), station: d.station || "—" }, account: d.account || undefined })}
             />
           )}
         </>
@@ -335,7 +348,7 @@ function VehicleFile({ v, editable, onComplete }: { v: Vehicle; editable: boolea
             <QuickForm
               fields={[["date", "Fecha", "date", FLEET_SNAPSHOT], ["kind", "Tipo (avería / service / siniestro)", "select:Avería,Service,Siniestro", "Avería"], ["km", "Kilometraje", "number", String(v.km)], ["cost", "Monto (₲, si aún no se conoce: 0)", "number", "0"], ["provider", "Taller", "text", ""], ["description", "Descripción", "text", ""]]}
               submit="Agregar registro"
-              onSubmit={(d) => act({ type: "vehicle-service", record: { vehicleId: v.id, date: d.date, kind: d.kind as "Avería", km: Number(d.km), cost: Number(d.cost), provider: d.provider || "—", description: d.description, status: d.kind === "Service" ? "Cerrado" : "Abierto" } })}
+              onSubmit={(d) => act({ type: "vehicle-service", record: { vehicleId: v.id, date: d.date, kind: d.kind as "Avería", km: Number(d.km), cost: Number(d.cost), provider: d.provider || "—", description: d.description, status: "Abierto" } })}
             />
           )}
         </>
@@ -351,11 +364,11 @@ function VehicleFile({ v, editable, onComplete }: { v: Vehicle; editable: boolea
               </li>
             ))}
           </ul>
-          <p className="muted">Los documentos son metadatos de demostración; no se guarda el archivo. En producción se guardan en un almacenamiento cifrado.</p>
+          <Attachments record={`vehicle:${v.id}`} project={v.project} module="arac" kind="Documento del vehículo" sensitive={false} />
           {editable && (
             <QuickForm
-              fields={[["title", "Nombre del documento", "text", ""], ["kind", "Tipo", "select:Cédula del vehículo,Póliza,Inspección,Factura,Acta de asignación", "Póliza"], ["date", "Fecha del documento", "date", FLEET_SNAPSHOT], ["expiry", "Vencimiento (varsa)", "date", ""]]}
-              submit="Evrak ekle"
+              fields={[["title", "Nombre del documento", "text", ""], ["kind", "Tipo", "select:Cédula del vehículo,Póliza,Inspección,Factura,Acta de asignación", "Póliza"], ["date", "Fecha del documento", "date", FLEET_SNAPSHOT], ["expiry", "Vencimiento (opcional)", "date", ""]]}
+              submit="Agregar documento"
               optional={["expiry"]}
               onSubmit={(d) => act({ type: "vehicle-doc", record: { vehicleId: v.id, title: d.title, kind: d.kind as "Póliza", date: d.date, expiry: d.expiry || undefined } })}
             />
@@ -386,11 +399,13 @@ function KmForm({ v }: { v: Vehicle }) {
 }
 
 function CloseService({ id }: { id: string }) {
-  const { act } = useApp();
+  const { act, state } = useApp();
   const [cost, setCost] = useState("");
+  const [account, setAccount] = useState("");
   return (
-    <form className="fl-km" onSubmit={(e) => { e.preventDefault(); act({ type: "vehicle-service-close", id, cost: Number(cost || 0), date: FLEET_SNAPSHOT }); }}>
+    <form className="fl-km" onSubmit={(e) => { e.preventDefault(); act({ type: "vehicle-service-close", id, cost: Number(cost || 0), date: FLEET_SNAPSHOT, account: account || undefined }); }}>
       <input type="number" min={0} placeholder="Monto" value={cost} onChange={(e) => setCost(e.target.value)} aria-label="Monto del taller" />
+      <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Cuenta de pago (PYG)"><option value="">Cuenta PYG predeterminada</option>{accountsOf(state).filter((a) => a.currency === "PYG" && !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <button className="btn small" type="submit">Cerrar</button>
     </form>
   );
@@ -409,6 +424,7 @@ function ObligationForm({ vehicleId }: { vehicleId: string }) {
 }
 
 function QuickForm({ fields, submit, onSubmit, optional = [] }: { fields: [string, string, string, string][]; submit: string; onSubmit: (d: Record<string, string>) => boolean; optional?: string[] }) {
+  const { state } = useApp();
   const init = Object.fromEntries(fields.map(([k, , , v]) => [k, v]));
   const [d, setD] = useState<Record<string, string>>(init);
   return (
@@ -416,7 +432,7 @@ function QuickForm({ fields, submit, onSubmit, optional = [] }: { fields: [strin
       {fields.map(([k, label, type]) => (
         <label key={k}>
           {label}
-          {type.startsWith("select:") ? (
+          {type === "account" ? <select value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })}><option value="">Cuenta PYG predeterminada</option>{accountsOf(state).filter((a) => a.currency === "PYG" && !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : type.startsWith("select:") ? (
             <select value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })}>{type.slice(7).split(",").map((o) => <option key={o}>{o}</option>)}</select>
           ) : (
             <input type={type} value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} required={!optional.includes(k) && (type !== "text" || k === "description" || k === "title")} step={type === "number" ? "any" : undefined} min={type === "number" ? 0 : undefined} />

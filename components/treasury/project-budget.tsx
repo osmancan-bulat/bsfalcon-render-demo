@@ -199,7 +199,7 @@ function LineForm({ project, onDone }: { project: string; onDone: () => void }) 
   );
 }
 
-function ExpenseForm({ project, onDone }: { project: string; onDone: () => void }) {
+export function ExpenseForm({ project, onDone }: { project: string; onDone: () => void }) {
   const { state, act } = useApp();
   const auth = useAuthOptional();
   const seesCash = !auth || auth.can("finans", "view");
@@ -211,7 +211,7 @@ function ExpenseForm({ project, onDone }: { project: string; onDone: () => void 
   return (
     <form className="sl-grid" onSubmit={(e) => { e.preventDefault(); if (act({ type: "expense", record: { project, category: f.category, company: f.company, name: f.name, amount: num(f.amount), date: f.day }, payNow: acc.approve && payNow, ...(f.line ? { budgetLine: f.line } : {}), ...(payNow && f.account ? { account: f.account } : {}) })) onDone(); }}>
       <label className="span2">Descripción<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ej.: hormigón elaborado · 24 m³" /></label>
-      <label>Categoría<select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <label>Categoría<select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
       <label>Rubro<select value={f.line} onChange={(e) => setF({ ...f, line: e.target.value })}><option value="">Sugerido automáticamente</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
       <label>Proveedor<input required value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></label>
       <label>Monto (₲)<input required inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>

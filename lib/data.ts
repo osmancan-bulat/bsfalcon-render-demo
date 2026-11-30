@@ -5,7 +5,8 @@
 import { personName, FIRM } from "./names.ts";
 import { unitById } from "./units.ts";
 import { SYMBOL, currencyView, inView, type Currency } from "./currency.ts";
-export const SNAPSHOT = "2026-11-15";
+import { operatingDay as SNAPSHOT } from "./operating-clock.ts";
+export { SNAPSHOT };
 export type ProjectStatus = "Activo" | "Finalizado" | "Archivado";
 /** Proyecto de la empresa. Los proyectos precargados y los que agrega el usuario comparten la estructura. */
 export type Project = {

@@ -1,279 +1,204 @@
 "use client";
-// Ficha unificada del cliente: toda la relación con la empresa en un lugar. Cada compra es un contrato propio (con su
-// plan y su estado de cuenta); los totales se muestran por moneda (USD y PYG nunca se suman). Montos, cobros y saldos
-// solo con permiso de cobranzas; la regla es la misma en pantalla, búsqueda, documentos y exportación.
-import { useMemo, useState } from "react";
+
+import { useState } from "react";
 import Link from "next/link";
-import { Phone, Mail, MessageCircle, MapPin, Pencil, Plus, FileText, Building2, UserRound, ReceiptText, ArrowUpRight, StickyNote } from "lucide-react";
+import { ArrowUpRight, Building2, CalendarDays, ChevronRight, FileText, KeyRound, Landmark, MessageCircle, Pencil, Phone, Plus, ReceiptText, Wallet } from "lucide-react";
 import { useApp } from "../enterprise/context";
 import { Drawer, Empty } from "../enterprise/shared";
 import CustomerPanel from "../enterprise/customer-panel";
 import DraftPanel from "../enterprise/draft-panel";
-import {
-  clientById, clientPortfolio, pname, leadsOf, quotesOf, reservationsOf, contractClientOf, installmentList, SNAPSHOT,
-} from "@/lib/enterprise";
-import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
-import { quoteStatus, type Client } from "@/lib/sales-model";
+import PaymentForm from "../collections/payment-form";
+import { clientById, clientPortfolio, installmentList, parkingsOf, paymentRows, paymentsOf, pname, SNAPSHOT } from "@/lib/enterprise";
+import { currencyView, setCurrencyView } from "@/lib/currency";
+import { waPhone } from "@/lib/collections";
 import { unitShort } from "@/lib/units";
 import { date } from "@/lib/data";
-import { fmt, SlStatus, useSalesAccess, today } from "./common";
+import { useViewer } from "../security/use-viewer";
+import { canOpenFile } from "@/lib/access";
+import type { Client } from "@/lib/sales-model";
+import { fmt, SlStatus, useSalesAccess } from "./common";
 import SaleWizard from "./sale-wizard";
-import QuoteForm from "./quote-form";
-import PaymentForm from "../collections/payment-form";
-import { paymentsOf, lastCollection } from "@/lib/enterprise";
-import { waPhone } from "@/lib/collections";
 import { csvDownload } from "@/lib/export";
-import { Wallet } from "lucide-react";
 
-const TABS = ["Resumen", "Contratos", "Finanzas", "Cobros", "Documentos", "Actividad"] as const;
-
-export default function ClientFile({ id, onClose, initialTab }: { id: string; onClose: () => void; initialTab?: (typeof TABS)[number] }) {
+export default function ClientFile({ id, onClose, initialTab }: { id: string; onClose: () => void; initialTab?: "Finanzas" }) {
   const { state, act, currency, setCurrency } = useApp();
   const acc = useSalesAccess();
-  const c = clientById(state, id);
-  // El panel del contrato se calcula en su moneda: si el encabezado muestra la otra, se cambia antes de abrirlo.
-  const openContract = (k: { id: string; currency: Currency }, draft: boolean) => {
-    if (k.currency !== currency) setCurrency(k.currency);
-    setOpen({ id: k.id, draft });
-  };
-  const [tab, setTab] = useState<(typeof TABS)[number]>(initialTab ?? "Resumen");
+  const viewer = useViewer();
+  const [selected, setSelected] = useState("");
+  const [phoneEdit, setPhoneEdit] = useState(false);
+  const [phoneValue, setPhoneValue] = useState("");
   const [edit, setEdit] = useState(false);
-  const [open, setOpen] = useState<{ id: string; draft: boolean } | null>(null);
+  const [open, setOpen] = useState<{ id: string; draft: boolean; full?: boolean } | null>(null);
   const [wizard, setWizard] = useState(false);
-  const [quoting, setQuoting] = useState(false);
-  const [paying, setPaying] = useState(false);
-  const pf = useMemo(() => (c ? clientPortfolio(state, c.id) : null), [state, c]);
-  if (!c || !pf) return <Drawer open title="Cliente" onClose={onClose}><Empty title="Cliente no encontrado" /></Drawer>;
-  const visible = pf.contracts.filter((k) => acc.projects.length === 0 || acc.projects.includes(k.project));
-  const tabs = TABS.filter((t) => (t === "Finanzas" || t === "Cobros" ? acc.money : true));
-  const quotes = quotesOf(state).filter((q) => q.clientId === c.id);
-  const leads = leadsOf(state).filter((l) => l.clientId === c.id);
-  const ids = new Set(visible.map((k) => k.id));
-  const reservations = reservationsOf(state).filter((r) => (c.doc && r.customer.doc === c.doc) || ids.has(r.unitId) && Object.values(state.contractWorkflow ?? {}).some((w) => w.reservationId === r.id));
-  const activity = [
-    ...c.interactions.map((n) => ({ at: n.at, by: n.by, text: n.text, kind: n.kind ?? "Nota" })),
-    ...leads.flatMap((l) => l.history.map((h) => ({ at: h.at, by: h.by, text: `${l.id} · ${h.text}`, kind: h.kind ?? "Interesado" }))),
-    ...quotes.map((q) => ({ at: `${q.created}T09:00`, by: q.seller, text: `Cotización ${q.id} · ${unitShort(q.unitId)} · ${fmt(q.price, q.currency)}`, kind: "Cotización" })),
-    ...reservations.map((r) => ({ at: r.createdAt, by: r.seller.name, text: `Reserva ${r.id} · ${unitShort(r.unitId)}`, kind: "Reserva" })),
-    ...visible.flatMap((k) => (state.contractMeta[k.id]?.history ?? []).map((h) => ({ at: `${h.date}T12:00`, by: "", text: `${k.number} · ${h.status}: ${h.note}`, kind: "Contrato" }))),
-  ].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  const [paying, setPaying] = useState<{ id: string; target?: string } | null>(null);
+  const [details, setDetails] = useState<"receipts" | "documents" | null>(null);
+  const c = clientById(state, id);
+  if (!c || !acc.sales) return <Drawer open title="Cliente" onClose={onClose}><Empty title="Cliente no encontrado" /></Drawer>;
+  const pf = clientPortfolio(state, c.id);
+  const visible = pf.contracts.filter((k) => !acc.projects.length || acc.projects.includes(k.project));
+  if (pf.contracts.length && !visible.length) return <Drawer open title="Cliente" onClose={onClose}><Empty title="Cliente no encontrado" /></Drawer>;
+
+  const confirmed = visible.filter((k) => k.status === "Activo" || k.status === "Finalizado");
+  const k = visible.find((entry) => entry.id === selected) ?? (initialTab === "Finanzas" ? confirmed.find((entry) => entry.currency === currency) : undefined) ?? confirmed[0] ?? visible[0];
+  const a = acc.money ? k?.account : undefined;
+  const prev = currencyView();
+  let rows: ReturnType<typeof paymentRows> = [];
+  if (a) {
+    setCurrencyView(null);
+    try { rows = paymentRows(state).filter((r) => r.customerId === k.id); }
+    finally { setCurrencyView(prev); }
+  }
+  const installments = rows.filter((r) => r.kind === "Cuota");
+  const importedPaid = a?.customer.paidMonths ?? 0;
+  const paid = importedPaid + installments.filter((r) => !r.remaining).length;
+  const pending = rows.filter((r) => r.remaining > 0);
+  const next = pending.find((r) => r.due >= SNAPSHOT && r.kind === "Cuota") ?? pending.find((r) => r.due >= SNAPSHOT);
+  const delivery = pending.find((r) => r.kind === "Pago intermedio" && /(?:contra |de )entrega/i.test(r.label));
+  const plan = pending.filter((r) => r.id !== delivery?.id);
+  const planRows = [...plan.filter((r) => r.due < SNAPSHOT), ...plan.filter((r) => r.due >= SNAPSHOT).slice(0, 3)];
+  const firstPayment = pending.find((r) => r.due < SNAPSHOT) ?? next ?? pending[0];
   const wa = waPhone(c.whatsapp || c.phone || "");
-  const lastBy = (cur: string) => visible.filter((k) => k.currency === cur).map((k) => lastCollection(state, k.id)).filter((x) => x !== null).sort((a, b) => b!.date.localeCompare(a!.date))[0] ?? null;
+  const dial = waPhone(c.phone || "");
+  const parkingRecords = parkingsOf(state);
+  const contractPayments = paymentsOf(state).filter((p) => p.contractId === k?.id);
+  const paymentHistory = contractPayments.filter((p) => !p.reversal).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const selectedReceipts = pf.receipts.filter((r) => k && r.installmentId.startsWith(k.id + "-") && !r.paymentId);
+  const canOpen = (type: "unit" | "parking" | "customer" | "draft", key: string) => viewer === undefined || canOpenFile(viewer, { type, id: key });
+  const canOpenContract = k && !["Anulado", "Rescindido"].includes(k.status) && (!k.account || acc.money) && canOpen(k.account ? "customer" : "draft", k.id);
+  const openContract = (full = false) => {
+    if (!canOpenContract) return;
+    if (k.currency !== currency) setCurrency(k.currency);
+    setOpen({ id: k.id, draft: !k.account, full });
+  };
+  const startPayment = () => {
+    if (!a || !acc.moneyEdit || !firstPayment) return;
+    setPaying({ id: k.id, target: firstPayment.installmentId ?? (firstPayment.kind === "Anticipo" ? "deposit" : undefined) });
+  };
+  const propertyLinks = (item: (typeof visible)[number]) => <>
+    {canOpen("unit", item.id) && <Link href={`/unidades/?abrir=unit:${encodeURIComponent(item.id)}`} onClick={onClose}><span>Ver unidad</span> <ArrowUpRight size={14} /></Link>}
+                  {item.parkings.map((code) => {
+                    const snapshot = state.contractParkings?.[item.id];
+                    const matches = parkingRecords.filter((p) => p.project === item.project && p.code === code && (snapshot ? snapshot.includes(p.id) : p.unitId === item.id));
+                    const parking = matches.length === 1 ? matches[0] : undefined;
+                    return parking && canOpen("parking", parking.id) && <Link key={parking.id} href={`/unidades/?abrir=parking:${encodeURIComponent(parking.id)}`} onClick={onClose}>{code} <ArrowUpRight size={14} /></Link>;
+                  })}
+  </>;
+
 
   return (
-    <Drawer open wide eyebrow={`CLIENTE · ${c.id}`} title={c.name} onClose={onClose}>
-      <header className="sl-file-head">
-        <span className="sl-avatar" aria-hidden>{c.kind === "Empresa" ? <Building2 size={22} /> : <UserRound size={22} />}</span>
-        <div className="sl-file-id">
-          <div className="inv-head-tags">
-            <span className="sl-status st-neutral">{c.kind === "Empresa" ? "Empresa" : "Persona"}</span>
-            {c.doc && <span className="muted small">{c.kind === "Empresa" ? "RUC" : "CI/RUC"} {c.doc}</span>}
-            <span className="muted small">Responsable: {c.seller ?? "—"}</span>
-            {c.migrated && <span className="sl-status st-warn">Ficha migrada · completar datos</span>}
-          </div>
-          <div className="bc-contact">
-            {c.phone ? <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}><Phone size={15} /> {c.phone}</a> : <span className="bc-miss">Sin teléfono registrado</span>}
-            {wa && <a className="btn small" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><MessageCircle size={15} /> WhatsApp</a>}
-            {c.email ? <a className="btn small ghost" href={`mailto:${c.email}`}><Mail size={15} /> {c.email}</a> : <span className="bc-miss">Sin correo registrado</span>}
-            {(!c.phone || !c.email) && acc.salesEdit && !edit && <button className="btn small ghost" onClick={() => setEdit(true)}><Plus size={14} /> Agregar contacto</button>}
-          </div>
-          {c.address && <p className="muted small"><MapPin size={13} /> {c.address}</p>}
+    <Drawer open wide className="cf-drawer" eyebrow={`CLIENTE · ${c.id}`} title={c.name} onClose={onClose}
+      headingAside={<p className="cf-heading-meta">{k && <>{pname(k.project)} <span aria-hidden>·</span> <SlStatus s={k.status} /></>}</p>}>
+      <div className="cf-contact">
+        <span className="cf-phone"><Phone size={19} /> {c.phone || "Sin teléfono registrado"}</span>
+        {acc.salesEdit && !phoneEdit && <button className="btn small" onClick={() => { setPhoneValue(c.phone ?? ""); setPhoneEdit(true); }}>{c.phone ? <Pencil size={14} /> : <Plus size={14} />}{c.phone ? "Editar teléfono" : "Agregar teléfono"}</button>}
+        <div className="cf-contact-actions">
+          {dial.length >= 7 && <a className="btn" href={`tel:+${dial}`}><Phone size={16} /> Llamar</a>}
+          {wa.length >= 7 && <a className="btn cf-whatsapp" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><MessageCircle size={17} /> WhatsApp</a>}
+          {acc.salesEdit && <button className="btn small ghost" onClick={() => setEdit((v) => !v)}>Editar ficha</button>}
         </div>
-        {acc.salesEdit && (
-          <div className="sl-file-actions">
-            <button className="btn small" onClick={() => setEdit((v) => !v)}><Pencil size={14} /> Editar ficha</button>
-            <button className="btn small" onClick={() => setQuoting(true)}><FileText size={14} /> Cotizar</button>
-            <button className="btn small primary" onClick={() => setWizard(true)}><Plus size={14} /> Nueva venta</button>
-          </div>
-        )}
-      </header>
-      {edit && <ClientEdit c={c} onDone={() => setEdit(false)} />}
-
-      <div className="inv-tabs" role="tablist">
-        {tabs.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-            {t}{t === "Contratos" ? ` (${visible.length})` : ""}
-          </button>
-        ))}
       </div>
+      {phoneEdit && acc.salesEdit && <form className="sl-noteform cf-phone-form" onSubmit={(e) => { e.preventDefault(); if (waPhone(phoneValue).length >= 7 && act({ type: "client-update", id: c.id, patch: { phone: phoneValue.trim() } })) setPhoneEdit(false); }}>
+        <label className="cf-phone-field">Teléfono<input type="tel" autoFocus required value={phoneValue} onChange={(e) => setPhoneValue(e.target.value)} placeholder="+595" /></label>
+        <button className="btn primary" disabled={waPhone(phoneValue).length < 7}>Guardar</button>
+        <button type="button" className="btn ghost" onClick={() => setPhoneEdit(false)}>Cancelar</button>
+      </form>}
+      {edit && acc.salesEdit && <ClientEdit c={c} onDone={() => setEdit(false)} />}
+      {visible.length > 1 && <label className="cf-select">Contrato<select value={k.id} onChange={(e) => setSelected(e.target.value)}>{visible.map((item) => <option value={item.id} key={item.id}>{item.number} · {pname(item.project)} · {unitShort(item.id)} · {item.currency}</option>)}</select></label>}
 
-      <div className="inv-tabpanel">
-        {tab === "Resumen" && (
-          <div className="sl-stack">
-            {acc.money && pf.totals.length > 0 && <Totals totals={pf.totals} />}
-            <div className="bc-actions">
-              {acc.money && acc.moneyEdit && visible.some((k) => k.account && k.account.balance > 0) && <button className="btn primary" onClick={() => setPaying(true)}><Wallet size={15} /> Registrar cobro</button>}
-              {acc.money && pf.totals.length > 0 && <button className="btn" onClick={() => setTab("Cobros")}><ReceiptText size={15} /> Cobros y recibos</button>}
-              {acc.docs && acc.money && pf.totals.length > 0 && <Link className="btn ghost" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={15} /> Estado de cuenta</Link>}
-              {acc.docs && visible.length > 0 && <button className="btn ghost" onClick={() => setTab("Documentos")}><FileText size={15} /> Contratos y planes</button>}
-            </div>
-            <p className="muted small">{`Ficha creada ${date(c.created)} · actualizada ${date(c.updated)} · cotizaciones vigentes: ${quotes.filter((q) => quoteStatus(q, today) === "Vigente").length}`}</p>
-            <div className="sl-units">
-              {visible.map((k) => (
-                <div key={k.id} className="inv-card sl-unit-card">
-                  <button type="button" className="sl-unit-main" onClick={() => openContract(k, !k.account && k.status !== "Anulado" && k.status !== "Rescindido")}>
-                    <h4>{pname(k.project)} · {unitShort(k.id)} <SlStatus s={k.status} /></h4>
-                    <p className="muted small">{k.number}{k.parkings.length ? ` · cocheras ${k.parkings.join(", ")}` : ""}</p>
-                    {acc.money && k.account && <p className="small">Saldo {fmt(k.account.balance, k.currency)}{k.overdue > 0 ? <b className="ovd"> · vencido {fmt(k.overdue, k.currency)}</b> : ""}</p>}
-                  </button>
-                  <Link className="btn small ghost" href={`/unidades/?abrir=unit:${encodeURIComponent(k.id)}`}><ArrowUpRight size={14} /> Ver unidad</Link>
+      {k && <nav className="cf-mobile-properties" aria-label="Inmuebles adquiridos">{propertyLinks(k)}</nav>}
+      {a && <section className="cf-finance">
+        <div className="cf-finance-main">
+          <header><h3><Landmark size={20} /> Resumen de venta y cobros</h3><b className="cf-currency">{k.currency}</b></header>
+          <dl>
+            <div><dt>Precio de venta</dt><dd>{fmt(k.price, k.currency)}</dd><small>{k.number}</small></div>
+            <div><dt>Cobrado</dt><dd>{fmt(a.collected, k.currency)}</dd>{k.price > 0 && <small>{Math.round(a.collected * 100 / k.price)} % <span>cobrado</span></small>}</div>
+            <div><dt>Saldo por cobrar</dt><dd>{fmt(a.balance, k.currency)}</dd><small className={k.overdue ? "cf-overdue" : ""}>{k.overdue ? <><span>Vencido</span> · {fmt(k.overdue, k.currency)}</> : "Sin deuda vencida"}</small></div>
+          </dl>
+        </div>
+        <div className="cf-next">
+          <h4><CalendarDays size={16} /> Próxima cuota</h4>
+          {next ? <><strong>{fmt(next.remaining, k.currency)}</strong><small>{date(next.due)} · <span>{next.label}</span></small></> : <small>Sin próximas cuotas</small>}
+          {firstPayment && acc.moneyEdit && <button className="btn primary" onClick={startPayment}><Wallet size={17} /> {firstPayment.due < SNAPSHOT ? "Registrar cobro vencido" : "Registrar cobro"}</button>}
+        </div>
+      </section>}
+
+      {k ? <div className={`cf-columns ${a ? "" : "cf-single"}`}>
+        {a && <div className="cf-stack">
+          <section className="cf-card">
+            <header><h3><CalendarDays size={20} /> Plan de pagos</h3>{canOpenContract && <button className="cf-link" onClick={() => openContract(true)}>Ver plan completo <ChevronRight size={16} /></button>}</header>
+            <div className="cf-plan-meta"><span>{paid} / {installments.length + importedPaid} <span>cuotas pagadas</span></span><span>{a.depositExpected > 0 && (a.depositRemaining === 0 ? "Anticipo pagado" : <><span>Anticipo pendiente</span> · {fmt(a.depositRemaining, k.currency)}</>)}</span></div>
+            <ul className="cf-plan">
+              {planRows.map((r) => <li key={r.id} className={r.id === firstPayment?.id ? "cf-current" : ""}><div><b>{r.label}</b><small>{date(r.due)}</small></div><b>{fmt(r.remaining, k.currency)}</b><span className={r.due < SNAPSHOT ? "cf-overdue" : ""}>{r.status}</span></li>)}
+            </ul>
+            {!planRows.length && !delivery && <p className="muted">Sin pagos pendientes</p>}
+            {delivery && <div className="cf-delivery"><KeyRound size={18} /><span><b>Saldo contra entrega</b><small>{/confirmar/i.test(delivery.label) ? "Fecha de entrega por confirmar" : date(delivery.due)}</small></span><b>{fmt(delivery.remaining, k.currency)}</b></div>}
+            {acc.moneyEdit && canOpenContract && <button className="cf-link" onClick={() => openContract()}>Modificar plan de pagos <Pencil size={14} /></button>}
+          </section>
+          <section className="cf-card">
+            <header><h3><Wallet size={20} /> Cobros</h3><div className="cf-ledger-actions">
+              {a.balance > 0 && acc.moneyEdit && <button className="btn small" onClick={() => setPaying({ id: k.id })}>Otro cobro</button>}
+              <button className="cf-link" onClick={() => setDetails("receipts")}>Historial de cobros <ChevronRight size={16} /></button>
+            </div></header>
+            <ul className="cf-ledger">
+              {paymentHistory.slice(0, 2).map((p) => <li key={p.id}><span><b>{p.id}</b><small>{date(p.date)}</small></span>{acc.docs && <Link href={`/documento/?tipo=cobro&id=${p.id}`} target="_blank">Recibo</Link>}<b>{fmt(p.amount, p.currency)}</b></li>)}
+              <li><span>Anticipo cobrado</span><b>{fmt(a.depositPaid, k.currency)}</b></li>
+              <li><span>Cobrado en cuotas y otros pagos</span><b>{fmt(a.collected - a.depositPaid, k.currency)}</b></li>
+            </ul>
+          </section>
+        </div>}
+
+        <div className="cf-stack">
+          <section className="cf-card">
+            <header><h3><Building2 size={20} /> Inmuebles adquiridos</h3></header>
+            <ul className="cf-properties">{(confirmed.length ? confirmed : visible).map((item) => <li key={item.id}>
+              {item.project === "luzzo" && <img src="/images/capitel/fachada-hum-1.webp" alt="LUZZO" />}
+              <div><small>{pname(item.project)}</small><h4>{unitShort(item.id)}</h4>
+                {item.parkings.length > 0 && <p><span>Cocheras</span> · {item.parkings.join(", ")}</p>}
+                <div className="cf-property-links">
+                  {propertyLinks(item)}
                 </div>
-              ))}
-              {!visible.length && <Empty title="Sin contratos todavía" detail="Cree una cotización o inicie una venta desde esta ficha." />}
-            </div>
-            {c.notes && <p className="sl-note"><StickyNote size={14} /> {c.notes}</p>}
-            <section className="cf-notes">
-              <h4>Notas y contactos</h4>
-              {acc.salesEdit && <NoteForm id={c.id} />}
-              <ol className="sl-timeline">
-                {activity.slice(0, 3).map((a, i) => <li key={i}><span className="sl-status st-neutral">{a.kind}</span><p>{a.text}</p><small className="muted">{a.at ? date(a.at.slice(0, 10)) : ""}{a.by ? ` · ${a.by}` : ""}</small></li>)}
-                {!activity.length && <li className="muted">Sin actividad registrada.</li>}
-              </ol>
-              {activity.length > 3 && <button className="btn small ghost" onClick={() => setTab("Actividad")}>{`Ver toda la actividad (${activity.length})`}</button>}
-            </section>
-          </div>
-        )}
+              </div>
+            </li>)}</ul>
+          </section>
+          {acc.docs && <section className="cf-card">
+            <header><h3><FileText size={20} /> Contrato y documentos</h3></header>
+            <ul className="cf-documents">
+              <li><Link href={`/documento/?tipo=contrato&id=${k.id}`} target="_blank"><FileText size={19} /><span><b>Contrato de compraventa</b><small>{k.number}</small></span><ChevronRight size={16} /></Link></li>
+              {a && <>
+                <li><Link href={`/documento/?tipo=plan&id=${k.id}`} target="_blank"><CalendarDays size={19} /><span>Plan de pagos</span><ChevronRight size={16} /></Link></li>
+                <li><Link href={`/documento/?tipo=estado&id=${k.id}`} target="_blank"><Landmark size={19} /><span>Estado de cuenta</span><ChevronRight size={16} /></Link></li>
+                <li><button onClick={() => setDetails("receipts")}><ReceiptText size={19} /><span>Recibos</span><ChevronRight size={16} /></button></li>
+              </>}
+            </ul>
+            <button className="cf-link" onClick={() => setDetails("documents")}>Abrir archivo de documentos <ChevronRight size={16} /></button>
+          </section>}
+          {canOpenContract && <button className="cf-link cf-contract-link" onClick={() => openContract()}>Abrir contrato <ArrowUpRight size={15} /></button>}
+        </div>
+      </div> : <Empty title="Sin contratos todavía" />}
+      {acc.salesEdit && <button className="btn small ghost" onClick={() => setWizard(true)}><Plus size={15} /> Nueva venta</button>}
 
-        {tab === "Contratos" && (
-          <div className="sl-stack">
-            {visible.map((k) => (
-              <article key={k.id} className="inv-card">
-                <h4>{k.number} · {pname(k.project)} · {unitShort(k.id)} <SlStatus s={k.status} /></h4>
-                <dl className="inv-facts">
-                  <div><dt>Comprador en el contrato</dt><dd>{k.buyer}</dd></div>
-                  <div><dt>Precio</dt><dd>{fmt(k.price, k.currency)}</dd></div>
-                  <div><dt>Moneda</dt><dd>{k.currency}</dd></div>
-                  <div><dt>Cocheras</dt><dd>{k.parkings.join(", ") || "Sin cochera"}</dd></div>
-                  {k.adendas.length > 0 && <div><dt>Adendas</dt><dd>{k.adendas.map((a) => `${a.id} (${a.status.toLowerCase()})`).join(", ")}</dd></div>}
-                  {k.rescission && <div><dt>Rescisión</dt><dd>{k.rescission.id} · {k.rescission.status}</dd></div>}
-                </dl>
-                <div className="sl-inline">
-                  {k.status !== "Anulado" && k.status !== "Rescindido" && (
-                    <button className="btn small" onClick={() => openContract(k, !k.account)}><ArrowUpRight size={14} /> Abrir contrato</button>
-                  )}
-                  {acc.docs && <Link className="btn small ghost" href={`/documento/?tipo=contrato&id=${k.id}`} target="_blank"><FileText size={14} /> Documento</Link>}
-                </div>
-              </article>
-            ))}
-            {!visible.length && <Empty title="Sin contratos" />}
-          </div>
-        )}
-
-        {tab === "Finanzas" && acc.money && (
-          <div className="sl-stack">
-            <Totals totals={pf.totals} />
-            <div className="sl-inline">
-              {acc.docs && <Link className="btn small" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank"><FileText size={14} /> Estado de cuenta (imprimir / PDF)</Link>}
-              <button className="btn small ghost" onClick={() => csvDownload([["Contrato", "Unidad", "Moneda", "Precio", "Cobrado", "Saldo", "Vencido"], ...visible.filter((k) => k.account).map((k) => [k.number, unitShort(k.id), k.currency, k.price, k.account!.collected, k.account!.balance, k.overdue])], `estado-${c.id}.csv`)}>CSV</button>
-            </div>
-            <div className="sl-table-wrap">
-              <table className="sl-table">
-                <thead><tr><th>Contrato</th><th>Moneda</th><th className="r">Precio</th><th className="r">Cobrado</th><th className="r">Saldo</th><th className="r">Vencido</th><th>Próximo pago</th></tr></thead>
-                <tbody>
-                  {visible.filter((k) => k.account).map((k) => (
-                    <tr key={k.id}>
-                      <td data-label="Contrato">{k.number}<br /><small className="muted">{unitShort(k.id)}</small></td>
-                      <td data-label="Moneda">{k.currency}</td>
-                      <td className="r" data-label="Precio">{fmt(k.price, k.currency)}</td>
-                      <td className="r" data-label="Cobrado">{fmt(k.account!.collected, k.currency)}</td>
-                      <td className="r" data-label="Saldo">{fmt(k.account!.balance, k.currency)}</td>
-                      <td className={`r ${k.overdue > 0 ? "ovd" : ""}`} data-label="Vencido">{fmt(k.overdue, k.currency)}</td>
-                      <td data-label="Próximo pago">{k.account!.next ? `${date(k.account!.next.due)} · ${fmt(k.account!.next.remaining, k.currency)}` : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="muted small">Contratos sin firmar no figuran: no son cuenta por cobrar. Cada contrato conserva su propio plan y estado de cuenta.</p>
-          </div>
-        )}
-
-        {tab === "Cobros" && acc.money && (
-          <div className="sl-stack">
-            {acc.moneyEdit && visible.some((k) => k.account) && <button className="btn small primary" onClick={() => setPaying(true)}><Wallet size={14} /> Registrar cobro</button>}
-            <PaymentList ids={visible.map((k) => k.id)} />
-            <Receipts list={pf.receipts.filter((r) => !r.paymentId)} contracts={visible} />
-          </div>
-        )}
-
-        {tab === "Documentos" && (
-          <ul className="sl-docs">
-            {acc.docs ? (
-              <>
-                {visible.map((k) => (
-                  <li key={k.id}>
-                    <FileText size={15} /> <span>{k.number} · {unitShort(k.id)}</span>
-                    <Link href={`/documento/?tipo=contrato&id=${k.id}`} target="_blank">Contrato</Link>
-                    {k.account && <Link href={`/documento/?tipo=plan&id=${k.id}`} target="_blank">Plan de pagos</Link>}
-                    {k.account && acc.money && <Link href={`/documento/?tipo=estado&id=${k.id}`} target="_blank">Estado de cuenta</Link>}
-                    {k.adendas.filter((a) => a.status === "Aprobada").map((a) => <Link key={a.id} href={`/documento/?tipo=adenda&id=${a.id}`} target="_blank">Adenda {a.id}</Link>)}
-                  </li>
-                ))}
-
-                {!visible.length && !quotes.length && <li className="muted">Sin documentos.</li>}
-              </>
-            ) : (
-              <li className="muted">Su perfil no abre documentos sensibles.</li>
-            )}
-            {acc.quotes && quotes.map((q) => (
-              <li key={q.id}><FileText size={15} /> <span>Cotización {q.id} · {unitShort(q.unitId)}</span><Link href={`/documento/?tipo=cotizacion&id=${q.id}`} target="_blank">Ver / PDF</Link></li>
-            ))}
-          </ul>
-        )}
-
-        {tab === "Actividad" && (
-          <div className="sl-stack">
-            {acc.salesEdit && <NoteForm id={c.id} />}
-            <ol className="sl-timeline">
-              {activity.map((a, i) => (
-                <li key={i}>
-                  <span className="sl-status st-neutral">{a.kind}</span>
-                  <p>{a.text}</p>
-                  <small className="muted">{a.at ? date(a.at.slice(0, 10)) : ""}{a.by ? ` · ${a.by}` : ""}</small>
-                </li>
-              ))}
-              {!activity.length && <li className="muted">Sin actividad registrada.</li>}
-            </ol>
-          </div>
-        )}
-      </div>
-
-      {open && !open.draft && <CustomerPanel key={open.id} id={open.id} onClose={() => setOpen(null)} />}
-      {open && open.draft && <DraftPanel id={open.id} onClose={() => setOpen(null)} onSigned={(x) => setOpen({ id: x, draft: false })} />}
-      {wizard && (
-        <Drawer open wide eyebrow="NUEVA VENTA" title={`Venta para ${c.name}`} onClose={() => setWizard(false)}>
-          <SaleWizard start={{ clientId: c.id }} onCancel={() => setWizard(false)} onDone={() => setWizard(false)} />
-        </Drawer>
-      )}
-      {paying && (
-        <Drawer open title={`Cobro de ${c.name}`} eyebrow="COBRANZAS" onClose={() => setPaying(false)}>
-          <PaymentForm clientId={c.id} onDone={() => setPaying(false)} />
-        </Drawer>
-      )}
-      {quoting && (
-        <Drawer open wide eyebrow="COTIZACIÓN" title={`Cotización para ${c.name}`} onClose={() => setQuoting(false)}>
-          <QuoteForm clientId={c.id} onDone={() => setQuoting(false)} onCancel={() => setQuoting(false)} />
-        </Drawer>
-      )}
+      {open && !open.draft && <CustomerPanel key={open.id} id={open.id} initialFullPlan={open.full} onClose={() => setOpen(null)} />}
+      {open && open.draft && <DraftPanel id={open.id} onClose={() => setOpen(null)} onSigned={(id) => setOpen({ id, draft: false })} />}
+      {wizard && acc.salesEdit && <Drawer open wide eyebrow="NUEVA VENTA" title={`Venta para ${c.name}`} onClose={() => setWizard(false)}><SaleWizard start={{ clientId: c.id }} onCancel={() => setWizard(false)} onDone={() => setWizard(false)} /></Drawer>}
+      {paying && acc.money && acc.moneyEdit && <Drawer open title={`Cobro de ${c.name}`} eyebrow="COBRANZAS" onClose={() => setPaying(null)}><PaymentForm contractId={paying.id} initialTarget={paying.target} clientId={c.id} onDone={() => setPaying(null)} /></Drawer>}
+      {details === "receipts" && acc.money && k && <Drawer open wide title="Historial de cobros" onClose={() => setDetails(null)}>
+        <PaymentList ids={[k.id]} />
+        {(!contractPayments.length || selectedReceipts.length > 0) && <Receipts list={selectedReceipts} contracts={[k]} />}
+      </Drawer>}
+      {details === "documents" && acc.docs && k && <Drawer open title="Contrato y documentos" onClose={() => setDetails(null)}>
+        <ul className="sl-docs">
+          {visible.map((item) => <li key={item.id}><FileText size={16} /><span>{item.number} · {unitShort(item.id)}</span><Link href={`/documento/?tipo=contrato&id=${item.id}`} target="_blank">Contrato</Link>
+            {item.account && acc.money && <Link href={`/documento/?tipo=plan&id=${item.id}`} target="_blank">Plan de pagos</Link>}
+            {item.adendas.filter((a) => a.status === "Aprobada").map((a) => <Link key={a.id} href={`/documento/?tipo=adenda&id=${a.id}`} target="_blank">Adenda {a.id}</Link>)}
+          </li>)}
+        </ul>
+        {a && <div className="sl-inline">
+          <Link className="btn small" href={`/documento/?tipo=estado-cliente&id=${c.id}`} target="_blank">Estado de cuenta (imprimir / PDF)</Link>
+          <button className="btn small ghost" onClick={() => csvDownload([["Contrato", "Unidad", "Moneda", "Precio", "Cobrado", "Saldo", "Vencido"], ...visible.flatMap((item) => item.account ? [[item.number, unitShort(item.id), item.currency, item.price, item.account.collected, item.account.balance, item.overdue]] : [])], `estado-${c.id}.csv`)}>CSV</button>
+        </div>}
+      </Drawer>}
     </Drawer>
   );
-
-  function Totals({ totals }: { totals: ReturnType<typeof clientPortfolio>["totals"] }) {
-    return (
-      <div className="sl-totals-cur">
-        {totals.map((t) => (
-          <dl key={t.currency} className="inv-money">
-            <div><dt>Contratado · {t.currency}</dt><dd>{fmt(t.price, t.currency)}</dd></div>
-            <div><dt>Cobrado</dt><dd>{fmt(t.collected, t.currency)}</dd></div>
-            <div><dt>Saldo</dt><dd>{fmt(t.balance, t.currency)}</dd></div>
-            <div className={t.overdue > 0 ? "pending" : ""}><dt>Vencido</dt><dd>{fmt(t.overdue, t.currency)}</dd></div>
-            <div><dt>Próximo vencimiento</dt><dd>{t.next ? `${date(t.next.due)} · ${fmt(t.next.remaining, t.currency)}` : "—"}</dd></div>
-            <div><dt>Último cobro</dt><dd>{(() => { const l = lastBy(t.currency); return l ? `${date(l.date)} · ${fmt(l.amount, l.currency)}` : t.collected > 0 ? "previo a la carga del sistema" : "—"; })()}</dd></div>
-          </dl>
-        ))}
-      </div>
-    );
-  }
 }
 
 function Receipts({ list, contracts }: { list: ReturnType<typeof clientPortfolio>["receipts"]; contracts: ReturnType<typeof clientPortfolio>["contracts"] }) {
@@ -283,7 +208,6 @@ function Receipts({ list, contracts }: { list: ReturnType<typeof clientPortfolio
   setCurrencyView(null);
   const rows = installmentList(state);
   setCurrencyView(prev);
-  const cmap = contractClientOf(state);
   if (!list.length) return <Empty title="Sin cobros registrados" detail="Los anticipos cobrados en la firma figuran en el contrato." />;
   return (
     <div className="sl-table-wrap">
@@ -296,7 +220,7 @@ function Receipts({ list, contracts }: { list: ReturnType<typeof clientPortfolio
             return (
               <tr key={r.id}>
                 <td data-label="Fecha">{date(r.date)}</td>
-                <td data-label="Contrato">{k?.number ?? "—"}{k && !cmap[k.id] ? "" : ""}</td>
+                <td data-label="Contrato">{k?.number ?? "—"}</td>
                 <td data-label="Pago">{i?.label ?? "Cuota"}</td>
                 <td className="r" data-label="Monto">{k ? fmt(r.amount, k.currency) : r.amount}</td>
                 <td data-label="Medio">{r.method} · {r.reference}</td>
@@ -310,28 +234,13 @@ function Receipts({ list, contracts }: { list: ReturnType<typeof clientPortfolio
   );
 }
 
-function NoteForm({ id }: { id: string }) {
-  const { act } = useApp();
-  const [text, setText] = useState("");
-  const [kind, setKind] = useState<"Nota" | "Llamada" | "Visita" | "WhatsApp" | "Correo">("Llamada");
-  return (
-    <form className="sl-noteform" onSubmit={(e) => { e.preventDefault(); if (act({ type: "client-note", id, text, kind })) setText(""); }}>
-      <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Tipo de contacto">
-        {["Llamada", "Visita", "WhatsApp", "Correo", "Nota"].map((k) => <option key={k}>{k}</option>)}
-      </select>
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Qué se conversó, próximos pasos…" aria-label="Nota" />
-      <button className="btn small primary" disabled={!text.trim()}>Agregar</button>
-    </form>
-  );
-}
-
 export function ClientEdit({ c, onDone }: { c: Client; onDone: () => void }) {
   const { act } = useApp();
   const [f, setF] = useState<Partial<Client>>({ kind: c.kind, name: c.name, doc: c.doc, phone: c.phone, whatsapp: c.whatsapp, email: c.email, address: c.address, seller: c.seller, notes: c.notes });
   const set = (p: Partial<Client>) => setF({ ...f, ...p });
   return (
     <form className="sl-grid sl-edit" onSubmit={(e) => { e.preventDefault(); if (act({ type: "client-update", id: c.id, patch: f })) onDone(); }}>
-      <label>Tipo<select value={f.kind} onChange={(e) => set({ kind: e.target.value as Client["kind"] })}><option>Persona</option><option>Empresa</option></select></label>
+      <label>Tipo<select value={f.kind} onChange={(e) => set({ kind: e.target.value as Client["kind"] })}><option value="Persona">Persona</option><option value="Empresa">Empresa</option></select></label>
       <label className="span2">{f.kind === "Empresa" ? "Razón social" : "Nombre y apellido"}<input value={f.name ?? ""} onChange={(e) => set({ name: e.target.value })} required /></label>
       <label>Documento<input value={f.doc ?? ""} onChange={(e) => set({ doc: e.target.value })} /></label>
       <label>Teléfono<input type="tel" value={f.phone ?? ""} onChange={(e) => set({ phone: e.target.value })} /></label>

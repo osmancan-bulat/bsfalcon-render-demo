@@ -8,6 +8,7 @@ import {
   randomId, generatePassword, roleLabel, effectivePermissions, can as canFn, canSection as canSectionFn, checkAction as checkActionFn,
   type SecurityStore, type User, type RoleId, type ModuleId, type Level, type DocEvent, type Permissions, type Flags, type SecuritySettings,
 } from "@/lib/security";
+import { DEMO_LOGIN_ENABLED, DEMO_LOGIN_USER } from "@/lib/demo-login";
 
 const STORE = "capitel-seguridad-v1";
 const SESSION = "capitel-sesion-v1";
@@ -117,7 +118,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Carga inicial y sincronización con otras pestañas
   useEffect(() => {
-    const s = sanitizeStore(readJSON<SecurityStore>(STORE));
+    const saved = sanitizeStore(readJSON<SecurityStore>(STORE));
+    const s = DEMO_LOGIN_ENABLED && saved.users.length === 0 ? { ...saved, users: [DEMO_LOGIN_USER] } : saved;
+    if (DEMO_LOGIN_ENABLED && saved.users.length === 0) writeJSON(STORE, s);
     storeRef.current = s;
     setStoreState(s);
     const sess = readJSON<Session>(SESSION);
@@ -215,8 +218,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     perms,
     notice,
     pendingTotp: !!pending,
-    tourAllowed: tourOpen(store.users),
+    tourAllowed: !DEMO_LOGIN_ENABLED && tourOpen(store.users),
     async startTour(role) {
+      if (DEMO_LOGIN_ENABLED) return "Ingrese con el usuario y la contraseña de la demostración.";
       if (!tourOpen(storeRef.current.users)) return "El sistema ya fue configurado; el modo de presentación está cerrado. Ingrese con usuario y contraseña.";
       const s0 = storeRef.current;
       let u = s0.users.find((x) => x.role === role);
@@ -231,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     },
     async setupAdmin(r, samples = []) {
+      if (DEMO_LOGIN_ENABLED) return "La cuenta de la demostración ya está preparada.";
       if (!tourOpen(storeRef.current.users)) return "La configuración inicial ya fue realizada.";
       const name = r.name.trim(), username = r.username.trim(), email = r.email.trim();
       if (!name || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return "Ingrese nombre y un usuario válido (3–32 caracteres; letras, números, . _ -).";

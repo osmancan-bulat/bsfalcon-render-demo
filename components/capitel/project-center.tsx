@@ -9,7 +9,7 @@ import { MapPin, Pencil, Building2, FilePlus2, Wallet, ChevronRight, ShieldCheck
 import { useApp } from "../enterprise/context";
 import { useViewer } from "../security/use-viewer";
 import { projects } from "@/lib/enterprise";
-import { date, moneyIn } from "@/lib/data";
+import { date, moneyIn, SNAPSHOT } from "@/lib/data";
 import { profileOf, mediaById, profileChecklist, type MediaRef } from "@/lib/project-profile";
 import { centerAccess, visibleTabs, commercial, projectFinance, projectWorks, projectObligations, projectInventory, UNIT_STATUSES, canSeeProject } from "@/lib/project-center";
 import MediaViewer, { MediaImg } from "./media-viewer";
@@ -172,7 +172,7 @@ function Resumen({ projectId, x, onPlan }: TabProps & { onPlan: (items: MediaRef
           ))}
           {x.clients && <li><span>Contratos en firma</span><b>{c.signing.length}</b><small>{c.clients.length} contratos firmados</small></li>}
           {x.certs && <li><span>Pendientes de aprobación</span><b>{pendingReq.length}</b><small>certificados y compras</small></li>}
-          {ob.dues.length > 0 && <li><span>Obligaciones del proyecto</span><b>{ob.dues.length}</b><small>{ob.dues.filter((d) => d.due < "2026-11-15").length} vencidas</small></li>}
+          {ob.dues.length > 0 && <li><span>Obligaciones del proyecto</span><b>{ob.dues.length}</b><small>{ob.dues.filter((d) => d.due < SNAPSHOT).length} vencidas</small></li>}
         </ul>
       </section>
       {pr.typologies.length > 0 && (
@@ -384,7 +384,7 @@ function Documentos({ projectId, x }: TabProps) {
         <header><div><h2>Obligaciones del proyecto</h2><small>Impuestos, proveedores, contratos y recordatorios que usted puede ver</small></div><Link className="pg-link" href="/vencimientos/">Vencimientos <ChevronRight size={14} /></Link></header>
         <ul className="pg-list pgm-wrap">
           {ob.dues.map((d) => (
-            <li key={d.id}><Link href={d.href}><span className={`pg-date ${d.due < "2026-11-15" ? "bad" : ""}`}>{dayMonth(d.due)}</span><span><b>{d.title}</b><small>{d.cat} · {d.owner}</small></span>{d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}</Link></li>
+            <li key={d.id}><Link href={d.href}><span className={`pg-date ${d.due < SNAPSHOT ? "bad" : ""}`}>{dayMonth(d.due)}</span><span><b>{d.title}</b><small>{d.cat} · {d.owner}</small></span>{d.amount && d.currency ? <em>{moneyIn(d.amount, d.currency)}</em> : <em className="muted">—</em>}</Link></li>
           ))}
           {ob.dues.length === 0 && <li className="pg-empty">Sin obligaciones pendientes visibles para su usuario.</li>}
         </ul>

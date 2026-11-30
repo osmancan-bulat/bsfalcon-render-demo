@@ -4,7 +4,8 @@
 // Las expensas del consorcio están SEPARADAS de las cuotas de compraventa: nunca se suman ni se compensan.
 // Montos en guaraníes (PYG). No se envían avisos externos.
 
-export const BUILDING_SNAPSHOT = "2026-11-15";
+import { operatingDay as BUILDING_SNAPSHOT } from "./operating-clock.ts";
+export { BUILDING_SNAPSHOT };
 export type BUnit = {
   /** Id de la unidad del catálogo (luzzo-12). */
   unitId: string;
@@ -32,7 +33,7 @@ export type BProvider = { id: string; name: string; service: string; contractEnd
 export type Service = { id: string; building: string; name: string; provider: string; account: string; due: string; amount: number; status: "Pendiente" | "Pagado" };
 export type Booking = { id: string; building: string; amenity: string; unitId: string; date: string; slot: string; status: "Confirmada" | "Cancelada" };
 export type BDoc = { id: string; building: string; title: string; kind: string; date: string; status: string };
-export type Building = { id: string; project: string; name: string; status: string; feePerM2: number; units: number };
+export type Building = { id: string; project: string; name: string; status: string; feePerM2: number; units: number; openingBalance?: number };
 export type BuildingState = {
   buildings: Building[];
   bunits: BUnit[];
@@ -170,7 +171,18 @@ export function buildingSummary(s: BuildingState, building: string, today = BUIL
   };
 }
 
+/** Saldo registrado del consorcio; nunca usa cuentas ni movimientos de la desarrolladora. */
+export function buildingCash(s: BuildingState, building: string) {
+  const opening = s.buildings.find((x) => x.id === building)?.openingBalance ?? 0;
+  const collected = s.payments.filter((p) => s.fees.some((f) => f.id === p.feeId && f.building === building)).reduce((n, p) => n + p.amount, 0);
+  const expenses = s.expenses.filter((e) => e.building === building && e.paid).reduce((n, e) => n + e.amount, 0);
+  const services = s.services.filter((v) => v.building === building && v.status === "Pagado").reduce((n, v) => n + v.amount, 0);
+  return r2(opening + collected - expenses - services);
+}
+
 export type BuildingAction =
+  | { type: "bld-opening"; building: string; amount: number }
+  | { type: "bld-unit-contact"; unitId: string; phone: string }
   | { type: "bld-fee-generate"; building: string; period: string; due: string }
   | { type: "bld-fee-pay"; feeId: string; amount: number; date: string; method: string }
   | { type: "bld-expense"; record: Omit<CommonExpense, "id"> }
@@ -201,6 +213,19 @@ export function applyBuilding(s: BuildingState, a: BuildingAction, delivered: (u
     if (!b) throw Error("Edificio no encontrado.");
     return b;
   };
+  if (a.type === "bld-opening") {
+    const b = bld(a.building);
+    if (b.openingBalance !== undefined) throw Error("El saldo de apertura ya fue registrado.");
+    if (!Number.isSafeInteger(a.amount) || a.amount < 0) throw Error("El saldo de apertura debe ser un importe válido en guaraníes.");
+    return { next: { ...s, buildings: s.buildings.map((x) => x.id === b.id ? { ...x, openingBalance: a.amount } : x) }, message: `Saldo de apertura del edificio: ${gs(a.amount)}`, entity: b.id };
+  }
+  if (a.type === "bld-unit-contact") {
+    const unit = s.bunits.find((u) => u.unitId === a.unitId);
+    if (!unit) throw Error("Unidad no encontrada.");
+    const phone = a.phone.trim();
+    if (phone && !/^\+?[0-9 ()-]{7,24}$/.test(phone)) throw Error("Número de teléfono no válido.");
+    return { next: { ...s, bunits: s.bunits.map((u) => u.unitId === a.unitId ? { ...u, phone } : u) }, message: `Contacto actualizado: Depto. ${unit.label}`, entity: unit.unitId };
+  }
   if (a.type === "bld-fee-generate") {
     const b = bld(a.building);
     if (!/^\d{4}-\d{2}$/.test(a.period)) throw Error("Período no válido (AAAA-MM).");

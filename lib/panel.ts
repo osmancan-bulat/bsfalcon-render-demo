@@ -5,7 +5,6 @@
 import { isCompanyPayable } from "./vencimientos.ts";
 import {
   SNAPSHOT,
-  MONTH_START,
   summary,
   paymentRows,
   customerList,
@@ -18,7 +17,7 @@ import {
 } from "./enterprise.ts";
 import { financialReport, salesReport } from "./reports.ts";
 import { budgetReport } from "./falcon-reports.ts";
-import { dueItems, dayDiff, totalsByCurrency, type DueItem, type DueCategory } from "./vencimientos.ts";
+import { isDueAlert, dueItems, dayDiff, totalsByCurrency, type DueItem, type DueCategory } from "./vencimientos.ts";
 import { currencyView, setCurrencyView, curOf, type Currency } from "./currency.ts";
 import { units } from "./units.ts";
 import { canSeeDue, type Viewer } from "./access.ts";
@@ -27,7 +26,7 @@ import { reservedUnits, isLandownerUnit, reservationsOf, parkingsOf, parkingHeld
 import { reservationHolds, reservationStatus } from "./inventory-model.ts";
 
 /** Fecha del escenario de la demo (no es la fecha real de hoy). */
-export const DEMO_DATE = SNAPSHOT;
+export { SNAPSHOT as DEMO_DATE };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const sum = <T>(xs: T[], f: (x: T) => number) => r2(xs.reduce((a, x) => a + f(x), 0));
@@ -69,7 +68,7 @@ export function projectInventory(s: EnterpriseState, project: string) {
     const drafts = new Set((s.drafts ?? []).map((d) => d.id));
     const barter = new Set(s.barters.map((b) => b.unitId));
     const reserved = new Set(reservedUnits(s, project));
-    const late = new Set(paymentRows(s).filter((r) => r.project === project && r.remaining > 0 && r.due < DEMO_DATE).map((r) => r.customerId));
+    const late = new Set(paymentRows(s).filter((r) => r.project === project && r.remaining > 0 && r.due < SNAPSHOT).map((r) => r.customerId));
     const res = new Map(reservationsOf(s).filter((r) => r.project === project && reservationHolds(r)).map((r) => [r.unitId, r]));
     const pks = parkingsOf(s).filter((p) => p.project === project && !p.archived);
     const statusOf = (id: string): UnitStatus =>
@@ -148,10 +147,10 @@ export type CurrencySummary = {
 export function currencySummary(s: EnterpriseState, c: Currency, project = "all"): CurrencySummary {
   return withView(c, () => {
     const all = financialReport(s, { project });
-    const month = financialReport(s, { project, from: MONTH_START, to: DEMO_DATE });
+    const month = financialReport(s, { project, from: `${SNAPSHOT.slice(0, 7)}-01`, to: SNAPSHOT });
     const rows = paymentRows(s).filter((r) => project === "all" || r.project === project);
-    const overdueRows = rows.filter((r) => r.remaining > 0 && r.due < DEMO_DATE);
-    const monthRows = rows.filter((r) => monthOf(r.due) === monthOf(DEMO_DATE));
+    const overdueRows = rows.filter((r) => r.remaining > 0 && r.due < SNAPSHOT);
+    const monthRows = rows.filter((r) => monthOf(r.due) === monthOf(SNAPSHOT));
     return {
       currency: c,
       contracts: customerList(s).filter((x) => project === "all" || x.project === project).length,
@@ -184,19 +183,19 @@ export type SeriesPoint = {
 
 export function collectionSeries(s: EnterpriseState, c: Currency, back = 6, ahead = 6): { points: SeriesPoint[]; overdue: number } {
   return withView(c, () => {
-    const now = monthOf(DEMO_DATE);
+    const now = monthOf(SNAPSHOT);
     const open = paymentRows(s).filter((r) => r.remaining > 0);
     const points: SeriesPoint[] = [];
     for (let i = -(back - 1); i <= ahead; i++) {
       const m = addMonths(now, i);
       const past = i <= 0;
       const actual = past
-        ? financialReport(s, { project: "all", from: `${m}-01`, to: i === 0 ? DEMO_DATE : lastDay(m) }).inflow
+        ? financialReport(s, { project: "all", from: `${m}-01`, to: i === 0 ? SNAPSHOT : lastDay(m) }).inflow
         : null;
-      const expected = i >= 0 ? sum(open.filter((r) => monthOf(r.due) === m && r.due >= DEMO_DATE), (r) => r.remaining) : null;
+      const expected = i >= 0 ? sum(open.filter((r) => monthOf(r.due) === m && r.due >= SNAPSHOT), (r) => r.remaining) : null;
       points.push({ month: m, actual, expected, current: i === 0 });
     }
-    return { points, overdue: sum(open.filter((r) => r.due < DEMO_DATE), (r) => r.remaining) };
+    return { points, overdue: sum(open.filter((r) => r.due < SNAPSHOT), (r) => r.remaining) };
   });
 }
 
@@ -233,13 +232,13 @@ export type DueScope = { viewer?: Viewer; project?: string };
 const inScopeDue = (d: DueItem, o: DueScope) =>
   (o.viewer === undefined || canSeeDue(o.viewer, d)) && (!o.project || o.project === "all" || !d.project || d.project === o.project);
 
-export function spaceDues(s: EnterpriseState, space: Space, o: DueScope = {}, horizon = 120): DueItem[] {
-  return withView(null, () => dueItems(s, horizon)).filter((d) => inSpace(d, space) && inScopeDue(d, o));
+export function spaceDues(s: EnterpriseState, space: Space | "all", o: DueScope = {}, horizon = 120, includeCompleted = false): DueItem[] {
+  return withView(null, () => dueItems(s, horizon, includeCompleted)).filter((d) => (space === "all" || inSpace(d, space)) && inScopeDue(d, o));
 }
 
 /** Ventanas sin superposición (las mismas del Centro de Vencimientos): vencidos · hoy · días 1 a 7 · días 8 a 30. */
 export type DueWindow = "vencidos" | "hoy" | "7" | "30";
-export function inWindow(d: Pick<DueItem, "due">, w: DueWindow, today = DEMO_DATE) {
+export function inWindow(d: Pick<DueItem, "due">, w: DueWindow, today = SNAPSHOT) {
   const n = dayDiff(d.due, today);
   if (w === "vencidos") return n < 0;
   if (w === "hoy") return n === 0;
@@ -254,13 +253,13 @@ export const WINDOWS: { id: DueWindow; label: string; hint: string; bucket: stri
 ];
 
 /** Contadores de aviso por espacio (mismo criterio en todas las pantallas). */
-export function spaceCounts(s: EnterpriseState, space: Space, o: DueScope = {}) {
+export function spaceCounts(s: EnterpriseState, space: Space | "all", o: DueScope = {}) {
   const xs = spaceDues(s, space, o).filter((d) => !d.done);
   return {
     overdue: xs.filter((d) => inWindow(d, "vencidos")).length,
     today: xs.filter((d) => inWindow(d, "hoy")).length,
     /** Avisos activos: vencidos + los que entraron en su período de aviso. */
-    alerts: xs.filter((d) => dayDiff(d.due, DEMO_DATE) <= d.lead).length,
+    alerts: xs.filter((d) => isDueAlert(d)).length,
   };
 }
 

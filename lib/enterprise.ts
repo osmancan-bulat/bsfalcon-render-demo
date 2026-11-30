@@ -104,6 +104,8 @@ import { SEED_ACCOUNTS, DEFAULT_TREASURY_POLICY, monthOf, type CashAccount, type
 import { SEED_BUDGET, suggestLine, type BudgetLine } from "./budget.ts";
 import { applyAftersales, seedAftersales, type AftersalesAction, type AftersalesState } from "./aftersales.ts";
 /** Ay başı: bu tarihten önceki tahsilatlar demo açılış kasasına dahildir. */
+import { isReminderTime, REMINDER_LEADS, REMINDER_REPEATS, nextReminderDate, type ReminderRepeat } from "./reminder-schedule.ts";
+import { SCENARIO_DAY, SCENARIO_TIME } from "./operating-clock.ts";
 export const MONTH_START = "2026-11-01";
 export { projects, customers, installments, workItems, documents, SNAPSHOT };
 export type ContractStatus =
@@ -207,6 +209,10 @@ export type Reminder = {
   done: boolean;
   /** Sorumlu kişi veya ekip (demo: kurgusal adlar ve ekip adları; kullanıcı hesabı değildir). */
   owner?: string;
+  time?: string;
+  repeat?: ReminderRepeat;
+  lead?: number;
+  anchorDay?: number;
 };
 export type EnterpriseState = {
   /** İmzası tamamlanmamış sözleşmeler: konutu bloke eder, finansal etkisi yoktur. */
@@ -538,7 +544,8 @@ export type Action =
   | { type: "barter"; record: Barter }
   | { type: "barter-progress"; id: string; progress: number; transfer: string }
   | { type: "reminder"; record: Reminder }
-  | { type: "reminder-done"; id: string }
+  | { type: "reminder-done"; id: string; complete?: true }
+  | { type: "reminder-update"; id: string; patch: Pick<Reminder, "title" | "due" | "time" | "repeat" | "owner" | "lead"> }
   | { type: "deposit-receipt"; id: string; amount: number }
   | {
       type: "receipt";
@@ -919,7 +926,7 @@ export function reservationsOf(s: EnterpriseState): Reservation[] {
         customer: migrated ? { name: "Cliente sin registrar (migrada)" } : { name: seed!.name, phone: seed!.phone },
         seller: { id: "demo", name: migrated ? "Sin dato (versión anterior)" : seed!.seller },
         createdAt: migrated ? DEMO_NOW : seed!.created,
-        expiresAt: migrated ? addHours(DEMO_NOW, DEFAULT_INVENTORY_SETTINGS.reservationHours) : addHours(DEMO_NOW, seed!.hours),
+        expiresAt: migrated ? addHours(DEMO_NOW, DEFAULT_INVENTORY_SETTINGS.reservationHours) : addHours(SCENARIO_TIME, seed!.hours),
         price: u?.listPrice,
         currency: u?.currency ?? "USD",
         status: "Activa",
@@ -1530,7 +1537,7 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     if (!inScope(c.project) || !inView(cur)) continue;
     const later = s.depositPayments.filter((p) => p.customerId === c.id && !p.reversal).reduce((a, p) => a + p.amount, 0);
     const atSign = r2(c.deposit - later);
-    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SNAPSHOT, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma", account: accId(s, undefined, cur), contractId: c.id });
+    if (atSign) out.push({ id: `PES-${c.id}`, date: c.depositDate ?? SCENARIO_DAY, type: "Anticipo", description: c.name, project: c.project, currency: cur, amount: atSign, reference: "Anticipo cobrado en la firma", account: accId(s, undefined, cur), contractId: c.id });
   }
   for (const r of rescissionsOf(s)) {
     if (!r.refund || !inScope(r.project) || !inView(r.snapshot.currency) || !r.refund.amount) continue;
@@ -1807,7 +1814,7 @@ export function applyAction(
     entity = r.entity;
     project = "luzzo";
     message = r.message;
-  } else if (action.type === "tax-create" || action.type === "tax-done" || action.type === "due-meta") {
+  } else if (action.type === "tax-create" || action.type === "tax-final" || action.type === "tax-update" || action.type === "tax-done" || action.type === "due-meta") {
     const r = applyTax(s.taxes ?? seedTaxes, action as TaxAction);
     next.taxes = r.next;
     entity = r.entity;
@@ -1815,7 +1822,9 @@ export function applyAction(
     if (action.type === "tax-done") {
       // El pago del impuesto sale de una cuenta, una sola vez (la obligación ya no puede marcarse de nuevo).
       const t = (s.taxes ?? seedTaxes).items.find((x) => x.id === action.id)!;
-      const amount = action.amount ?? t.amount ?? 0;
+      const amount = action.amount ?? t.final ?? t.amount ?? 0;
+      if ((t.currency ?? "PYG") !== "PYG") throw Error("Este pago no se puede registrar en una cuenta PYG; se requiere un flujo para otra moneda.");
+      if (t.final !== undefined && amount !== t.final) throw Error("El monto pagado debe coincidir con la deuda tributaria confirmada.");
       const pd = action.date ?? SNAPSHOT;
       if (!Number.isFinite(amount) || amount < 0 || !Number.isInteger(amount)) throw Error("Monto pagado en guaraníes, entero y no negativo.");
       if (!isoDay(pd) || pd > SNAPSHOT) throw Error("La fecha del pago no puede ser futura.");
@@ -2045,16 +2054,40 @@ export function applyAction(
       s.reminders.some((v) => v.id === r.id)
     )
       throw Error("Se requieren el título y la fecha del recordatorio.");
-    next.reminders = [r, ...s.reminders]; // en yeni hatırlatma başta
+    if (r.time !== undefined && !isReminderTime(r.time)) throw Error("Hora no válida.");
+    if (r.repeat !== undefined && !REMINDER_REPEATS.includes(r.repeat)) throw Error("Frecuencia no válida.");
+    if (r.lead !== undefined && !REMINDER_LEADS.some((lead) => lead === r.lead)) throw Error("Anticipación no válida.");
+    next.reminders = [{ ...r, title: r.title.trim(), owner: r.owner?.trim() || undefined }, ...s.reminders];
     entity = r.id;
     project = r.project;
     message = "Recordatorio creado";
+  } else if (action.type === "reminder-update") {
+    const r = s.reminders.find((v) => v.id === action.id);
+    if (!r || r.done || (s.taxes ?? seedTaxes).meta[`REM:${r.id}`]?.done) throw Error("El recordatorio no se puede editar.");
+    const p = action.patch;
+    if (!p.title.trim() || !isIsoDate(p.due) || (p.time !== undefined && !isReminderTime(p.time)) ||
+      (p.repeat !== undefined && !REMINDER_REPEATS.includes(p.repeat)) ||
+      (p.lead !== undefined && !REMINDER_LEADS.some((lead) => lead === p.lead))) throw Error("Datos del recordatorio no válidos.");
+    next.reminders = s.reminders.map((v) => v.id === r.id ? { ...v, ...p, title: p.title.trim(), owner: p.owner?.trim() || undefined, anchorDay: Number(p.due.slice(8)) } : v);
+    next.taxes = { ...(s.taxes ?? seedTaxes), meta: { ...(s.taxes ?? seedTaxes).meta, [`REM:${r.id}`]: {} } };
+    entity = r.id;
+    project = r.project;
+    message = "Recordatorio actualizado";
   } else if (action.type === "reminder-done") {
     const r = s.reminders.find((r) => r.id === action.id);
     if (!r) throw Error("Recordatorio no encontrado.");
-    next.reminders = s.reminders.map((r) =>
-      r.id === action.id ? { ...r, done: !r.done } : r,
-    );
+    const meta = (s.taxes ?? seedTaxes).meta[`REM:${r.id}`];
+    if (action.complete && (r.done || meta?.done)) throw Error("El recordatorio ya está completado.");
+    next.reminders = s.reminders.map((item) => item.id === r.id ? { ...item, done: action.complete || !item.done } : item);
+    if (action.complete && r.repeat && r.repeat !== "none") {
+      const due = meta?.due ?? r.due;
+      const anchorDay = meta?.due ? Number(due.slice(8)) : r.anchorDay ?? Number(due.slice(8));
+      const nextDue = nextReminderDate(due, r.repeat, anchorDay, SNAPSHOT);
+      next.reminders = [{
+        ...r, id: id(), due: nextDue, done: false, anchorDay,
+        owner: meta?.owner ?? r.owner, lead: meta?.lead ?? r.lead,
+      }, ...next.reminders];
+    }
     entity = r.id;
     project = r.project;
     message = "Estado del recordatorio actualizado";

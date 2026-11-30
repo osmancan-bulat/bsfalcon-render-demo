@@ -27,7 +27,7 @@ import {
   type RequestRecord,
   paidDate,
 } from "@/lib/enterprise";
-import { money, moneyIn, date } from "@/lib/data";
+import { money, moneyIn, date, SNAPSHOT } from "@/lib/data";
 import { accountsOf, accountBalance } from "@/lib/enterprise";
 import { curOf } from "@/lib/currency";
 import { csvDownload } from "@/lib/export";
@@ -352,7 +352,7 @@ export function RequestFields({ record }: { record?: RequestRecord }) {
           name="due"
           type="date"
           defaultValue={record?.due ?? "2026-11-25"}
-          min="2026-11-15"
+          min={SNAPSHOT}
           required
         />
       </label>

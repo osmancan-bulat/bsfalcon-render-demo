@@ -84,7 +84,7 @@ export default function ClientsView() {
                   <td data-label="Cliente">
                     <span className="sl-who">{c.kind === "Empresa" ? <Building2 size={16} /> : <UserRound size={16} />}<span><b>{c.name}</b><small>{c.id}{c.doc ? ` · ${c.doc}` : ""}</small></span></span>
                   </td>
-                  <td data-label="Contacto">{c.phone ?? c.email ?? <span className="muted">—</span>}</td>
+                  <td data-label="Contacto">{c.phone ?? <span className="muted">—</span>}</td>
                   <td data-label="Responsable">{c.seller ?? "—"}</td>
                   <td data-label="Unidades">
                     <span className="sl-chips">{pf.contracts.length ? pf.contracts.map((k) => <span key={k.id} className={`sl-chip ${k.status === "Activo" ? "ok" : k.status === "Anulado" || k.status === "Rescindido" ? "off" : "warn"}`}>{unitShort(k.id)}</span>) : <span className="muted small">Sin contrato</span>}</span>

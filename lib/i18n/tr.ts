@@ -114,7 +114,7 @@ export const TR: Record<string, string> = {
   "Documentos": "Belgeler", "Expedientes": "Dosyalar", "Vencimientos": "Vadeler", "Informes": "Raporlar", "Vehículos": "Araçlar", "Impuestos": "Vergiler", "Configuración": "Ayarlar",
   "Centro de seguridad": "Güvenlik merkezi", "Seguridad": "Güvenlik", "Mi cuenta": "Hesabım", "Notificaciones": "Bildirimler", "Centro de notificaciones": "Bildirim merkezi",
   "Historial de operaciones": "İşlem geçmişi", "Restablecer la demo": "Demoyu sıfırla", "Espacio de trabajo": "Çalışma alanı", "Accesos directos": "Kısayollar",
-  "Buscar cliente, depto., contrato, proveedor…": "Müşteri, daire, sözleşme, tedarikçi ara…", "Demo · datos de ejemplo · 15 nov 2026": "Demo · örnek veriler · 15 Kas 2026",
+  "Buscar cliente, depto., contrato, proveedor…": "Müşteri, daire, sözleşme, tedarikçi ara…", "Demo · datos de ejemplo": "Demo · örnek veriler", "Demo · datos de ejemplo · 15 nov 2026": "Demo · örnek veriler · 15 Kas 2026",
   "Página no encontrada": "Sayfa bulunamadı", "Volver al Centro de Gestión": "Yönetim Merkezi'ne dön", "Volver al panel general": "Genel Bakış'a dön", "Ir al Panel general": "Genel Bakış'a git",
   "No tiene permiso para esta sección": "Bu bölüm için yetkiniz yok", "No tiene permiso para ver este registro.": "Bu kaydı görme yetkiniz yok.",
   "El administrador general puede habilitarlo en Centro de seguridad › Usuarios y permisos.": "Genel yönetici bunu Güvenlik merkezi › Kullanıcılar ve yetkiler bölümünden açabilir.",

@@ -137,8 +137,8 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (["share-assign", "share-step", "obligation-toggle"].includes(type)) return { module: "kat", level: "edit" };
   if (["process-step", "work-progress", "work-schedule", "task-create", "task-done", "site-log"].includes(type)) return { module: "santiye", level: "edit" };
   if (["project-create", "project-update", "project-status", "project-delete", "block-create", "unit-update", "profile-set", "parking-assign", "units-create", "unit-archive"].includes(type)) return { module: "projeler", level: "edit" };
-  if (["reminder", "reminder-done", "due-meta"].includes(type)) return { module: "takvim", level: "edit" };
-  if (type === "tax-create" || type === "tax-done") return { module: "impuesto", level: "edit" };
+  if (["reminder", "reminder-update", "reminder-done", "due-meta"].includes(type)) return { module: "takvim", level: "edit" };
+  if (["tax-create", "tax-final", "tax-update", "tax-done"].includes(type)) return { module: "impuesto", level: "edit" };
   if (type === "document") return { module: "belge", level: "edit" };
   if (type.startsWith("vehicle") || type.startsWith("fleet")) return { module: "arac", level: "edit" };
   if (type.startsWith("bld-")) return { module: "edificio", level: "edit" };

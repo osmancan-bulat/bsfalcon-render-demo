@@ -29,8 +29,8 @@ import { units, unitById, LUZZO_TYPES } from "../lib/units.ts";
 import { setCurrencyView, toPyg, toUsd, DEFAULT_FX } from "../lib/currency.ts";
 import { moneyIn } from "../lib/data.ts";
 import { isDelivered } from "../lib/aftersales.ts";
-import { buildingSummary, feeBalance, unitFeeAccount, feeFor } from "../lib/buildings.ts";
-import { dueItems, dueSummary, bucketOfDue } from "../lib/vencimientos.ts";
+import { buildingCash, buildingSummary, feeBalance, unitFeeAccount, feeFor } from "../lib/buildings.ts";
+import { dueItems, dueSummary, bucketOfDue, isDueAlert } from "../lib/vencimientos.ts";
 import { ROLE_DEFAULTS, checkAction, effectivePermissions } from "../lib/security.ts";
 import { toKurus, buildSchedule } from "../lib/plan.ts";
 
@@ -267,6 +267,23 @@ test("Building fees: generate a period once, partial and full collection, overpa
   const sum = buildingSummary(s.buildings, bld);
   assert.equal(sum.balance, r2(sum.charged - sum.collected));
   assert(sum.morosos > 0 && sum.overdue > 0);
+  const contactUnit = s.buildings.bunits[0];
+  s = applyAction(s, { type: "bld-unit-contact", unitId: contactUnit.unitId, phone: "+595 981 123456" });
+  assert.equal(s.buildings.bunits.find((u) => u.unitId === contactUnit.unitId).phone, "+595 981 123456");
+  assert.throws(() => applyAction(s, { type: "bld-unit-contact", unitId: contactUnit.unitId, phone: "incorrecto" }), /teléfono no válido/);
+  const openingCashBefore = buildingCash(s.buildings, bld);
+  const companyCashBeforeOpening = inView("PYG", () => summary(s)).cash;
+  s = applyAction(s, { type: "bld-opening", building: bld, amount: 2000000 });
+  assert.equal(buildingCash(s.buildings, bld), openingCashBefore + 2000000);
+  assert.equal(inView("PYG", () => summary(s)).cash, companyCashBeforeOpening);
+  assert.throws(() => applyAction(s, { type: "bld-opening", building: bld, amount: 1 }), /ya fue registrado/);
+  assert.throws(() => applyAction(seed(), { type: "bld-opening", building: bld, amount: -1 }), /importe válido/);
+  // Gastos del edificio: pago registrado solo en la cuenta del consorcio.
+  const cashBeforeExpense = inView("PYG", () => summary(s)).cash;
+  const expenseBefore = sum.expenses;
+  s = applyAction(s, { type: "bld-expense", record: { building: bld, date: "2026-11-15", concept: "Reparación de prueba", category: "Mantenimiento", provider: "Proveedor de prueba", amount: 250000, paid: true } });
+  assert.equal(buildingSummary(s.buildings, bld).expenses, expenseBefore + 250000);
+  assert.equal(inView("PYG", () => summary(s)).cash, cashBeforeExpense);
   // Reservas de amenities: sin doble reserva
   const u = s.buildings.bunits[0].unitId;
   s = applyAction(s, { type: "bld-booking", record: { building: bld, amenity: "Quincho 2", unitId: u, date: "2026-11-28", slot: "19:00–23:59" } });
@@ -478,13 +495,16 @@ test("Panel: company financial blocks are gated by role; roles without finance d
   for (const r of ["sales", "buildings", "viewer", "architect"]) assert.equal(ROLE_DEFAULTS[r].modules.finans, "none", r);
   assert.equal(ROLE_DEFAULTS.admin.modules.finans, "edit");
   const home = fs.readFileSync("components/capitel/home.tsx", "utf8");
-  const mobile = fs.readFileSync("components/capitel/mobile-home.tsx", "utf8");
-  assert(/access\.fin \? \(\s*<section className="pg-fin"/.test(home), "finance table gated");
-  assert(/\{access\.fin && \(\s*<section className="pg-panel pg-chart"/.test(home), "chart gated");
-  assert(/\{access\.fin && \(\s*<section className="pgm-fin2"/.test(mobile) && /\{access\.fin && \(\s*<section className="pgm-chart"/.test(mobile), "mobile finance, cash and chart gated");
-  assert(/access\.pay && access\.dueCat\(d\.cat\)/.test(home) && /access\.dueCat\(d\.cat\)/.test(mobile), "company payments gated per category");
+  const workspace = fs.readFileSync("components/workspace.tsx", "utf8");
+  assert(/section === "resumen" && <CapitelHome/.test(workspace), "desktop and mobile share the same dashboard");
+  assert(/showCash = access\.fin && !permittedProjects\.length/.test(home), "company cash gated by module and scope");
+  assert(/showCash \? \[\{ label: "Caja y bancos"/.test(home), "cash displayed only with company cash access");
+  assert(/\{showCash && \(\s*<section className="pg-panel pg-chart"/.test(home), "company chart gated");
+  assert(/access\.collect \? \[\{ label: "Cartera por cobrar"/.test(home), "receivables gated by collections access");
+  assert(/can\("hakedis"\) \? \[\{ label: "Deuda aprobada a proveedores"/.test(home), "approved supplier debts gated");
+  assert(/access\.pay && access\.dueCat\(d\.cat\)/.test(home), "company payments gated per category");
   assert(/cat === "Impuestos" \? can\("impuesto"\)/.test(home), "taxes follow the Impuestos permission");
-  assert(!/(\d{3}\.\d{3}|US\$ \d)/.test(home + mobile), "no hard-coded amounts in panel sources");
+  assert(!/(\d{3}\.\d{3}|US\$ \d)/.test(home), "no hard-coded amounts in panel sources");
 });
 
 test("Notifications: menu badge, bell, notification center, due center and panel share one source per workspace", () => {
@@ -501,8 +521,19 @@ test("Notifications: menu badge, bell, notification center, due center and panel
   for (const f of ["components/workspace.tsx", "components/capitel/notification-center.tsx", "components/capitel/due-center.tsx"]) {
     const src = fs.readFileSync(f, "utf8");
     assert(!/dueItems\(state\)/.test(src), `${f} must use spaceDues/spaceCounts`);
-    assert(/space(Dues|Counts)\(state, space, \{ viewer, project: scope \}\)/.test(src), `${f} scoped by workspace, viewer and project`);
+    assert(/space(Dues|Counts)\(state, (?:space|"all"), \{ viewer, project: scope \}/.test(src), `${f} scoped by viewer and project`);
   }
+  assert.equal(spaceCounts(s, "all").alerts, spaceDues(s, "all").filter((d) => isDueAlert(d)).length, "menu badge counts active reminders once");
+  const all = spaceDues(s, "all", {}, Infinity, true);
+  assert(all.some((d) => dueKind(d) === "edificio") && all.some((d) => dueKind(d) !== "edificio"), "reminders include both workspaces");
+  for (const category of ["Impuestos", "Vehículos · seguro", "Vehículos · mantenimiento", "Cuotas de clientes", "Proveedores"])
+    assert(all.some((d) => d.cat === category && d.href && !d.done), `${category} opens its record`);
+  let edited = applyAction(s, { type: "reminder", record: { id: "REM-TEST", project: "all", title: "Revisar vehículo", due: "2026-12-03", time: "09:00", repeat: "none", lead: 3, done: false } });
+  edited = applyAction(edited, { type: "reminder-update", id: "REM-TEST", patch: { title: "Revisar seguro", due: "2026-12-05", time: "10:30", repeat: "weekly", lead: 7, owner: "Administración" } });
+  assert.equal(spaceDues(edited, "all").find((d) => d.id === "REM:REM-TEST")?.time, "10:30");
+  edited = applyAction(edited, { type: "reminder-done", id: "REM-TEST", complete: true });
+  assert(!spaceDues(edited, "all").some((d) => d.id === "REM:REM-TEST" && !d.done));
+  assert(spaceDues(edited, "all", {}, Infinity, true).some((d) => d.id === "REM:REM-TEST" && d.done));
 });
 
 test("Monthly figures: paid/pending of this month's installments are not distorted by old debts or early payments", () => {

@@ -38,8 +38,9 @@ export const viewport: Viewport = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es-PY">
+    <html lang="es-PY" translate={DEV_OPTIONS_ENABLED ? "no" : undefined} className={DEV_OPTIONS_ENABLED ? "notranslate" : undefined}>
       <head>
+        {DEV_OPTIONS_ENABLED && <meta name="google" content="notranslate" />}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link

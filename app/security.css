@@ -136,6 +136,10 @@
 .fl-quick input, .fl-quick select, .fl-km input { padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 6px; font: inherit; font-size: 13px; background: var(--surface); min-width: 0; }
 .fl-km { display: inline-flex; align-items: center; gap: 6px; }
 .fl-km input { width: 110px; }
+.fl-km select { max-width: 160px; padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); }
+.fl-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 2px 0 14px; }
+.fl-actions .btn { font-size: 12px; }
+.fl-link { border: 0; padding: 0; background: none; color: var(--forest-800); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-color: var(--bronze-500); }
 .fl-docs, .fl-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .fl-docs li { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .fl-docs li > div { display: grid; flex: 1; min-width: 0; }
@@ -164,6 +168,20 @@
   .fl-summary, .fl-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
+  .fl-table thead { display: none; }
+  .fl-table, .fl-table tbody, .fl-table tr, .fl-table td { display: block; width: 100%; }
+  .fl-table tr { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--bronze-500); border-radius: var(--radius-md); background: var(--surface); }
+  .fl-table td { border: 0; padding: 2px 0; text-align: left !important; white-space: normal !important; }
+  .fl-table td:nth-child(1), .fl-table td:nth-child(2) { display: inline-block; width: auto; margin-right: 8px; vertical-align: middle; }
+  .fl-table td:nth-child(3), .fl-table td:nth-child(8) { display: none; }
+  .fl-table td:nth-child(4)::before { content: 'Responsable · '; color: var(--text-muted); }
+  .fl-table td:nth-child(5)::before { content: 'Kilometraje · '; color: var(--text-muted); }
+  .fl-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-actions .btn { min-width: 0; white-space: normal; justify-content: center; text-align: center; }
+  .fl-actions .btn.primary { grid-column: 1 / -1; }
+  .fl-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .fl-tabs button { flex: none; }
+  .fl-km { flex-wrap: wrap; }
   .sec-kpis, .fl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sec-two { grid-template-columns: minmax(0, 1fr); }
   .sec-tabs { flex-wrap: nowrap; overflow-x: auto; }
@@ -171,7 +189,8 @@
   .fh-fleet ul { grid-template-columns: minmax(0, 1fr); }
   .fh-fleet-head a { margin-left: 0; }
   .sec-head h1 { font-size: 22px; }
-  .fl-summary, .fl-detail { grid-template-columns: minmax(0, 1fr); }
+  .fl-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-detail { grid-template-columns: minmax(0, 1fr); }
   .sec-kpi b { font-size: 19px; }
 }
 
@@ -184,3 +203,6 @@
   .sec-login .product-logo { font-size: 14px; white-space: nowrap; display: flex; gap: 6px; }
   .sec-login .lv-disclaimer { font-size: 12px; }
 }
+
+html[data-review-lang="tr"] .fl-table td:nth-child(4)::before { content: "Sorumlu · "; }
+html[data-review-lang="tr"] .fl-table td:nth-child(5)::before { content: "Kilometre · "; }

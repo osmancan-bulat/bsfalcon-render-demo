@@ -32,11 +32,12 @@ const plusDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:0
 export default function SalesCenter() {
   const { state, project } = useApp();
   const acc = useSalesAccess();
-  const [tab, setTab] = useSticky<(typeof TABS)[number]>("ventas:tab", "Operaciones");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Operaciones");
+  const [archive, setArchive] = useState(false);
   const [who, setWho] = useState<"mine" | "team">(acc.approve || !acc.me || !acc.salesEdit ? "team" : "mine");
   const [q, setQ] = useSticky("ventas:q", "");
-  const [kind, setKind] = useSticky<Kind | "">("ventas:kind", "");
-  const [status, setStatus] = useSticky("ventas:status", "");
+  const [kind, setKind] = useSticky<Kind | "">("ventas:operational-kind", "");
+  const [status, setStatus] = useSticky("ventas:operational-status", "");
   const [proj, setProj] = useSticky("ventas:proj", "");
   const [seller, setSeller] = useSticky("ventas:seller", "");
   const [from, setFrom] = useSticky("ventas:from", "");
@@ -96,7 +97,8 @@ export default function SalesCenter() {
   }, [state, cmap]);
 
   const mine = (o: Op) => !acc.me || o.sellerId === acc.me.id || o.seller === acc.me.name || o.seller.includes(acc.me.name);
-  const base = ops.filter((o) => inScope(o.project) && (who === "team" || mine(o)) && (!seller || o.seller === seller));
+  const operational = ops.filter((o) => o.kind !== "Interesado" && o.kind !== "Cotización");
+  const base = operational.filter((o) => inScope(o.project) && (who === "team" || mine(o)) && (!seller || o.seller === seller));
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const filtered = base
     .filter((o) => (!kind || o.kind === kind) && (!status || o.status === status) && (!from || o.date >= from) && (!to || o.date <= to))
@@ -109,8 +111,6 @@ export default function SalesCenter() {
     .sort((a, b) => Number(!!b.hot) - Number(!!a.hot) || Number(!!b.approve) - Number(!!a.approve) || b.date.localeCompare(a.date));
   const per = (xs: Op[]) => CURRENCIES.map((c) => ({ c, v: xs.filter((o) => o.amount?.cur === c).reduce((a, o) => a + o.amount!.v, 0) })).filter((x) => x.v > 0);
   const k = {
-    leads: base.filter((o) => o.kind === "Interesado"),
-    quotes: base.filter((o) => o.kind === "Cotización" && o.status === "Vigente"),
     res: base.filter((o) => o.kind === "Reserva"),
     approve: base.filter((o) => o.approve),
     sign: base.filter((o) => o.sign),
@@ -123,12 +123,13 @@ export default function SalesCenter() {
     if (o.kind === "Interesado") setLead(o.id);
     else if (o.kind === "Cotización") setQuote(o.id);
     else if (o.kind === "Reserva") setWizard({ reservationId: o.id });
+    else if (o.kind === "Contrato" && o.signed && o.clientId) setClient(o.clientId);
     else if (o.kind === "Contrato") setContract({ id: o.id, draft: !o.signed });
     else if (o.kind === "Adenda") setAdenda(o.id);
     else setResc(o.id);
   };
   const Metric = ({ id, label, n, sub }: { id: string; label: string; n: number; sub?: string }) => (
-    <button type="button" className={focus === id ? "on" : ""} aria-pressed={focus === id} onClick={() => { setFocus(focus === id ? "" : id); setTab("Operaciones"); setKind(id === "leads" ? "Interesado" : id === "quotes" ? "Cotización" : id === "res" ? "Reserva" : id === "signed" ? "Contrato" : ""); setStatus(""); }}>
+    <button type="button" className={focus === id ? "on" : ""} aria-pressed={focus === id} onClick={() => { setFocus(focus === id ? "" : id); setTab("Operaciones"); setKind(id === "res" ? "Reserva" : id === "signed" ? "Contrato" : ""); setStatus(""); }}>
       <dt>{label}</dt>
       <dd>{n}</dd>
       {sub && <small>{sub}</small>}
@@ -141,12 +142,10 @@ export default function SalesCenter() {
       <header className="sl-page-head">
         <div>
           <h1>Ventas y clientes</h1>
-          <p>Interesados, cotizaciones, reservas, contratos y aprobaciones en un solo lugar.</p>
+          <p>Ventas firmadas, reservas, contratos y aprobaciones.</p>
         </div>
         {acc.salesEdit && (
           <div className="sl-inline">
-            <button className="btn" onClick={() => setNewLead(true)}><UserPlus size={15} /> Interesado</button>
-            <button className="btn" onClick={() => setQuoting({})}><FileText size={15} /> Cotización</button>
             <button className="btn primary" onClick={() => setWizard({})}><Plus size={15} /> Nueva venta</button>
           </div>
         )}
@@ -158,19 +157,17 @@ export default function SalesCenter() {
           <button type="button" className={who === "team" ? "on" : ""} onClick={() => setWho("team")}>Todo el equipo</button>
         </div>
         <dl className="sl-metrics">
-          <Metric id="leads" label="Interesados activos" n={k.leads.length} sub={`${k.leads.filter((o) => o.hot).length} para contactar`} />
-          <Metric id="quotes" label="Cotizaciones vigentes" n={k.quotes.length} sub={curText(k.quotes) || undefined} />
           <Metric id="res" label="Reservas" n={k.res.length} sub={`${k.res.filter((o) => o.status === "Activa").length} activas · ${k.res.filter((o) => o.status === "Vencida").length} vencidas (bloquean)`} />
-          <Metric id="approve" label="Por aprobar" n={k.approve.length} sub="contratos, precios, adendas" />
+          <Metric id="approve" label="Por aprobar" n={k.approve.length} sub="contratos y adendas" />
           <Metric id="sign" label="Contratos sin firmar" n={k.unsigned.length} sub={`${k.unsigned.filter((o) => o.status === "Pendiente de firma").length} por firmar · ${k.unsigned.filter((o) => o.status === "Aprobado").length} aprobados · ${k.unsigned.filter((o) => o.status === "Pendiente de aprobación").length} en aprobación · ${k.unsigned.filter((o) => o.status === "Borrador").length} borradores`} />
           <Metric id="signed" label="Ventas firmadas" n={k.signed.length} sub={curText(k.signed) || undefined} />
-          <Metric id="hot" label="Vencen pronto" n={k.hot.length} sub="72 h · 3 días · contactos" />
+          <Metric id="hot" label="Vencen pronto" n={k.hot.length} sub="72 h · 3 días" />
         </dl>
-        <p className="sl-sum-note">Montos por moneda: USD y PYG no se suman. Cotizaciones y borradores no son ventas ni cuentas por cobrar.</p>
+        <p className="sl-sum-note">Montos por moneda: USD y PYG no se suman.</p>
       </div>
 
       <div className="inv-tabs" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => archive || t === "Operaciones" || t === "Por aprobar").map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
             {t}{t === "Por aprobar" && k.approve.length ? ` (${k.approve.length})` : ""}
           </button>
@@ -184,11 +181,11 @@ export default function SalesCenter() {
             <label className="sl-search grow"><Search size={15} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, contrato, unidad o vendedor…" aria-label="Buscar operación" /></label>
             <select value={kind} onChange={(e) => setKind(e.target.value as Kind | "")} aria-label="Tipo">
               <option value="">Todas las operaciones</option>
-              {(["Interesado", "Cotización", "Reserva", "Contrato", "Adenda", "Rescisión"] as Kind[]).map((x) => <option key={x}>{x}</option>)}
+              {(["Reserva", "Contrato", "Adenda", "Rescisión"] as Kind[]).map((x) => <option key={x}>{x}</option>)}
             </select>
             <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Estado">
               <option value="">Todos los estados</option>
-              {[...new Set(ops.map((o) => o.status))].map((x) => <option key={x} value={x}>{x === "Activo" ? "Firmado" : x}</option>)}
+              {[...new Set(operational.map((o) => o.status))].map((x) => <option key={x} value={x}>{x === "Activo" ? "Firmado" : x}</option>)}
             </select>
             {(!project || project === "all") && (
               <select value={proj} onChange={(e) => setProj(e.target.value)} aria-label="Proyecto"><option value="">Todos los proyectos</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -223,14 +220,14 @@ export default function SalesCenter() {
         </div>
       )}
 
-      {tab === "Interesados" && (
+      {archive && tab === "Interesados" && (
         <div className="inv-tabpanel sl-stack">
           {acc.salesEdit && <button className="btn small" onClick={() => setNewLead(true)}><UserPlus size={14} /> Nuevo interesado</button>}
           <LeadList leads={leadsOf(state).filter((l) => inScope(l.project) && (who === "team" || !acc.me || l.sellerId === acc.me.id || l.seller.includes(acc.me.name)))} onOpen={setLead} />
         </div>
       )}
 
-      {tab === "Cotizaciones" && (
+      {archive && tab === "Cotizaciones" && (
         <div className="inv-tabpanel sl-stack">
           {acc.salesEdit && <button className="btn small" onClick={() => setQuoting({})}><FileText size={14} /> Nueva cotización</button>}
           <QuoteList quotes={quotesOf(state).filter((x) => inScope(x.project) && (who === "team" || !acc.me || x.sellerId === acc.me.id))} onOpen={setQuote} />
@@ -259,6 +256,8 @@ export default function SalesCenter() {
           )}
         </div>
       )}
+
+      <button className="btn small ghost" aria-expanded={archive} onClick={() => { setArchive(!archive); setTab(archive ? "Operaciones" : "Interesados"); }}>Archivo comercial</button>
 
       {wizard && (
         <Drawer open wide eyebrow="NUEVA VENTA" title={wizard.reservationId ? `Convertir la reserva ${wizard.reservationId} en venta` : wizard.quoteId ? `Venta desde la cotización ${wizard.quoteId}` : "Nueva venta"} onClose={() => setWizard(null)}>

@@ -28,7 +28,7 @@ export const DEV_GROUPS: NavGroup[] = [
   { id: "documentos", title: "Documentos", icon: Files, tabs: [["documentos", "Archivo de documentos"], ["expedientes", "Expedientes de proyecto"]] },
 ];
 export const SHARED_GROUPS: NavGroup[] = [
-  { id: "vencimientos", title: "Calendario y vencimientos", icon: CalendarDays, tabs: [["vencimientos", "Centro de Vencimientos"]] },
+  { id: "vencimientos", title: "Recordatorios", icon: Bell, tabs: [["vencimientos", "Recordatorios"]] },
   { id: "notificaciones", title: "Notificaciones", icon: Bell, tabs: [["notificaciones", "Notificaciones"]] },
   { id: "seguridad", title: "Centro de seguridad", icon: LockKeyhole, tabs: [["seguridad", "Seguridad y auditoría"]] },
   { id: "configuracion", title: "Configuración", icon: Settings2, tabs: [["configuracion", "Empresa y sistema"]] },
@@ -49,15 +49,16 @@ export const DEV_MENU: NavSection[] = [
   { id: "operacion", title: "Operación", items: [g("proyectos"), g("comercial"), g("cobranzas"), g("postventa")] },
   { id: "finanzas", title: "Finanzas", items: [g("finanzas"), g("presupuesto"), g("gastos"), g("informes")] },
   { id: "obra", title: "Obra y empresa", items: [g("obra"), g("vehiculos"), g("impuestos"), g("documentos")] },
-  { id: "sistema", title: "Sistema", items: [g("vencimientos"), g("notificaciones"), g("seguridad"), g("configuracion")] },
+  { id: "sistema", title: "Sistema", items: [g("notificaciones"), g("seguridad"), g("configuracion")] },
 ];
 /** Menú de Edificios: las 13 secciones del edificio como entradas propias (sin barra horizontal). */
 export const BLD_MENU: NavSection[] = [
   { id: "edificio", title: "Edificio", items: [bt("resumen", "Resumen del edificio", Home, "Resumen"), bt("unidades", "Unidades", Building2), bt("propietarios", "Propietarios y residentes", Users, "Residentes"), bt("documentos", "Documentos", FolderOpen), bt("informes", "Informes del edificio", FileBarChart, "Informes")] },
   { id: "cobranza", title: "Expensas y cobranza", items: [bt("expensas", "Expensas", Receipt), bt("cobranzas", "Cobranzas y morosidad", Wallet, "Cobranzas"), bt("gastos", "Gastos comunes", ReceiptText, "Gastos")] },
   { id: "operacion-bld", title: "Operación del edificio", items: [bt("mantenimiento", "Mantenimiento", Wrench), bt("incidencias", "Incidencias", AlertTriangle), bt("proveedores", "Proveedores", Handshake), bt("servicios", "Servicios", Plug), bt("reservas", "Reservas de amenities", CalendarCheck, "Reservas")] },
-  { id: "sistema", title: "Sistema", items: [g("vencimientos"), g("notificaciones"), g("seguridad"), g("configuracion")] },
+  { id: "sistema", title: "Sistema", items: [g("notificaciones"), g("seguridad"), g("configuracion")] },
 ];
+export const REMINDERS_ITEM = g("vencimientos");
 export const HOME_ITEM: NavItem = { id: "home", title: "Panel general", icon: LayoutDashboard, href: "/resumen/", section: "resumen" };
 export const BLD_HOME: NavItem = BLD_MENU[0].items[0];
 
@@ -71,13 +72,13 @@ export function bottomItems(space: "obra" | "edificios", v: Viewer, luzzoHref = 
     space === "edificios"
       ? [
           { ...bt("resumen", "Inicio", Home), title: "Inicio" },
-          { ...g("vencimientos"), title: "Vencimientos" },
+          REMINDERS_ITEM,
           { ...bt("expensas", "Expensas", Receipt) },
           { ...bt("unidades", "Edificio", Building), title: "Edificio" },
         ]
       : [
           { ...HOME_ITEM, title: "Inicio", icon: Home },
-          { ...g("vencimientos"), title: "Vencimientos" },
+          REMINDERS_ITEM,
           ...[
             { id: "cobros", title: "Cobros", icon: Receipt, href: "/cobros/", section: "cobros" },
             { id: "ventas", title: "Ventas", icon: UsersRound, href: "/ventas/", section: "ventas" },

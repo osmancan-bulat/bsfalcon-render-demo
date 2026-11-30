@@ -313,3 +313,84 @@
   .pg-due-li > a { width: 100%; }
   .pg-due-li > .da-row, .pg-due-li > .btn { align-self: flex-end; margin-left: 0; }
 }
+
+/* Resumen operativo, compartido por escritorio y móvil. */
+.pg-overview .pg-head { align-items: flex-end; }
+.pg-overview .pg-head h1 { font-size: clamp(25px, 3vw, 34px); font-weight: 800; }
+.pg-overview .pg-actions button { cursor: pointer; }
+.pg-overview .pg-actions .pg-btn { min-height: 42px; }
+.pg-overview .pg-balances { padding: 17px 19px 10px; }
+.pg-balances .pg-fin-head { margin-bottom: 13px; }
+.pg-balances .pg-fin-head h2 { display: flex; align-items: center; gap: 8px; font-size: 17px; color: #fff; }
+.pg-balances h2 svg, .pg-balance-grid a > span { color: #e4c878; }
+.pg-balance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 9px; }
+.pg-balance-grid > div { padding: 10px 11px 5px; border: 1px solid #3c3529; border-radius: 10px; background: #1b1915; min-width: 0; }
+.pg-balance-grid h3 { margin: 0 0 4px; font: 650 12.5px var(--font-sans); color: #ded4c1; }
+.pg-balance-grid a { display: grid; grid-template-columns: 31px minmax(0, 1fr); align-items: baseline; gap: 6px; padding: 6px 0; font-variant-numeric: tabular-nums; }
+.pg-balance-grid a + a { border-top: 1px solid #3c3529; }
+.pg-balance-grid a > span { font-size: 11px; font-weight: 700; }
+.pg-balance-grid a > b { color: #fff; font: 700 clamp(13px, 1.55vw, 19px) var(--pg-num); overflow-wrap: anywhere; }
+.pg-balance-grid .pg-balance-late a > b { color: #f0a393; }
+.pg-balance-month { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 10px; color: #ded4c1; font-size: 13px; }
+.pg-balance-month a { color: #fff; font-weight: 650; }
+.pg-agenda { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: start; gap: 14px; }
+.pg-agenda .pg-panel, .pg-obligations .pg-panel { min-width: 0; border-radius: 13px; box-shadow: 0 4px 12px -12px #574b36; }
+.pg-agenda h2 svg, .pg-obligations svg:first-child { color: #8a6a26; flex: none; }
+.pg-agenda .pg-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 10px; }
+.pg-agenda .pg-tabs button { padding: 6px 8px; min-height: 42px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
+.pg-agenda .pg-tabs button b { font-size: 17px; }
+.pg-agenda .pg-tabs button span { font-size: 12px; }
+.pg-agenda .pg-due-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pg-agenda .pg-due-li { flex-wrap: wrap; }
+.pg-agenda .pg-due-li > a { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.pg-agenda .pg-due-li > a > span:nth-child(2) { min-width: 0; flex: 1; }
+.pg-agenda .pg-due-li > a em { flex-shrink: 0; margin-inline-start: auto; }
+.pg-agenda .pg-due > .pg-due-col { margin-top: 10px; }
+.pg-late-strip { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 9px 10px; background: #fbefeb; color: #953e2e !important; border-radius: 8px; }
+.pg-obligations { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.pg-obligations a { display: grid; grid-template-columns: 19px minmax(0, 1fr) 15px; gap: 9px; align-items: start; padding: 13px; }
+.pg-obligations b, .pg-obligations small { display: block; }
+.pg-obligations small { color: var(--pg-muted); overflow-wrap: anywhere; }
+.pg-obligations .pg-obligation-late { color: var(--pg-bad); }
+.pg-other-projects .pg-list li > a { display: flex; gap: 9px; align-items: center; }
+.pg-other-projects .pg-list li > a > span { flex: 1; }
+.pg-expense-project { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 980px) {
+  .pg-agenda { grid-template-columns: minmax(0, 1fr); }
+  .pg-agenda .pg-due-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .pg-overview { gap: 12px; min-width: 0; }
+  .pg-overview .pg-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pg-overview .pg-actions .pg-btn { justify-content: flex-start; white-space: normal; padding-inline: 8px; font-size: 13px; }
+  .pg-overview .pg-balances { padding: 10px; }
+  .pg-balance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pg-balance-grid > div { padding-inline: 6px; }
+  .pg-balance-grid a { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .pg-agenda .pg-due-cols, .pg-overview .pg-grid { grid-template-columns: minmax(0, 1fr); }
+  .pg-agenda .pg-due-li > a em { font-size: 12px; }
+  .pg-overview .pg-project { display: block; }
+  .pg-overview .pg-project-img { display: block; height: 180px; }
+  .pg-overview .pg-project-img img { width: 100%; height: 100%; object-fit: cover; }
+  .pg-overview .pg-project-body { padding: 12px; }
+  .pg-overview .pg-project .pg-two { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pg-agenda-side { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.pg-agenda-side .pg-obligations { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.pg-agenda-side .pg-obligations a { align-items: center; padding: 8px 11px; }
+.pg-agenda .pg-list > li > .btn { display: inline-flex; width: auto; min-height: 34px; padding: 4px 8px; border: 1px solid var(--pg-line); border-radius: 8px; background: #faf8f4; }
+.pg-agenda .da-row .bc-miss { display: none; }
+.pg-today .pg-list b, .pg-today .pg-list small { white-space: normal; }
+.pg-agenda .pg-date { min-width: 36px; padding-inline: 3px; }
+.pg-project-peek { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 12px 7px 7px; }
+.pg-project-peek img { width: 62px; height: 48px; object-fit: cover; border-radius: 7px; }
+.pg-project-peek b, .pg-project-peek small { display: block; }
+.pg-project-peek b { font: 800 15px var(--pg-num); }
+@media (max-width: 720px) {
+  .pg-agenda .pg-list b, .pg-agenda .pg-list small { white-space: normal; }
+  .pg-agenda .pg-list > li > .btn { align-self: flex-end; }
+  .pg-agenda-side .pg-obligations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pg-agenda-side .pg-obligations a { display: flex; align-items: flex-start; gap: 4px; flex-direction: column; overflow-wrap: anywhere; }
+  .pg-agenda-side .pg-obligations a > svg:last-child { display: none; }
+}

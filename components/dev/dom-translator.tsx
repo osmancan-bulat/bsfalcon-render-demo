@@ -8,7 +8,7 @@ import { DEV_OPTIONS_ENABLED } from "@/lib/dev-config";
 import { getLang, setLang, translateText } from "@/lib/i18n";
 
 const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "CODE", "PRE", "NOSCRIPT"]);
-const ATTRS = ["placeholder", "aria-label", "title"];
+const ATTRS = ["placeholder", "aria-label", "title", "data-label"];
 
 declare global {
   interface Window { __i18nMissing?: Map<string, number> }
@@ -25,7 +25,9 @@ export default function DomTranslator() {
       return;
     }
     if (getLang() !== "tr") return;
-    // Atributo propio (no lang="tr"): con lang turco el texto en mayúsculas convertiría nombres como “Capitel” en “CAPİTEL”.
+    // El idioma real de la revisión se declara para lectores de pantalla; la traducción automática del navegador
+    // queda desactivada en el documento, sin impedir que este diccionario traduzca la interfaz.
+    document.documentElement.lang = "tr";
     document.documentElement.dataset.reviewLang = "tr";
     const missing = (window.__i18nMissing = window.__i18nMissing ?? new Map());
     // React puede dividir un texto en varios nodos ("5", " u. · ", "3", " disp."): se traduce el texto completo del
@@ -74,7 +76,7 @@ export default function DomTranslator() {
       else { put(n, v); note(v); }
     };
     const attrs = (el: Element) => {
-      if (skipped(el)) return;
+      if (el.hasAttribute("data-no-translate") || skipped(el.parentElement)) return;
       for (const a of ATTRS) {
         const v = el.getAttribute(a);
         if (!v) continue;

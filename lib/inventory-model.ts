@@ -3,7 +3,8 @@
 // Sin dependencias del motor: lo usan el motor, la interfaz y las pruebas.
 import type { Currency } from "./currency.ts";
 
-export const DEMO_NOW = "2026-11-15T12:00";
+import { operatingTime as DEMO_NOW } from "./operating-clock.ts";
+export { DEMO_NOW };
 
 export type ReservationStatus = "Activa" | "Vencida" | "Cancelada" | "Convertida en venta" | "Liberada";
 export type ReservationEvent = { at: string; by: string; action: string; detail?: string };

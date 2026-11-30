@@ -103,7 +103,7 @@ export default function Login() {
         </div>
         <footer className="cl-foot">
           <DemoNotice />
-          {auth.ready && !auth.tourAllowed && !auth.user && <DemoReset />}
+          {auth.ready && !auth.tourAllowed && !auth.user && process.env.NEXT_PUBLIC_CAPITEL_DEMO_LOGIN !== "1" && <DemoReset />}
           <p className="cl-legal">© Grupo Capitel Urbano S.A. · Ciudad del Este, Paraguay</p>
         </footer>
       </section>

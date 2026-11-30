@@ -18,10 +18,12 @@ import {
 import { syncCatalog, resolveScope, scopeProblem } from "@/lib/catalog";
 import { setCurrencyView, currencyView, type Currency } from "@/lib/currency";
 import { useAuthOptional } from "../security/auth";
+import { SCENARIO_TIME, operatingTime, syncOperatingClock } from "@/lib/operating-clock";
 import { roleLabel } from "@/lib/security";
 type AppContext = {
   state: EnterpriseState;
   ready: boolean;
+  today: string;
   project: string;
   setProject: (id: string) => void;
   act: (a: Action) => boolean;
@@ -37,6 +39,21 @@ export function Provider({ children }: { children: ReactNode }) {
     [project, setP] = useState("all"),
     [toast, notify] = useState("");
   const current = useRef(state);
+  const [clock, setClock] = useState(SCENARIO_TIME);
+  const today = clock.slice(0, 10);
+  useEffect(() => {
+    const refresh = () => {
+      syncOperatingClock();
+      setClock(operatingTime);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 1000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   // Vista de moneda: los montos se calculan solo con contratos y registros de la moneda elegida
   const [currency, setCur] = useState<Currency>("USD");
   setCurrencyView(currency);
@@ -230,6 +247,7 @@ export function Provider({ children }: { children: ReactNode }) {
       value={{
         state,
         ready,
+        today,
         project: effective,
         setProject,
         act,

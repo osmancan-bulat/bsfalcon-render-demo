@@ -12,7 +12,7 @@ import {
   type ReportFilter,
   type ReportKind,
 } from "@/lib/reports";
-import { money, date } from "@/lib/data";
+import { money, date, SNAPSHOT } from "@/lib/data";
 
 const pct = (n: number) => `${(Math.round(n * 1000) / 10).toLocaleString("es-PY")} %`;
 const monthName = (m: string) =>
@@ -120,7 +120,7 @@ export default function ReportBody({ s, kind, f }: { s: EnterpriseState; kind: R
       <>
         <Figures
           title="Cuentas por cobrar"
-          note="Al 15 nov 2026 · independiente del filtro de fechas"
+          note={`Al ${date(SNAPSHOT)} · independiente del filtro de fechas`}
           items={[
             ["Total contratado", money(a.contracted)],
             ["Total cobrado", money(a.collected), `Cobranza ${pct(a.collectionRate)}`],
@@ -165,7 +165,7 @@ export default function ReportBody({ s, kind, f }: { s: EnterpriseState; kind: R
       <>
         <Table
           title="Ventas por proyecto"
-          note="Stock de unidades y precios al 15 nov 2026"
+          note={`Stock de unidades y precios al ${date(SNAPSHOT)}`}
           head={["Proyecto", "Total", "Vendidas", "En firma", "Canje", "Reservada", "Disponible", "Precio de venta", "Cobrado", "Cobranza"]}
           numeric={[1, 2, 3, 4, 5, 6, 7, 8, 9]}
           rows={b.byProject.map((r) => [r.name, r.total, r.sold, r.inSigning, r.barter, r.reserved, r.available, money(r.value), money(r.collected), pct(r.rate)])}
@@ -208,7 +208,7 @@ export default function ReportBody({ s, kind, f }: { s: EnterpriseState; kind: R
       <>
         <Figures
           title="Resumen"
-          note={f.from || f.to ? `Vencimiento: ${period}` : "Vencido: al 15 nov 2026 · próximos: siguientes 90 días"}
+          note={f.from || f.to ? `Vencimiento: ${period}` : `Vencido: al ${date(SNAPSHOT)} · próximos: siguientes 90 días`}
           items={[
             ["Saldo vencido", money(c.overdueTotal), `${c.overdueCount} cuotas · ${c.perCustomer.length} clientes`, c.overdueTotal > 0 ? "danger" : ""],
             ["Cobranza próxima", money(c.upcomingTotal), `${c.upcomingCount} vencimientos`],
@@ -317,7 +317,7 @@ export default function ReportBody({ s, kind, f }: { s: EnterpriseState; kind: R
     <>
       <Table
         title="Resumen de la empresa y los proyectos"
-        note={`Cuentas por cobrar al 15 nov 2026 · caja ${period}`}
+        note={`Cuentas por cobrar al ${date(SNAPSHOT)} · caja ${period}`}
         head={["Alcance", "Vendidas / stock", "Monto contratado", "Cobrado", "Saldo por cobrar", "Vencido", "Ingresos", "Egresos de caja", "Canje pendiente"]}
         numeric={[1, 2, 3, 4, 5, 6, 7, 8]}
         rows={m.rows.map((r) => [

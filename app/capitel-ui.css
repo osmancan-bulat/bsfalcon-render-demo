@@ -209,3 +209,66 @@
 .cu-typo figure .pf-thumbs { position: static; display: flex; gap: 6px; flex-wrap: wrap; padding: 0; background: none; }
 .cu-typo figure .pf-thumbs button { width: 72px; height: 44px; }
 .cu-typo figure .pf-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.cu-due-table tr.tx-focused { background: #fff5dc; box-shadow: inset 3px 0 #b28a36; }
+.cu-taxes .cu-tax-grid { grid-template-columns: minmax(0, 1fr); }
+
+.reminder-fields { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.reminder-subject { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
+.cu-period[id] { scroll-margin-top: 80px; }
+@media (max-width: 760px) {
+  .cu-due-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cu-due-tabs button { min-height: 44px; justify-content: space-between; }
+}
+.cu-bld-actions { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0; }
+.cu-bld-link { cursor:pointer; }
+.cu-bld-mini { display:flex; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px solid var(--border-subtle); }
+.cu-bld-unit-button { background:none; border:0; padding:0; color:var(--text-primary); font:inherit; font-weight:700; text-decoration:underline; text-decoration-color:var(--bronze-500); cursor:pointer; }
+.cu-bld-file { display:grid; gap:20px; }
+.cu-bld-file-lead { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; padding:18px; background:var(--forest-950); border-radius:12px; color:#fff; }
+.cu-bld-file-lead h3 { margin:4px 0; font-size:22px; }
+.cu-bld-file-lead p { margin:4px 0; color:#ddd7c9; }
+.cu-bld-contact { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.cu-bld-contact b { width:100%; text-align:right; }
+.cu-bld-file-totals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.cu-bld-file-totals div { padding:14px; border:1px solid var(--border); border-radius:10px; }
+.cu-bld-file-totals small { display:block; color:var(--text-secondary); margin-bottom:5px; }
+.cu-bld-file-totals b { font-size:18px; }
+@media(max-width:700px){ .cu-bld-file-lead { flex-direction:column; } .cu-bld-contact { justify-content:flex-start; } .cu-bld-contact b { text-align:left; } .cu-bld-file-totals { grid-template-columns:repeat(2,minmax(0,1fr)); } .cu-bld-file-totals b { font-size:15px; } .cu-bld-actions .btn { flex:1 1 40%; } }
+
+.cu-bld-file-lead h3 { color:#fff; }
+.cu-bld-phone-edit { display:flex; gap:6px; width:100%; }
+.cu-bld-phone-edit input { flex:1; min-width:150px; border-radius:7px; padding:7px; }
+.cu-bld-file-lead .btn { background:#f4f0e7; color:#1d1b16; }
+
+@media(max-width:700px){ .cu-bld .fc-head p { display:none; } .cu-bld .cu-sim { font-size:12px; line-height:1.4; padding:8px 10px; margin:8px 0; } .cu-bld .fc-head { margin-bottom:4px; } }
+/* Edificio: misma jerarquía negra y dorada del expediente del cliente. */
+.cu-bld-finance { display:grid; grid-template-columns:minmax(210px,1.15fr) minmax(0,2fr); gap:20px; padding:22px; background:#121210; border-radius:15px; color:#fff; box-shadow:0 4px 0 #e0d8c9,0 12px 25px -21px #0b0b0c; }
+.cu-bld-finance-main { display:grid; align-content:center; gap:8px; min-width:0; }
+.cu-bld-finance-main .eyebrow { color:#e4c878; }
+.cu-bld-finance-main h2 { color:#fff; font-size:18px; margin:0; }
+.cu-bld-finance-main strong { color:#e4c878; font:800 clamp(23px,2.6vw,35px) var(--font-head); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cu-bld-finance small { color:#c9c0af; font-size:12px; }
+.cu-bld-finance-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-content:center; gap:14px; }
+.cu-bld-finance-stats > div { display:grid; align-content:center; gap:7px; border-left:1px solid #514737; padding-left:14px; min-width:0; }
+.cu-bld-finance-stats span { color:#e8e2d7; font-size:12px; text-transform:uppercase; }
+.cu-bld-finance-stats b { font:700 clamp(17px,1.7vw,24px) var(--font-head); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cu-bld-finance-stats > div:nth-child(2) b { color:#e4c878; }
+.cu-bld-opening { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:12px; }
+.cu-bld-opening label { display:grid; gap:4px; font-size:12px; font-weight:700; }
+.cu-bld-opening input { width:230px; max-width:100%; min-height:36px; }
+.cu-bld-opening small { color:var(--text-muted); padding-bottom:8px; }
+.cu-bld-drawer .cu-bld-file { gap:16px; }
+.cu-bld-file-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 15px; padding:9px 0; font-size:14px; }
+.cu-bld-file-meta span { color:#6a655c; }
+.cu-bld-contact-row { margin-top:0; }
+.cu-bld-contact-row > div:first-child { display:grid; gap:3px; }
+.cu-bld-contact-row small { color:#6a655c; }
+.cu-bld-contact-row strong { font-size:17px; }
+.cu-bld-contact-row .cf-contact-actions { justify-content:flex-end; }
+.cu-bld-finance-file { grid-template-columns:minmax(0,1fr) minmax(185px,25%); }
+.cu-bld-finance-file .cf-finance-main { gap:0; }
+.cu-bld-columns { align-items:start; }
+.cu-bld-columns .cf-card h3 { font-size:17px; }
+.cu-bld-columns .fh-list li { flex-wrap:wrap; }
+@media(max-width:850px){ .cu-bld-finance { grid-template-columns:1fr; } .cu-bld-finance-stats > div:first-child { border-left:0; padding-left:0; } .cu-bld-finance-file { grid-template-columns:1fr; } .cu-bld-columns { grid-template-columns:1fr; } }
+@media(max-width:600px){ .cu-bld-finance { padding:15px; gap:12px; } .cu-bld-finance-stats { gap:9px; } .cu-bld-finance-stats > div { border-left:0; border-top:1px solid #514737; padding:9px 0 0; } .cu-bld-finance-stats b { font-size:15px; } .cu-bld-finance-stats small { font-size:11px; } .cu-bld-contact-row .cf-contact-actions { justify-content:flex-start; margin-inline-start:0; } .cu-bld-file-meta { padding:4px 0; } .cu-bld-drawer .cf-finance dl { grid-template-columns:repeat(2,minmax(0,1fr)); } }

@@ -25,6 +25,8 @@ export function Drawer({
   children,
   onClose,
   wide = false,
+  className = "",
+  headingAside,
 }: {
   open: boolean;
   title: string;
@@ -32,6 +34,8 @@ export function Drawer({
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  className?: string;
+  headingAside?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -41,7 +45,7 @@ export function Drawer({
   return (
     <dialog
       ref={ref}
-      className={`e-drawer ${wide ? "wide" : ""}`}
+      className={`e-drawer ${wide ? "wide" : ""} ${className}`}
       aria-label={title}
       onCancel={onClose}
       onClick={(e) => {
@@ -52,6 +56,7 @@ export function Drawer({
         <div>
           <span className="eyebrow">{eyebrow ?? "GRUPO CAPITEL URBANO · CENTRO DE GESTIÓN INTEGRAL"}</span>
           <h2>{title}</h2>
+          {headingAside}
         </div>
         <button
           className="icon-button"

@@ -4,7 +4,8 @@
 // Las fechas de vencimiento son de ejemplo: no se cargaron calendarios oficiales de la municipalidad ni de la DNIT.
 // Los recordatorios se calculan dentro de la aplicación; no se envían correos, SMS ni WhatsApp.
 
-export const FLEET_SNAPSHOT = "2026-11-15";
+import { operatingDay as FLEET_SNAPSHOT } from "./operating-clock.ts";
+export { FLEET_SNAPSHOT };
 export type VehicleType = "Automóvil" | "Utilitario" | "Camioneta" | "Camión" | "Maquinaria";
 export type ObligationKind = "Patente municipal" | "Seguro" | "Inspección técnica" | "Mantenimiento periódico" | "Cambio de neumáticos";
 export const OBLIGATION_KINDS: ObligationKind[] = ["Patente municipal", "Seguro", "Inspección técnica", "Mantenimiento periódico", "Cambio de neumáticos"];
@@ -22,7 +23,26 @@ export type Vehicle = {
   kmDate: string;
   status: "Activo" | "En taller" | "Inactivo";
   note?: string;
+  /** Etapa 12: número de chasis, compra y fotos/documentos (en este navegador). */
+  vin?: string;
+  purchaseDate?: string;
+  purchasePrice?: number;
+  purchaseCurrency?: "USD" | "PYG";
+  example?: boolean;
 };
+/** Intervalos sugeridos por categoría (editables por la empresa; no son plazos legales). */
+export type ServiceInterval = { kind: string; months?: number; km?: number };
+export const DEFAULT_INTERVALS: ServiceInterval[] = [
+  { kind: "Mantenimiento periódico", months: 6, km: 10000 },
+  { kind: "Cambio de aceite", months: 6, km: 10000 },
+  { kind: "Cambio de neumáticos", months: 24, km: 40000 },
+  { kind: "Frenos", months: 12, km: 20000 },
+  { kind: "Inspección técnica", months: 12 },
+  { kind: "Seguro", months: 12 },
+  { kind: "Patente municipal", months: 12 },
+];
+export const MAINTENANCE = new Set(["Mantenimiento periódico", "Cambio de aceite", "Cambio de neumáticos", "Frenos"]);
+export const isMaintenance = (kind: string, f?: Pick<FleetState, "settings">) => MAINTENANCE.has(kind) || !!f?.settings?.intervals?.some((i) => i.kind === kind && !["Seguro", "Patente municipal", "Inspección técnica"].includes(kind));
 export type Obligation = {
   id: string;
   vehicleId: string;
@@ -50,7 +70,34 @@ export type FleetState = {
   services: ServiceRecord[];
   docs: VehicleDoc[];
   history: FleetEvent[];
+  settings?: { intervals: ServiceInterval[] };
 };
+export const intervalsOf = (f: Pick<FleetState, "settings">) => f.settings?.intervals ?? DEFAULT_INTERVALS;
+/** Próximo vencimiento sugerido al completar una obligación (fecha y, si corresponde, kilometraje). */
+export function suggestNext(f: Pick<FleetState, "settings">, kind: string, date: string, km?: number) {
+  const it = intervalsOf(f).find((i) => i.kind === kind);
+  if (!it) return { due: null as string | null, kmDue: null as number | null };
+  const d = new Date(Date.parse(date + "T00:00:00Z"));
+  if (it.months) d.setUTCMonth(d.getUTCMonth() + it.months);
+  return { due: it.months ? d.toISOString().slice(0, 10) : null, kmDue: it.km && km !== undefined ? km + it.km : null };
+}
+/** Gasto del vehículo en un período (combustible, taller cerrado y obligaciones pagadas), en guaraníes. */
+export function vehicleCosts(f: FleetState, vehicleId: string, prefix: string) {
+  const fuel = f.fuel.filter((x) => x.vehicleId === vehicleId && x.date.startsWith(prefix)).reduce((a, x) => a + x.amount, 0);
+  const shop = f.services.filter((x) => x.vehicleId === vehicleId && x.status === "Cerrado" && x.date.startsWith(prefix)).reduce((a, x) => a + x.cost, 0);
+  const obl = f.obligations.filter((x) => x.vehicleId === vehicleId && x.status === "Completado" && (x.completedAt ?? "").startsWith(prefix)).reduce((a, x) => a + (x.paid ?? 0), 0);
+  return { fuel, shop, obligations: obl, total: fuel + shop + obl };
+}
+/** Documentos que faltan o están vencidos: cédula del vehículo y póliza vigente. */
+export function missingDocs(f: FleetState, vehicleId: string, today = FLEET_SNAPSHOT) {
+  const docs = f.docs.filter((d) => d.vehicleId === vehicleId);
+  const out: string[] = [];
+  if (!docs.some((d) => d.kind === "Cédula del vehículo")) out.push("Falta la cédula del vehículo");
+  const pol = docs.filter((d) => d.kind === "Póliza");
+  if (!pol.length) out.push("Falta la póliza de seguro");
+  else if (!pol.some((d) => !d.expiry || d.expiry >= today)) out.push("Póliza vencida");
+  return out;
+}
 
 const v = (id: string, plate: string, brand: string, model: string, year: number, type: VehicleType, fuel: Vehicle["fuel"], project: string, assignee: string, km: number, status: Vehicle["status"] = "Activo"): Vehicle =>
   ({ id, plate, brand, model, year, type, fuel, project, assignee, km, kmDate: "2026-11-12", status });
@@ -172,7 +219,8 @@ export type FleetAction =
   | { type: "vehicle-fuel"; record: Omit<FuelLog, "id">; account?: string }
   | { type: "vehicle-service"; record: Omit<ServiceRecord, "id"> }
   | { type: "vehicle-service-close"; id: string; cost: number; date: string; account?: string }
-  | { type: "vehicle-doc"; record: Omit<VehicleDoc, "id"> };
+  | { type: "vehicle-doc"; record: Omit<VehicleDoc, "id"> }
+  | { type: "vehicle-settings"; intervals: ServiceInterval[] };
 
 const iso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
 const nextId = (prefix: string, ids: string[], pad = prefix === "VEH" ? 2 : 3) => {
@@ -187,6 +235,14 @@ const gs = (n: number) => `₲ ${n.toLocaleString("es-PY")}`;
 
 /** Aplica una operación de vehículos. Ante datos no válidos lanza un error en español. */
 export function applyFleetAction(f: FleetState, a: FleetAction): { fleet: FleetState; message: string; entity: string } {
+  if (a.type === "vehicle-settings") {
+    for (const it of a.intervals) {
+      if (!it.kind.trim()) throw Error("Cada intervalo necesita una categoría.");
+      if ((it.months !== undefined && (!Number.isInteger(it.months) || it.months < 1 || it.months > 120)) || (it.km !== undefined && (!Number.isInteger(it.km) || it.km < 100))) throw Error("Intervalo no válido (meses 1–120, km desde 100).");
+    }
+    if (new Set(a.intervals.map((x) => x.kind.trim().toLowerCase())).size !== a.intervals.length) throw Error("Categorías repetidas.");
+    return { fleet: { ...f, settings: { intervals: a.intervals.map((x) => ({ ...x, kind: x.kind.trim() })) } }, message: "Intervalos de mantenimiento actualizados (sugerencias de la empresa)", entity: "flota" };
+  }
   const veh = (id: string) => {
     const x = f.vehicles.find((v) => v.id === id);
     if (!x) throw Error("Vehículo no encontrado.");

@@ -58,11 +58,13 @@ export default function CustomerPanel({
   id,
   onClose,
   focus,
+  initialFullPlan = false,
 }: {
   id: string | null;
   onClose: () => void;
   /** Açılışta tahsilat formu açılacak ödeme: taksit id'si veya "deposit" */
   focus?: string;
+  initialFullPlan?: boolean;
 }) {
   const { state, act } = useApp();
   const c = customerList(state).find((c) => c.id === id);
@@ -75,6 +77,8 @@ export default function CustomerPanel({
   const [reschedule, setReschedule] = useState("");
   const [panel, setPanel] = useState<"" | "transfer" | "edit" | "adenda" | "rescission">("");
   const auth = useAuthOptional();
+  const mayCollect = !auth || auth.can("tahsilat", "edit");
+  const mayAmend = !auth || auth.can("satis", "edit");
   // Müşteri kişisel bilgileri hassas içeriktir: yetki + yeniden doğrulama + erişim kaydı (DEMO · tarayıcı içi)
   const openPersonal = async () => {
     if (panel === "edit") return setPanel("");
@@ -89,7 +93,7 @@ export default function CustomerPanel({
     }
     setPanel("edit");
   };
-  const [fullPlan, setFullPlan] = useState(false);
+  const [fullPlan, setFullPlan] = useState(initialFullPlan);
   const [reversing, setReversing] = useState<{ kind: "receipt" | "deposit"; id: string; ref: string } | null>(null);
   if (!c) return null;
   const acc = accountOf(state, c);
@@ -230,7 +234,7 @@ export default function CustomerPanel({
           </dd>
         </div>
         <div className="file-cta">
-          {nextOpen && (
+          {mayCollect && nextOpen && (
             <button
               className="btn primary"
               onClick={() => setPaying(paying ? "" : "next")}
@@ -262,7 +266,7 @@ export default function CustomerPanel({
           )}
         </div>
       )}
-      {target && (
+      {mayCollect && target && (
         <ReceiptForm
           key={target.id}
           label={`${target.label} · vence ${date(target.due)}`}
@@ -342,7 +346,7 @@ export default function CustomerPanel({
                   >
                     <td>
                       <b>{r.label}</b>
-                      {reschedule === r.id && r.installmentId && (
+                      {mayCollect && reschedule === r.id && r.installmentId && (
                         <form
                           className="reschedule"
                           onSubmit={(e) => {
@@ -383,7 +387,7 @@ export default function CustomerPanel({
                       <Badge tone={TONE[r.status]}>{r.status}</Badge>
                     </td>
                     <td>
-                      {actionable.has(r.id) && (
+                      {mayCollect && actionable.has(r.id) && (
                         <div className="row-actions">
                           <button
                             className="btn compact"
@@ -591,15 +595,15 @@ export default function CustomerPanel({
             >
               <PenLine size={14} /> Datos del cliente
             </button>
-            <button className="btn compact ghost" onClick={() => setPanel(panel === "adenda" ? "" : "adenda")}>
+            {mayAmend && <button className="btn compact ghost" onClick={() => setPanel(panel === "adenda" ? "" : "adenda")}>
               <ArrowRightLeft size={14} /> Adenda
-            </button>
+            </button>}
             <button className="btn compact ghost" onClick={() => setPanel(panel === "rescission" ? "" : "rescission")}>
               Rescisión
             </button>
           </div>
           <ContractChanges id={c.id} />
-          {panel === "adenda" && <AdendaForm contractId={c.id} onDone={() => setPanel("")} />}
+          {mayAmend && panel === "adenda" && <AdendaForm contractId={c.id} onDone={() => setPanel("")} />}
           {panel === "rescission" && <RescissionRequest contractId={c.id} onDone={() => setPanel("")} />}
           {panel === "edit" && (
             <form
