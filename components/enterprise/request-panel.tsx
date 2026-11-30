@@ -1,4 +1,5 @@
 "use client";
+import { RequestExtras } from "../suppliers/request-extras";
 import { useState } from "react";
 import {
   Check,
@@ -195,6 +196,7 @@ export default function RequestPanel({
                 </div>
               )}
             </dl>
+            <RequestExtras r={r} />
             <div className="callout">
               {r.description ??
                 (isPurchase
@@ -211,7 +213,7 @@ export default function RequestPanel({
                     <Check size={16} /> Aprobar
                   </button>
                   <button className="btn" onClick={() => setConfirm("reject")}>
-                    <CornerDownLeft size={16} /> Revizyona iade
+                    <CornerDownLeft size={16} /> Devolver para revisión
                   </button>
                 </>
               )}
@@ -220,21 +222,7 @@ export default function RequestPanel({
                   <PenLine size={15} /> Editar
                 </button>
               )}
-              {status === "Aprobado" && (
-                <button
-                  className="btn primary"
-                  onClick={() => setConfirm("pay-order")}
-                >
-                  <Wallet size={16} /> Registrar pago
-                </button>
-              )}
-              {isPurchase &&
-                ["Aprobado", "Pagada"].includes(status) &&
-                !delivered && (
-                  <button className="btn" onClick={() => setConfirm("deliver")}>
-                    <PackageCheck size={16} /> Registrar recepción
-                  </button>
-                )}
+              {/* Pago (total o parcial) y recepción (parcial) se registran arriba, en el detalle de la solicitud. */}
               <button
                 className="btn"
                 onClick={() =>

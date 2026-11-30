@@ -78,6 +78,7 @@ import {
 } from "./inventory-model.ts";
 import { actionRequirement, type ModuleId } from "./security.ts";
 import { applyFleetAction, seedFleet, type FleetAction, type FleetState } from "./fleet.ts";
+import { supplierKey, rucKey, roundIn, DEFAULT_PROCUREMENT_POLICY, type Supplier, type SupplierPayment, type SupplierInvoice, type Reception, type Quote as SupplierQuote, type WorkTerms, type CertDeduction, type ProcurementPolicy } from "./suppliers.ts";
 import { CURRENCIES, curOf, inView, DEFAULT_FX, currencyView, setCurrencyView, type Currency, type FxTable } from "./currency.ts";
 import {
   DEFAULT_SALES_POLICY,
@@ -338,6 +339,15 @@ export type EnterpriseState = {
   /** Presupuesto por rubro (si falta, rubros de ejemplo de LUZZO) e imputación explícita de cada costo. */
   budgetLines?: BudgetLine[];
   requestLines?: Record<string, string>;
+  /** Etapa 9 · proveedores y contratistas (una ficha por firma), pagos parciales/agrupados, facturas, recepciones. */
+  suppliers?: Supplier[];
+  supplierPayments?: SupplierPayment[];
+  invoices?: SupplierInvoice[];
+  receptions?: Reception[];
+  supplierQuotes?: Record<string, SupplierQuote[]>;
+  workTerms?: Record<string, WorkTerms>;
+  certDeductions?: Record<string, CertDeduction>;
+  procurementPolicy?: ProcurementPolicy;
 };
 export type ContractWorkflow = {
   seller?: string;
@@ -533,6 +543,19 @@ export type Action =
     }
   | { type: "approve" | "reject" | "pay-order" | "deliver"; id: string; account?: string; actor?: Actor }
   | { type: "request"; record: RequestRecord }
+  | { type: "supplier-create"; record: Omit<Supplier, "id" | "created" | "updated" | "migrated">; actor?: Actor }
+  | { type: "supplier-update"; id: string; patch: Partial<Omit<Supplier, "id" | "created">>; actor?: Actor }
+  | { type: "supplier-pay"; supplierId: string; lines: { requestId: string; amount: number }[]; account: string; date: string; method: string; reference: string; actor?: Actor }
+  | { type: "supplier-payment-reverse"; id: string; reason: string; actor?: Actor }
+  | { type: "work-advance"; workId: string; amount: number; account: string; date: string; method: string; reference: string; actor?: Actor }
+  | { type: "retention-release"; workId: string; amount: number; account: string; date: string; method: string; reference: string; actor?: Actor }
+  | { type: "work-terms"; workId: string; advanceAmortPct: number; retentionPct: number; note: string; actor?: Actor }
+  | { type: "invoice-create"; record: { requestId: string; number: string; date: string; net: number; tax: number; total: number }; actor?: Actor }
+  | { type: "invoice-void"; id: string; reason: string; actor?: Actor }
+  | { type: "reception-create"; requestId: string; amount: number; date: string; note: string; actor?: Actor }
+  | { type: "quote-add"; requestId: string; supplier: string; amount: number; note: string; actor?: Actor }
+  | { type: "quote-pick"; requestId: string; index: number; actor?: Actor }
+  | { type: "procurement-policy"; policy: ProcurementPolicy; actor?: Actor }
   | { type: "edit-request"; id: string; patch: Partial<RequestRecord> }
   | {
       type: "customer";
@@ -790,10 +813,19 @@ export const barterOffset = (s: EnterpriseState, barterId: string) =>
       .reduce((a, o) => a + o.amount, 0),
   );
 /** Hakedişin nakit olarak ödenecek / ödenen kısmı. */
-export const netPayable = (s: EnterpriseState, r: RequestRecord) =>
-  r2(r.amount - offsetFor(s, r.id));
+export const netPayable = (s: EnterpriseState, r: RequestRecord) => {
+  // A pagar en efectivo = monto − canje − descuento de anticipo − fondo de reparo retenido (fijados al aprobar).
+  const d = s.certDeductions?.[r.id];
+  return r2(r.amount - offsetFor(s, r.id) - (d ? d.amort + d.retention : 0));
+};
+/** Pagado en efectivo a una solicitud mediante pagos a proveedor (parciales o agrupados), sin anulaciones. */
+export const requestPaidCash = (s: EnterpriseState, id: string) =>
+  r2((s.supplierPayments ?? []).filter((p) => p.kind === "Pago" && !p.reversal).reduce((a, p) => a + p.lines.filter((l) => l.requestId === id).reduce((x, l) => x + l.amount, 0), 0));
+/** Saldo por pagar de una solicitud aprobada (0 si ya se pagó completa). */
+export const requestRemaining = (s: EnterpriseState, r: RequestRecord) =>
+  s.paidOrders.includes(r.id) ? 0 : Math.max(0, r2(netPayable(s, r) - requestPaidCash(s, r.id)));
 export const requestStatus = (s: EnterpriseState, r: RequestRecord) =>
-  s.paidOrders.includes(r.id)
+  s.paidOrders.includes(r.id) || ((s.approved.includes(r.id) || r.status === "Aprobado") && netPayable(s, r) > 0 && requestPaidCash(s, r.id) >= netPayable(s, r) - 0.005)
     ? "Pagada"
     : s.rejected.includes(r.id)
       ? "Devuelto"
@@ -1226,6 +1258,79 @@ export function lastCollection(s: EnterpriseState, contractId: string): { date: 
   const m = allCurrencies(() => cashMovements(s, "all")).filter((x) => ids.has(x.id) && x.amount > 0).sort((x, y) => (y.date || "").localeCompare(x.date || ""))[0];
   return m ? { date: m.date, amount: m.amount, currency: m.currency } : null;
 }
+/* ------------------------------ Etapa 9 · proveedores ------------------------------ */
+/** Proveedores y contratistas: fichas cargadas o, si aún no hay, una por firma de las solicitudes y contratos de obra. */
+export function suppliersOf(s: EnterpriseState): Supplier[] {
+  if (s.suppliers) return s.suppliers;
+  const seen = new Map<string, Supplier>();
+  const contractors = new Set(workList(s).map((w) => supplierKey(w.company)));
+  const names = [...allCurrencies(() => requestList(s)).map((r) => r.company), ...workList(s).map((w) => w.company)];
+  for (const n of names) {
+    const k = supplierKey(n);
+    if (!k || seen.has(k)) continue;
+    seen.set(k, { id: `PRV-${String(seen.size + 1).padStart(3, "0")}`, kind: contractors.has(k) ? "Contratista" : "Proveedor", name: n.trim(), migrated: true, created: SNAPSHOT, updated: SNAPSHOT });
+  }
+  return [...seen.values()];
+}
+export const supplierById = (s: EnterpriseState, id: string) => suppliersOf(s).find((x) => x.id === id);
+export const supplierOfName = (s: EnterpriseState, name: string) => suppliersOf(s).find((x) => supplierKey(x.name) === supplierKey(name));
+/** Lo recibido de una compra (recepciones parciales); una compra marcada como recibida cuenta completa. */
+export const receivedAmount = (s: EnterpriseState, r: RequestRecord) =>
+  s.delivered.includes(r.id) ? r.amount : r2((s.receptions ?? []).filter((x) => x.requestId === r.id).reduce((a, x) => a + x.amount, 0));
+export const invoicedAmount = (s: EnterpriseState, requestId: string) =>
+  r2((s.invoices ?? []).filter((x) => x.requestId === requestId && !x.voided).reduce((a, x) => a + x.total, 0));
+/** Contrato de obra (IS-…) de un certificado: mismo proyecto y misma firma. */
+export const workIdOf = (s: EnterpriseState, r: Pick<RequestRecord, "project" | "company">) =>
+  workContracts(s, r.project).find((w) => supplierKey(w.company) === supplierKey(r.company))?.id;
+export const workTermsOf = (s: EnterpriseState, workId: string): WorkTerms => s.workTerms?.[workId] ?? { advanceAmortPct: 0, retentionPct: 0, note: "Sin condiciones cargadas", by: "", date: "" };
+export const procurementPolicyOf = (s: EnterpriseState) => s.procurementPolicy ?? DEFAULT_PROCUREMENT_POLICY;
+/** Anticipos, descuentos y fondo de reparo de un contrato de obra (en guaraníes, moneda de los certificados). */
+export function workAccount(s: EnterpriseState, workId: string) {
+  const live = (s.supplierPayments ?? []).filter((p) => !p.reversal);
+  const sumKind = (k: SupplierPayment["kind"]) => r2(live.filter((p) => p.kind === k).reduce((a, p) => a + p.lines.filter((l) => l.workId === workId).reduce((x, l) => x + l.amount, 0), 0));
+  const certs = allCurrencies(() => requestList(s)).filter((r) => r.type === "Certificado de obra" && workIdOf(s, r) === workId);
+  const amortized = r2(certs.reduce((a, r) => a + (s.certDeductions?.[r.id]?.amort ?? 0), 0));
+  const retained = r2(certs.reduce((a, r) => a + (s.certDeductions?.[r.id]?.retention ?? 0), 0));
+  const advances = sumKind("Anticipo");
+  const released = sumKind("Devolución de fondo de reparo");
+  return { advances, amortized, advanceBalance: r2(advances - amortized), retained, released, retentionHeld: r2(retained - released), certified: r2(certs.filter((r) => ["Aprobado", "Pagada", "Compensado"].includes(requestStatus(s, r))).reduce((a, r) => a + r.amount, 0)) };
+}
+/** Cuenta corriente de un proveedor, por moneda (nunca se suman USD y PYG). */
+export function supplierAccount(s: EnterpriseState, supplierId: string) {
+  return allCurrencies(() => {
+    const sp = supplierById(s, supplierId);
+    if (!sp) return [];
+    const key = supplierKey(sp.name);
+    const reqs = requestList(s).filter((r) => supplierKey(r.company) === key);
+    const pays = (s.supplierPayments ?? []).filter((p) => p.supplierId === supplierId && !p.reversal);
+    const works = workContracts(s).filter((w) => supplierKey(w.company) === key);
+    return (["USD", "PYG"] as Currency[]).map((cur) => {
+      const rs = reqs.filter((r) => curOf(r, "PYG") === cur);
+      const approved = rs.filter((r) => ["Aprobado", "Pagada", "Compensado"].includes(requestStatus(s, r)));
+      const open = approved.filter((r) => requestRemaining(s, r) > 0);
+      const legacyPaid = rs.filter((r) => s.paidOrders.includes(r.id)).reduce((a, r) => a + netPayable(s, r), 0);
+      const paid = r2(legacyPaid + pays.filter((p) => p.currency === cur).reduce((a, p) => a + p.lines.reduce((x, l) => x + l.amount, 0), 0));
+      const owed = r2(open.reduce((a, r) => a + requestRemaining(s, r), 0));
+      const overdueRs = open.filter((r) => r.due < SNAPSHOT);
+      const next = open.filter((r) => r.due >= SNAPSHOT).sort((a, b) => a.due.localeCompare(b.due))[0];
+      const wa = cur === "PYG" ? works.map((w) => workAccount(s, w.id)) : [];
+      return {
+        currency: cur,
+        approved: r2(approved.reduce((a, r) => a + r.amount, 0)),
+        pending: r2(rs.filter((r) => requestStatus(s, r) === "Pendiente de aprobación").reduce((a, r) => a + r.amount, 0)),
+        paid,
+        owed,
+        overdue: r2(overdueRs.reduce((a, r) => a + requestRemaining(s, r), 0)),
+        overdueCount: overdueRs.length,
+        next: next ? { id: next.id, due: next.due, amount: requestRemaining(s, next) } : null,
+        retentionHeld: r2(wa.reduce((a, w) => a + w.retentionHeld, 0)),
+        advanceBalance: r2(wa.reduce((a, w) => a + w.advanceBalance, 0)),
+        count: rs.length,
+      };
+    }).filter((x) => x.count > 0 || x.paid > 0);
+  });
+}
+
 /** Cartera de un cliente: todos sus contratos (firmados, en curso, anulados y rescindidos) y totales por moneda. */
 export function clientPortfolio(s: EnterpriseState, clientId: string) {
   return allCurrencies(() => {
@@ -1316,6 +1421,21 @@ export const periodClosed = (s: EnterpriseState, iso: string) => (s.closedPeriod
 /** Movimientos propios de tesorería (transferencias en dos patas; anulaciones como contrapartida). */
 function opMovements(s: EnterpriseState): CashMovement[] {
   const out: CashMovement[] = [];
+  const reqById = new Map(allCurrencies(() => requestList(s)).map((r) => [r.id, r]));
+  const sup = new Map(suppliersOf(s).map((x) => [x.id, x.name]));
+  for (const p of s.supplierPayments ?? []) {
+    const a = resolveAccount(s, p.account);
+    if (!a) continue;
+    p.lines.forEach((l, i) => {
+      const rq = l.requestId ? reqById.get(l.requestId) : undefined;
+      const proj = rq?.project ?? (l.workId ? workContracts(s).find((w) => w.id === l.workId)?.project : undefined) ?? "all";
+      const type = p.kind === "Pago" ? "Pago a proveedor" : p.kind === "Anticipo" ? "Anticipo a contratista" : "Devolución de fondo de reparo";
+      const base = { project: proj, currency: a.currency, account: a.id, opId: p.id, ...(l.requestId ? { requestId: l.requestId } : {}) };
+      const desc = `${sup.get(p.supplierId) ?? p.supplierId}${rq ? ` · ${rq.id}` : l.workId ? ` · ${l.workId}` : ""}`;
+      out.push({ id: `${p.id}-${i + 1}`, date: p.date, type, description: desc, amount: -l.amount, reference: `${p.method} · ${p.reference}`, ...base });
+      if (p.reversal) out.push({ id: `${p.id}-${i + 1}-ANU`, date: p.reversal.date, type: `Anulación · ${type}`, description: desc, amount: l.amount, reference: p.reversal.reason, ...base });
+    });
+  }
   for (const p of s.companyPayments ?? []) {
     const a = resolveAccount(s, p.account);
     if (!a) continue;
@@ -1387,7 +1507,7 @@ export function cashMovements(s: EnterpriseState, project = "all"): CashMovement
     out.push({ id: `${r.id}-DEV`, date: r.refund.date, type: "Devolución", description: r.snapshot.buyer, project: r.project, currency: r.snapshot.currency, amount: -r.refund.amount, reference: `${r.id} · ${r.refund.reference}`, account: accId(s, r.refund.account, r.snapshot.currency) });
   }
   for (const r of requestList(s)) {
-    if (!inScope(r.project) || requestStatus(s, r) !== "Pagada") continue;
+    if (!inScope(r.project) || !s.paidOrders.includes(r.id)) continue;
     const cur = (r.currency ?? "PYG") as Currency;
     if (!inView(cur)) continue;
     out.push({ id: r.id, date: paidDate(s, r.id) ?? "", type: "Pago", description: r.company, project: r.project, currency: cur, amount: -netPayable(s, r), reference: r.name, account: accId(s, s.paidAccounts?.[r.id], cur), requestId: r.id });
@@ -1454,11 +1574,13 @@ export function budgetRows(s: EnterpriseState, project = "all"): BudgetRow[] {
         const st = (r: RequestRecord) => requestStatus(s, r);
         const approved = rs.filter((r) => ["Aprobado", "Pagada", "Compensado"].includes(st(r)));
         // Una compra aprobada es compromiso hasta que se recibe o se paga; certificados y gastos aprobados ya son costo ejecutado.
-        const isOpen = (r: RequestRecord) => r.type === "Compra" && st(r) === "Aprobado" && !s.delivered.includes(r.id);
-        const openCommitments = r2(approved.filter(isOpen).reduce((a, r) => a + r.amount, 0));
-        const executed = approved.filter((r) => !isOpen(r));
-        const actual = r2(l.prior + executed.reduce((a, r) => a + r.amount, 0));
-        const unpaid = r2(executed.filter((r) => st(r) === "Aprobado").reduce((a, r) => a + netPayable(s, r), 0));
+        // Ejecutado: certificados y gastos aprobados completos; compras, lo recibido (o todo si se pagó por el método anterior).
+        const exec = (r: RequestRecord) => (r.type === "Compra" && !s.delivered.includes(r.id) && !s.paidOrders.includes(r.id) ? Math.min(r.amount, receivedAmount(s, r)) : r.amount);
+        const openCommitments = r2(approved.reduce((a, r) => a + (r.amount - exec(r)), 0));
+        const actual = r2(l.prior + approved.reduce((a, r) => a + exec(r), 0));
+        // Pendiente de pago: lo ejecutado que aún no se canceló (efectivo, canje o anticipo descontado) + fondo de reparo retenido.
+        const settled = (r: RequestRecord) => (s.paidOrders.includes(r.id) ? r.amount : r.amount - netPayable(s, r) - (s.certDeductions?.[r.id]?.retention ?? 0) + requestPaidCash(s, r.id));
+        const unpaid = r2(approved.reduce((a, r) => a + Math.max(0, exec(r) - settled(r)), 0));
         const paid = r2(actual - unpaid);
         const pending = r2(rs.filter((r) => st(r) === "Pendiente de aprobación").reduce((a, r) => a + r.amount, 0));
         const etcRec = s.budgetEtc?.[l.id];
@@ -2141,6 +2263,23 @@ export function applyAction(
     if (action.type === "approve") {
       if (status !== "Pendiente de aprobación")
         throw Error("Esta operación ya fue evaluada.");
+      // Límite de aprobación (lo define la empresa): por encima, solo un administrador.
+      const pol = procurementPolicyOf(s);
+      const lim = curOf(req, "PYG") === "USD" ? pol.approvalLimitUSD : pol.approvalLimitPYG;
+      if (actor && lim !== null && req.amount > lim && actor.role !== "admin")
+        throw Error(`Supera su límite de aprobación (${moneyOf(curOf(req, "PYG"), lim)}): debe aprobarlo un administrador.`);
+      // Certificado de obra: descuento de anticipo y fondo de reparo según las condiciones del contrato (fijados hoy).
+      if (req.type === "Certificado de obra") {
+        const wid = workIdOf(s, req);
+        if (wid) {
+          const terms = workTermsOf(s, wid);
+          const wa = workAccount(s, wid);
+          const amort = Math.min(Math.max(0, wa.advanceBalance), roundIn((req.amount * terms.advanceAmortPct) / 100, "PYG"));
+          const retention = roundIn((req.amount * terms.retentionPct) / 100, "PYG");
+          if (amort + retention + offsetFor(s, req.id) > req.amount) throw Error("Los descuentos superan el monto del certificado.");
+          if (amort || retention) next.certDeductions = { ...(s.certDeductions ?? {}), [req.id]: { amort, retention } };
+        }
+      }
       next.approved = [...s.approved, req.id];
       message = "Aprobado; agregado a pagos programados";
     }
@@ -2153,6 +2292,7 @@ export function applyAction(
     if (action.type === "pay-order") {
       if (status !== "Aprobado")
         throw Error("El pago requiere aprobación previa.");
+      if (requestPaidCash(s, req.id) > 0) throw Error("Esta solicitud ya tiene pagos parciales: registre el saldo desde Pagos a proveedores.");
       const acc = useAccount(action.account, curOf(req, "PYG"));
       needFunds(acc, netPayable(s, req));
       next.paidAccounts = { ...(s.paidAccounts ?? {}), [req.id]: acc.id };
@@ -2171,6 +2311,179 @@ export function applyAction(
       next.delivered = [...s.delivered, req.id];
       message = "Material recibido en obra";
     }
+  } else if (action.type === "supplier-create" || action.type === "supplier-update") {
+    const list = s.suppliers ?? suppliersOf(s);
+    const cur = action.type === "supplier-update" ? list.find((x) => x.id === action.id) : undefined;
+    if (action.type === "supplier-update" && !cur) throw Error("Proveedor no encontrado.");
+    const raw = action.type === "supplier-create" ? action.record : action.patch;
+    const clean: Partial<Supplier> = {};
+    for (const [k, v] of Object.entries(raw)) (clean as Record<string, unknown>)[k] = typeof v === "string" ? v.trim() : v;
+    const merged = { ...(cur ?? {}), ...clean } as Supplier;
+    if (!merged.name || merged.name.length < 2) throw Error("La razón social es obligatoria.");
+    if (merged.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(merged.email)) throw Error("Correo electrónico no válido.");
+    const dupName = list.find((x) => x.id !== cur?.id && supplierKey(x.name) === supplierKey(merged.name));
+    if (dupName) throw Error(`Ya existe la ficha ${dupName.id} · ${dupName.name}. Use esa ficha para no duplicar el proveedor.`);
+    const dupRuc = merged.ruc ? list.find((x) => x.id !== cur?.id && x.ruc && rucKey(x.ruc) === rucKey(merged.ruc!)) : undefined;
+    if (dupRuc) throw Error(`El RUC ya figura en ${dupRuc.id} · ${dupRuc.name}.`);
+    if (cur && supplierKey(cur.name) !== supplierKey(merged.name) && allCurrencies(() => requestList(s)).some((r) => supplierKey(r.company) === supplierKey(cur.name)))
+      throw Error("La razón social tiene solicitudes registradas: no se puede cambiar (corrija el nombre comercial en notas).");
+    if (cur) {
+      next.suppliers = list.map((x) => (x.id === cur.id ? { ...merged, migrated: false, updated: SNAPSHOT } : x));
+      entity = cur.id;
+      message = `Ficha de ${merged.name} actualizada`;
+    } else {
+      const nid = `PRV-${String(list.reduce((m, x) => Math.max(m, Number(x.id.slice(4)) || 0), 0) + 1).padStart(3, "0")}`;
+      next.suppliers = [...list, { ...merged, id: nid, kind: merged.kind ?? "Proveedor", created: SNAPSHOT, updated: SNAPSHOT }];
+      entity = nid;
+      message = `Proveedor ${merged.name} creado`;
+    }
+    auditModule = "hakedis";
+  } else if (action.type === "supplier-pay" || action.type === "work-advance" || action.type === "retention-release") {
+    if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("La fecha del pago no puede ser futura.");
+    if (periodClosed(s, action.date)) throw Error(`El período ${monthOf(action.date)} está cerrado.`);
+    if (!action.reference.trim() && action.method !== "Efectivo") throw Error("Indique el número de transferencia o cheque.");
+    const list = s.supplierPayments ?? [];
+    const nid = `PAP-${String(list.length + 1).padStart(4, "0")}`;
+    let supplierId = "", cur: Currency = "PYG", lines: SupplierPayment["lines"] = [], kind: SupplierPayment["kind"] = "Pago";
+    if (action.type === "supplier-pay") {
+      const sp = supplierById(s, action.supplierId);
+      if (!sp) throw Error("Proveedor no encontrado.");
+      if (!action.lines.length) throw Error("Elija al menos una solicitud a pagar.");
+      const reqs = allCurrencies(() => requestList(s));
+      const seenReq = new Set<string>();
+      for (const l of action.lines) {
+        const r = reqs.find((x) => x.id === l.requestId);
+        if (!r) throw Error("Solicitud no encontrada.");
+        if (seenReq.has(r.id)) throw Error(`${r.id} figura dos veces en el pago.`);
+        seenReq.add(r.id);
+        if (supplierKey(r.company) !== supplierKey(sp.name)) throw Error(`${r.id} es de otro proveedor.`);
+        if (requestStatus(s, r) !== "Aprobado") throw Error(`${r.id}: solo se pagan solicitudes aprobadas con saldo.`);
+        const c = curOf(r, "PYG");
+        if (lines.length && c !== cur) throw Error("Un pago agrupado no puede mezclar USD y PYG.");
+        cur = c;
+        const amt = roundIn(l.amount, c);
+        if (!(amt > 0)) throw Error("Los montos deben ser positivos.");
+        if (c === "PYG" && !Number.isInteger(l.amount)) throw Error("En guaraníes los montos no llevan decimales.");
+        if (amt > requestRemaining(s, r) + 0.005) throw Error(`${r.id}: el monto supera el saldo (${moneyOf(c, requestRemaining(s, r))}).`);
+        lines.push({ requestId: r.id, amount: amt });
+      }
+      supplierId = sp.id;
+    } else {
+      const w = workContracts(s).find((x) => x.id === action.workId);
+      if (!w) throw Error("Contrato de obra no encontrado.");
+      const sp = supplierOfName(s, w.company);
+      if (!sp) throw Error("La firma del contrato no tiene ficha de proveedor.");
+      const amt = roundIn(action.amount, "PYG");
+      if (!(amt > 0) || !Number.isInteger(action.amount)) throw Error("Monto en guaraníes, entero y positivo.");
+      if (action.type === "retention-release" && amt > workAccount(s, w.id).retentionHeld + 0.005) throw Error("El monto supera el fondo de reparo retenido.");
+      if (action.type === "work-advance" && amt > w.value - workAccount(s, w.id).advanceBalance) throw Error("El anticipo supera el valor del contrato.");
+      supplierId = sp.id;
+      kind = action.type === "work-advance" ? "Anticipo" : "Devolución de fondo de reparo";
+      lines = [{ workId: w.id, amount: amt }];
+    }
+    const total = r2(lines.reduce((a, l) => a + l.amount, 0));
+    // Doble registro: misma referencia, mismo proveedor y mismo total ya registrados.
+    if (action.reference.trim() && list.some((p) => !p.reversal && p.supplierId === supplierId && p.reference.trim().toLowerCase() === action.reference.trim().toLowerCase() && r2(p.lines.reduce((a, l) => a + l.amount, 0)) === total))
+      throw Error("Ya existe un pago a este proveedor con la misma referencia y el mismo monto.");
+    const acc = useAccount(action.account, cur);
+    needFunds(acc, total, action.date);
+    next.supplierPayments = [...list, { id: nid, kind, supplierId, lines, currency: cur, account: acc.id, date: action.date, method: action.method, reference: action.reference.trim(), by: who, at: DEMO_NOW }];
+    entity = nid;
+    message = `${kind} ${nid}: ${moneyOf(cur, total)} desde ${acc.name}`;
+    auditModule = "hakedis";
+  } else if (action.type === "supplier-payment-reverse") {
+    const list = s.supplierPayments ?? [];
+    const p = list.find((x) => x.id === action.id);
+    if (!p) throw Error("Pago no encontrado.");
+    if (p.reversal) throw Error("El pago ya fue anulado.");
+    if (!action.reason.trim()) throw Error("Indique el motivo de la anulación.");
+    if (periodClosed(s, SNAPSHOT)) throw Error("El período actual está cerrado.");
+    next.supplierPayments = list.map((x) => (x.id === p.id ? { ...x, reversal: { date: SNAPSHOT, reason: action.reason.trim(), by: who } } : x));
+    entity = p.id;
+    reason = action.reason.trim();
+    message = `Pago ${p.id} anulado: el saldo vuelve a la cuenta y al proveedor`;
+    auditModule = "hakedis";
+  } else if (action.type === "work-terms") {
+    if (!workContracts(s).some((w) => w.id === action.workId)) throw Error("Contrato de obra no encontrado.");
+    for (const v of [action.advanceAmortPct, action.retentionPct]) if (!Number.isFinite(v) || v < 0 || v > 100) throw Error("Porcentajes entre 0 y 100.");
+    if (!action.note.trim()) throw Error("Indique el respaldo (cláusula del contrato o indicación del contador).");
+    next.workTerms = { ...(s.workTerms ?? {}), [action.workId]: { advanceAmortPct: action.advanceAmortPct, retentionPct: action.retentionPct, note: action.note.trim(), by: who, date: SNAPSHOT } };
+    entity = action.workId;
+    message = `Condiciones de ${action.workId}: descuento de anticipo ${action.advanceAmortPct} % · fondo de reparo ${action.retentionPct} % (para certificados que se aprueben desde hoy)`;
+    auditModule = "hakedis";
+  } else if (action.type === "invoice-create") {
+    const f = action.record;
+    const r = allCurrencies(() => requestList(s)).find((x) => x.id === f.requestId);
+    if (!r) throw Error("Solicitud no encontrada.");
+    if (!["Aprobado", "Pagada", "Compensado"].includes(requestStatus(s, r))) throw Error("La factura se registra sobre una solicitud aprobada.");
+    const sp = supplierOfName(s, r.company);
+    if (!sp) throw Error("Proveedor sin ficha.");
+    const c = curOf(r, "PYG");
+    if (!f.number.trim()) throw Error("Indique el número de la factura.");
+    if (!isoDay(f.date) || f.date > SNAPSHOT) throw Error("Fecha de factura no válida.");
+    if ((s.invoices ?? []).some((x) => !x.voided && x.supplierId === sp.id && x.number.replace(/\s/g, "") === f.number.replace(/\s/g, ""))) throw Error(`La factura ${f.number} de ${sp.name} ya está registrada.`);
+    for (const v of [f.net, f.tax, f.total]) if (!Number.isFinite(v) || v < 0) throw Error("Importes no válidos.");
+    if (Math.abs(f.net + f.tax - f.total) > (c === "PYG" ? 1 : 0.01)) throw Error("Neto + impuesto debe ser igual al total de la factura.");
+    if (invoicedAmount(s, r.id) + f.total > r.amount + 0.005) throw Error(`Lo facturado superaría el monto aprobado (${moneyOf(c, r.amount)}).`);
+    const list = s.invoices ?? [];
+    const nid = `FAC-${String(list.length + 1).padStart(4, "0")}`;
+    next.invoices = [...list, { id: nid, supplierId: sp.id, requestId: r.id, number: f.number.trim(), date: f.date, currency: c, net: roundIn(f.net, c), tax: roundIn(f.tax, c), total: roundIn(f.total, c), by: who }];
+    entity = nid;
+    project = r.project;
+    message = `Factura ${f.number.trim()} registrada para ${r.id} (no agrega costo: el costo es la solicitud aprobada)`;
+    auditModule = "hakedis";
+  } else if (action.type === "invoice-void") {
+    const list = s.invoices ?? [];
+    const x = list.find((i) => i.id === action.id);
+    if (!x || x.voided) throw Error("Factura no encontrada o ya anulada.");
+    if (!action.reason.trim()) throw Error("Indique el motivo.");
+    next.invoices = list.map((i) => (i.id === x.id ? { ...i, voided: { reason: action.reason.trim(), by: who, date: SNAPSHOT } } : i));
+    entity = x.id;
+    message = `Factura ${x.number} anulada`;
+    auditModule = "hakedis";
+  } else if (action.type === "reception-create") {
+    const r = allCurrencies(() => requestList(s)).find((x) => x.id === action.requestId);
+    if (!r || r.type !== "Compra") throw Error("La recepción es para compras.");
+    if (!["Aprobado", "Pagada"].includes(requestStatus(s, r))) throw Error("La recepción requiere una compra aprobada.");
+    if (s.delivered.includes(r.id)) throw Error("La compra ya figura recibida completa.");
+    if (!isoDay(action.date) || action.date > SNAPSHOT) throw Error("Fecha no válida.");
+    const c = curOf(r, "PYG");
+    const amt = roundIn(action.amount, c);
+    if (!(amt > 0)) throw Error("Monto recibido positivo.");
+    const got = receivedAmount(s, r);
+    if (got + amt > r.amount + 0.005) throw Error(`Se recibiría más de lo pedido (pendiente ${moneyOf(c, r.amount - got)}).`);
+    const list = s.receptions ?? [];
+    next.receptions = [...list, { id: `REC-${String(list.length + 1).padStart(4, "0")}`, requestId: r.id, date: action.date, amount: amt, note: action.note.trim(), by: who }];
+    if (got + amt >= r.amount - 0.005) next.delivered = [...s.delivered, r.id];
+    entity = r.id;
+    project = r.project;
+    message = got + amt >= r.amount - 0.005 ? `${r.id} recibida completa` : `Recepción parcial de ${r.id}: ${moneyOf(c, got + amt)} de ${moneyOf(c, r.amount)}`;
+    auditModule = "hakedis";
+  } else if (action.type === "quote-add" || action.type === "quote-pick") {
+    const r = allCurrencies(() => requestList(s)).find((x) => x.id === action.requestId);
+    if (!r) throw Error("Solicitud no encontrada.");
+    if (requestStatus(s, r) !== "Pendiente de aprobación") throw Error("Las cotizaciones se comparan antes de aprobar.");
+    const qs = s.supplierQuotes?.[r.id] ?? [];
+    if (action.type === "quote-add") {
+      if (!action.supplier.trim() || !(action.amount > 0)) throw Error("Proveedor y monto positivo.");
+      if (qs.some((q) => supplierKey(q.supplier) === supplierKey(action.supplier))) throw Error("Ese proveedor ya cotizó: edite su cotización.");
+      next.supplierQuotes = { ...(s.supplierQuotes ?? {}), [r.id]: [...qs, { supplier: action.supplier.trim(), amount: roundIn(action.amount, curOf(r, "PYG")), note: action.note.trim(), by: who }] };
+      message = `Cotización de ${action.supplier.trim()} agregada a ${r.id}`;
+    } else {
+      const q = qs[action.index];
+      if (!q) throw Error("Cotización no encontrada.");
+      next.supplierQuotes = { ...(s.supplierQuotes ?? {}), [r.id]: qs.map((x, i) => ({ ...x, picked: i === action.index })) };
+      next.requestEdits = { ...s.requestEdits, [r.id]: { ...(s.requestEdits[r.id] ?? {}), company: q.supplier, amount: q.amount } };
+      message = `${r.id}: elegida la cotización de ${q.supplier} (${moneyOf(curOf(r, "PYG"), q.amount)})`;
+    }
+    entity = r.id;
+    project = r.project;
+    auditModule = "hakedis";
+  } else if (action.type === "procurement-policy") {
+    for (const v of [action.policy.approvalLimitPYG, action.policy.approvalLimitUSD]) if (v !== null && (!Number.isFinite(v) || v <= 0)) throw Error("Límite positivo o vacío (sin límite).");
+    next.procurementPolicy = action.policy;
+    message = "Límites de aprobación de compras actualizados";
+    auditModule = "hakedis";
   } else if (action.type === "request") {
     const r = action.record;
     if (

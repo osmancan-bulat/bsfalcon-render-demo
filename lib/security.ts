@@ -124,7 +124,10 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (type === "inventory-settings") return { module: "yonetim", level: "edit", admin: true };
   if (type === "unit-archive") return { module: "projeler", level: "edit", admin: true };
   if (["handover-step", "ticket-create", "ticket-update"].includes(type)) return { module: "satis", level: "edit" };
-  if (["approve", "reject", "pay-order"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
+  if (["approve", "reject", "pay-order", "supplier-pay", "work-advance", "retention-release", "work-terms", "quote-pick"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
+  if (type === "supplier-payment-reverse") return { module: "finans", level: "edit", approve: true };
+  if (type === "procurement-policy") return { module: "hakedis", level: "edit", admin: true };
+  if (["supplier-create", "supplier-update", "invoice-create", "invoice-void", "reception-create", "quote-add"].includes(type)) return { module: "hakedis", level: "edit" };
   if (["request", "edit-request", "deliver", "barter", "barter-progress", "barter-offset", "work-create", "work"].includes(type)) return { module: "hakedis", level: "edit" };
   if (type === "expense") return { module: "presupuesto", level: "edit" };
   if (["share-assign", "share-step", "obligation-toggle"].includes(type)) return { module: "kat", level: "edit" };

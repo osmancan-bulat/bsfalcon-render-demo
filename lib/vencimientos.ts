@@ -2,7 +2,7 @@
 // clientes, impuestos, vehículos, proveedores, contratos, gastos y expensas del edificio, mantenimiento y
 // recordatorios. Cada vencimiento conserva su moneda (USD o PYG); los montos no se suman entre monedas.
 // Fecha, responsable y días de aviso se pueden ajustar (taxes.meta). No se envían mensajes externos.
-import { SNAPSHOT, paymentRows, requestList, requestStatus, netPayable, contractCurrency, pname, customerList } from "./enterprise.ts";
+import { SNAPSHOT, paymentRows, requestList, requestStatus, netPayable, requestRemaining, contractCurrency, pname, customerList } from "./enterprise.ts";
 import type { EnterpriseState } from "./enterprise.ts";
 import { seedFleet } from "./fleet.ts";
 import { seedBuildings, feeBalance } from "./buildings.ts";
@@ -127,7 +127,7 @@ export function dueItems(s: EnterpriseState, horizon = 120): DueItem[] {
   // Proveedores: certificados y compras aprobados pendientes de pago
   for (const r of requestList(s)) {
     if (requestStatus(s, r) !== "Aprobado" || !limit(r.due)) continue;
-    out.push({ id: `PRV:${r.id}`, cat: "Proveedores", title: `${r.id} · ${r.company}`, detail: `${r.type} · ${r.name}`, due: r.due, amount: netPayable(s, r), currency: curOf(r, "PYG"), href: `/${r.type === "Compra" ? "compras" : r.type === "Gasto de obra" ? "presupuestos" : "certificaciones"}/?abrir=request:${r.id}`, project: r.project, done: false });
+    out.push({ id: `PRV:${r.id}`, cat: "Proveedores", title: `${r.id} · ${r.company}`, detail: `${r.type} · ${r.name}`, due: r.due, amount: requestRemaining(s, r), currency: curOf(r, "PYG"), href: `/${r.type === "Compra" ? "compras" : r.type === "Gasto de obra" ? "presupuestos" : "certificaciones"}/?abrir=request:${r.id}`, project: r.project, done: false });
   }
   // Contratos: anticipos y firmas pendientes
   for (const d of s.drafts) {

@@ -1,4 +1,5 @@
 "use client";
+import { SupplierDirectory } from "../suppliers/supplier-file";
 import { useState } from "react";
 import {
   Plus,
@@ -79,6 +80,14 @@ export default function Operations({ mode = "certificaciones" }: { mode?: string
   ].filter((n) =>
     n.toLocaleLowerCase("es").includes(q.toLocaleLowerCase("es")),
   );
+  // Proveedores y contratistas: ficha única por firma con cuenta corriente, pagos y contratos de obra (etapa 9).
+  if (contractors)
+    return (
+      <>
+        <SupplierDirectory onOpenRequest={(id) => setSelected(id)} />
+        {selected && <RequestPanel key={selected} id={selected} onClose={() => setSelected(null)} />}
+      </>
+    );
   return (
     <>
       <SectionTitle

@@ -1,7 +1,8 @@
 // Búsqueda global (DEMO): un índice de todos los registros de la empresa y del edificio simulado, en ambas monedas.
 // Cada resultado pasa por las reglas centrales de acceso (lib/access.ts): un registro sin permiso no aparece ni por
 // nombre, ni por monto, ni por descripción. Cada resultado abre directamente su registro (?abrir=tipo:id).
-import { clientsOf, contractClientOf } from "./enterprise.ts";
+import { clientsOf, contractClientOf, suppliersOf } from "./enterprise.ts";
+import { supplierKey } from "./suppliers.ts";
 import {
   projects,
   customerList,
@@ -105,8 +106,11 @@ export function buildIndex(s: EnterpriseState): Entry[] {
       const path = r.type === "Compra" ? "compras" : r.type === "Gasto de obra" ? "presupuestos" : "certificaciones";
       add({ key: `q-${r.id}`, kind, category: r.type === "Compra" ? "Orden de compra" : r.type, title: `${r.id} · ${r.company}`, detail: `${r.name} · ${requestStatus(s, r)}`, amount: netPayable(s, r), currency: curOf(r, "PYG"), project: r.project, href: open(path, "request", r.id), weight: 7 });
     }
-    for (const name of [...new Set(reqs.map((r) => r.company))])
-      add({ key: `s-${name}`, kind: "supplier", category: "Proveedor", title: name, detail: `${reqs.filter((r) => r.company === name).length} certificados, compras o gastos`, href: open("proveedores", "supplier", name), weight: 6 }, "proveedor contratista");
+    // Una entrada por ficha de proveedor (etapa 9): se encuentra por razón social, RUC, contacto o teléfono.
+    for (const sp of suppliersOf(s)) {
+      const n = reqs.filter((r) => supplierKey(r.company) === supplierKey(sp.name)).length;
+      add({ key: `s-${sp.id}`, kind: "supplier", category: sp.kind, title: sp.name, detail: `${sp.ruc ? `RUC ${sp.ruc} · ` : ""}${n} certificados, compras o gastos`, href: open("proveedores", "supplier", sp.id), weight: 6 }, "proveedor contratista", sp.ruc, sp.ruc?.replace(/\D/g, ""), sp.contact, sp.phone, sp.phone?.replace(/\D/g, ""), sp.email);
+    }
     for (const w of workContracts(s))
       add({ key: `w-${w.id}`, kind: "workcontract", category: "Contrato de obra", title: `${w.id} · ${w.company}`, detail: `${pname(w.project)} · ${w.packages.length} rubros`, amount: w.value, currency: "PYG", project: w.project, href: open("certificaciones", "workcontract", w.id), weight: 5 });
 

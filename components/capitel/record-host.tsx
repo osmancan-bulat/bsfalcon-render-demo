@@ -1,4 +1,7 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { SupplierFile } from "../suppliers/supplier-file";
+import { supplierById, supplierOfName } from "@/lib/enterprise";
 // Apertura directa de registros (?abrir=tipo:id) para los tipos que no tienen ficha propia: vehículo, impuesto,
 // documento, proveedor, contrato de obra y registros del edificio simulado. Siempre pasa por canSeeRecord: sin
 // permiso no se muestra ni el nombre del registro.
@@ -26,6 +29,7 @@ export function parseRecord(v: string | null): RecordRef | null {
 export default function RecordHost({ record, onClose }: { record: RecordRef | null; onClose: () => void }) {
   const { state } = useApp();
   const viewer = useViewer();
+  const router = useRouter();
   const entry = useMemo(() => {
     if (!record) return null;
     const tag = `abrir=${record.kind}:${encodeURIComponent(record.id)}`;
@@ -33,6 +37,9 @@ export default function RecordHost({ record, onClose }: { record: RecordRef | nu
   }, [state, record]);
   if (!record) return null;
   const allowed = entry ? viewer === undefined || canSeeRecord(viewer, entry.kind, entry.project) : false;
+  // Proveedor: se abre su ficha completa (contacto, cuenta corriente, pagos y contratos de obra).
+  const sp = entry && allowed && entry.kind === "supplier" ? supplierById(state, record.id) ?? supplierOfName(state, record.id) : undefined;
+  if (sp) return <SupplierFile id={sp.id} onClose={onClose} onOpenRequest={(id) => { onClose(); router.push(`/certificaciones/?abrir=request:${id}`); }} />;
   const related =
     entry && allowed && entry.kind === "supplier"
       ? buildIndex(state).filter((e) => (e.kind === "request" || e.kind === "expense" || e.kind === "workcontract") && e.title.endsWith(`· ${record.id}`) && (viewer === undefined || canSeeRecord(viewer, e.kind, e.project)))
