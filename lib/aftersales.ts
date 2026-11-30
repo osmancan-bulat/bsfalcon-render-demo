@@ -67,6 +67,29 @@ export type HandoverMeta = {
   keys?: { item: string; qty: number }[];
   parkingDelivered?: string;
   history?: { date: string; text: string; by: string }[];
+  /** Aprobación técnica de la unidad (dirección de obra): independiente del avance general del proyecto. */
+  techApproval?: { date: string; by: string };
+  /** Control financiero (cobranzas): saldo de entrega cobrado o financiación aprobada, sin cuotas vencidas. */
+  financeCheck?: { date: string; by: string; note?: string };
+  /** Acta congelada al entregar las llaves: no cambia si después se modifican datos del cliente o de la unidad. */
+  acta?: ActaSnapshot;
+};
+export type ActaSnapshot = {
+  generatedAt: string;
+  date: string;
+  project: string;
+  unit: string;
+  buyer: string;
+  contract: string;
+  currency: string;
+  parkings: string[];
+  parkingDelivered?: string;
+  responsible?: string;
+  meters?: HandoverMeta["meters"];
+  keys?: HandoverMeta["keys"];
+  checks: { group: string; label: string; status: string; note?: string }[];
+  observations: { id: string; title: string; status: string; closed?: string }[];
+  by: string;
 };
 /** Garantía por categoría: meses desde la entrega de llaves. La define la empresa según sus contratos (sin valores por defecto). */
 export type WarrantyRule = { category: string; months: number; note: string };
@@ -85,6 +108,19 @@ export function checklistGaps(a: AftersalesState | undefined, unitId: string) {
   const items = checklistOf(a);
   const c = a?.checks?.[unitId] ?? {};
   return { pending: items.filter((i) => !c[i.id] || c[i.id].status === "Pendiente"), observed: items.filter((i) => c[i.id]?.status === "Observado"), total: items.length };
+}
+/** Lo técnico que falta en la unidad (checklist, observaciones, medidores, llaves, cochera). */
+export function technicalGaps(a: AftersalesState | undefined, unitId: string, parkings: string[]) {
+  const out: string[] = [];
+  const g = checklistGaps(a, unitId);
+  const blocking = (a?.tickets ?? []).filter((t) => t.unitId === unitId && t.blocking && t.status !== "Resuelto");
+  const m = a?.meta?.[unitId] ?? {};
+  if (blocking.length) out.push(`${blocking.length} observación(es) abiertas (${blocking.map((t) => t.id).join(", ")})`);
+  if (g.pending.length || g.observed.length) out.push(`checklist incompleto (${g.pending.length} sin revisar, ${g.observed.length} observados)`);
+  if (!m.meters || !Object.values(m.meters).some(Boolean)) out.push("falta la lectura de medidores");
+  if (!m.keys?.length) out.push("falta la lista de llaves y dispositivos entregados");
+  if (parkings.length && !m.parkingDelivered) out.push("falta registrar la entrega de la cochera");
+  return out;
 }
 export const openBlocking = (a: AftersalesState | undefined, unitId: string) => (a?.tickets ?? []).filter((t) => t.unitId === unitId && t.blocking && t.status !== "Resuelto");
 /** Vigencia de la garantía de un reclamo según la regla de su categoría y la fecha de entrega de llaves. */
@@ -129,8 +165,15 @@ export type AftersalesAction =
   | { type: "handover-check"; unit: string; item: string; status: CheckStatus; responsible?: string; note?: string; date: string; defect?: boolean }
   | { type: "handover-record"; unit: string; meters?: HandoverMeta["meters"]; keys?: HandoverMeta["keys"]; parkingDelivered?: string | null }
   | { type: "checklist-set"; items: ChecklistItem[] }
-  | { type: "warranty-set"; rules: WarrantyRule[] };
-export type AftersalesCtx = { sold: (unitId: string) => boolean; who: string; today: string; strict: boolean; parkings: (unitId: string) => string[] };
+  | { type: "warranty-set"; rules: WarrantyRule[] }
+  | { type: "handover-saldo"; unit: string; date: string | null; note?: string }
+  | { type: "handover-tech"; unit: string; approve: boolean; date: string };
+export type AftersalesCtx = {
+  sold: (unitId: string) => boolean; who: string; today: string; strict: boolean; parkings: (unitId: string) => string[];
+  /** Vencido impago del contrato (para el control financiero) y datos para congelar el acta. */
+  overdue?: (unitId: string) => number;
+  snapshot?: (unitId: string) => Pick<ActaSnapshot, "project" | "unit" | "buyer" | "contract" | "currency">;
+};
 
 /** Aplica una operación de postventa; quien llama indica si la unidad está vendida (sold). */
 export function applyAftersales(a: AftersalesState, act: AftersalesAction, ctxOrSold: AftersalesCtx | ((unitId: string) => boolean)): { next: AftersalesState; message: string; entity: string } {
@@ -154,6 +197,36 @@ export function applyAftersales(a: AftersalesState, act: AftersalesAction, ctxOr
   if (act.type === "warranty-set") {
     for (const w of act.rules) if (!w.category || !Number.isInteger(w.months) || w.months < 1 || w.months > 240 || !w.note.trim()) throw Error("Cada garantía necesita categoría, meses (1 a 240) y el respaldo del contrato.");
     return { next: { ...a, warranty: act.rules }, message: "Garantías actualizadas (según contratos de la empresa)", entity: "garantias" };
+  }
+  if (act.type === "handover-saldo" || act.type === "handover-tech") {
+    if (!sold(act.unit)) throw Error("El proceso de entrega solo se sigue para unidades vendidas.");
+    const cur = { ...(a.handover[act.unit] ?? {}) };
+    if (cur.llaves) throw Error("La unidad ya fue entregada.");
+    const m: HandoverMeta = { ...meta(act.unit) };
+    if (act.type === "handover-saldo") {
+      if (act.date === null) {
+        if (cur.inspeccion) throw Error("El paso siguiente ya está completo; primero deshaga el paso siguiente.");
+        delete cur.saldo;
+        delete m.financeCheck;
+      } else {
+        if (cur.saldo) throw Error("El control de saldo ya está registrado.");
+        if (!iso(act.date) || act.date > ctx.today) throw Error("Fecha no válida.");
+        const od = ctx.overdue?.(act.unit) ?? 0;
+        if (ctx.strict && od > 0) throw Error("El comprador tiene cuotas vencidas: no se puede aprobar el control financiero.");
+        cur.saldo = act.date;
+        m.financeCheck = { date: act.date, by: ctx.who, ...(act.note?.trim() ? { note: act.note.trim() } : {}) };
+      }
+      m.history = [...(m.history ?? []), { date: ctx.today, text: act.date ? "Control financiero aprobado" : "Control financiero deshecho", by: ctx.who }];
+      return { next: { ...a, handover: { ...a.handover, [act.unit]: cur }, meta: { ...(a.meta ?? {}), [act.unit]: m } }, message: act.date ? "Control financiero aprobado" : "Control financiero deshecho", entity: act.unit };
+    }
+    if (act.approve) {
+      if (m.techApproval) throw Error("La unidad ya tiene la aprobación técnica.");
+      const gaps = technicalGaps(a, act.unit, ctx.parkings(act.unit));
+      if (gaps.length) throw Error(`No se puede aprobar técnicamente: ${gaps.join("; ")}.`);
+      m.techApproval = { date: act.date, by: ctx.who };
+    } else delete m.techApproval;
+    m.history = [...(m.history ?? []), { date: ctx.today, text: act.approve ? "Aprobación técnica de la unidad" : "Aprobación técnica retirada", by: ctx.who }];
+    return { next: { ...a, meta: { ...(a.meta ?? {}), [act.unit]: m } }, message: act.approve ? "Unidad aprobada técnicamente para la entrega" : "Aprobación técnica retirada", entity: act.unit };
   }
   if (act.type === "handover-plan" || act.type === "handover-check" || act.type === "handover-record") {
     if (!sold(act.unit)) throw Error("El proceso de entrega solo se sigue para unidades vendidas.");
@@ -190,7 +263,9 @@ export function applyAftersales(a: AftersalesState, act: AftersalesAction, ctxOr
         tickets = [{ id, unitId: act.unit, project: act.unit.split("-")[0], category: "Observación de entrega", title: `${item.label}: ${act.note!.trim()}`, opened: act.date, status: "Abierto", priority: "Alta", notes: [], origin: "Inspección", blocking: true, checkItem: item.id, ...(act.responsible?.trim() ? { assignee: act.responsible.trim() } : {}) }, ...a.tickets];
         extra = ` · observación ${id} abierta (impide la entrega)`;
       }
-      return { next: { ...a, tickets, checks: { ...(a.checks ?? {}), [act.unit]: { ...cur, [item.id]: rec } } }, message: `${item.group} · ${item.label}: ${act.status}${extra}`, entity: act.unit };
+      const mm = meta(act.unit);
+      const metaNext = mm.techApproval ? { ...(a.meta ?? {}), [act.unit]: { ...mm, techApproval: undefined, history: [...(mm.history ?? []), { date: ctx.today, text: "Aprobación técnica retirada: cambió el checklist", by: ctx.who }] } } : a.meta;
+      return { next: { ...a, tickets, checks: { ...(a.checks ?? {}), [act.unit]: { ...cur, [item.id]: rec } }, ...(metaNext ? { meta: metaNext } : {}) }, message: `${item.group} · ${item.label}: ${act.status}${extra}${mm.techApproval ? " · aprobación técnica retirada" : ""}`, entity: act.unit };
     }
     const m: HandoverMeta = { ...meta(act.unit) };
     if (act.meters) {
@@ -206,6 +281,10 @@ export function applyAftersales(a: AftersalesState, act: AftersalesAction, ctxOr
       m.parkingDelivered = act.parkingDelivered || undefined;
     }
     m.history = [...(m.history ?? []), { date: ctx.today, text: "Medidores, llaves y cochera actualizados", by: ctx.who }];
+    if (m.techApproval) {
+      delete m.techApproval;
+      m.history.push({ date: ctx.today, text: "Aprobación técnica retirada: cambiaron medidores, llaves o cochera", by: ctx.who });
+    }
     return { next: { ...a, meta: { ...(a.meta ?? {}), [act.unit]: m } }, message: "Datos de la entrega guardados", entity: act.unit };
   }
   void log;
@@ -221,25 +300,29 @@ export function applyAftersales(a: AftersalesState, act: AftersalesAction, ctxOr
       delete cur[act.key];
     } else {
       if (!iso(act.date)) throw Error("Fecha no válida.");
+      if (cur[act.key]) throw Error(act.key === "llaves" ? "La unidad ya fue entregada: no se puede entregar dos veces." : `“${step.title}” ya está completo.`);
+      if (ctx.strict && act.key === "saldo") throw Error("El control de saldo lo aprueba Cobranzas (control financiero).");
       const idx = HANDOVER_STEPS.indexOf(step);
       if (idx > 0 && !cur[HANDOVER_STEPS[idx - 1].key]) throw Error(`Primero debe completarse el paso “${HANDOVER_STEPS[idx - 1].title}”.`);
       if (act.key === "llaves" && ctx.strict) {
         // Lo que impide entregar, dicho con claridad (solo en operaciones de usuarios; la carga del sistema no se bloquea).
         if (act.date > ctx.today) throw Error("La entrega no puede tener fecha futura.");
-        const blocking = openBlocking(a, act.unit);
-        if (blocking.length) throw Error(`No se puede entregar: ${blocking.length} observación(es) abiertas (${blocking.map((t) => t.id).join(", ")}).`);
-        const gaps = checklistGaps(a, act.unit);
-        if (gaps.pending.length || gaps.observed.length) throw Error(`No se puede entregar: checklist incompleto (${gaps.pending.length} sin revisar, ${gaps.observed.length} observados).`);
-        const mt = meta(act.unit);
-        if (!mt.meters || !Object.values(mt.meters).some((v) => v)) throw Error("No se puede entregar: falta la lectura de medidores.");
-        if (!mt.keys?.length) throw Error("No se puede entregar: falta la lista de llaves y dispositivos entregados.");
-        if (ctx.parkings(act.unit).length && !mt.parkingDelivered) throw Error("No se puede entregar: falta registrar la entrega de la cochera.");
+        const gaps = technicalGaps(a, act.unit, ctx.parkings(act.unit));
+        if (gaps.length) throw Error(`No se puede entregar: ${gaps[0]}.`);
+        if (!meta(act.unit).financeCheck && !cur.saldo) throw Error("No se puede entregar: falta el control financiero de Cobranzas.");
+        if (!meta(act.unit).techApproval) throw Error("No se puede entregar: falta la aprobación técnica de la unidad (dirección de obra).");
       }
       cur[act.key] = act.date;
     }
-    const m2 = act.date !== null ? log(act.unit, `${step.title}: completado ${act.date}`) : log(act.unit, `${step.title}: deshecho`);
+    let m2 = act.date !== null ? log(act.unit, `${step.title}: completado ${act.date}`) : log(act.unit, `${step.title}: deshecho`);
+    if (act.key === "llaves" && act.date !== null && ctx.snapshot) {
+      // Acta congelada con los datos de hoy.
+      const base = ctx.snapshot(act.unit);
+      const c = a.checks?.[act.unit] ?? {};
+      m2 = { ...m2, acta: { ...base, generatedAt: ctx.today, date: act.date, parkings: ctx.parkings(act.unit), parkingDelivered: m2.parkingDelivered, responsible: m2.responsible, meters: m2.meters, keys: m2.keys, checks: checklistOf(a).map((i) => ({ group: i.group, label: i.label, status: c[i.id]?.status ?? "Sin revisar", ...(c[i.id]?.note ? { note: c[i.id].note } : {}) })), observations: a.tickets.filter((t) => t.unitId === act.unit && (t.category === "Observación de entrega" || t.origin === "Cliente")).map((t) => ({ id: t.id, title: t.title, status: t.status, ...(t.closed ? { closed: t.closed } : {}) })), by: ctx.who } };
+    }
     return {
-      next: { ...a, handover: { ...a.handover, [act.unit]: cur }, ...(a.meta || ctx.strict ? { meta: { ...(a.meta ?? {}), [act.unit]: m2 } } : {}) },
+      next: { ...a, handover: { ...a.handover, [act.unit]: cur }, ...(a.meta || ctx.strict || m2.acta ? { meta: { ...(a.meta ?? {}), [act.unit]: m2 } } : {}) },
       message: act.date === null ? `${step.title}: deshecho` : `${step.title}: completado${act.key === "llaves" ? " · unidad entregada" : ""}`,
       entity: act.unit,
     };

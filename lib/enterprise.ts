@@ -1786,14 +1786,19 @@ export function applyAction(
     : null;
   if (targetUnit && isLandownerUnit(s, targetUnit))
     throw Error("Esta unidad pertenece al propietario del terreno; no se puede vender, reservar ni canjear.");
-  if (["handover-step", "ticket-create", "ticket-update", "ticket-work", "handover-plan", "handover-check", "handover-record", "checklist-set", "warranty-set"].includes(action.type)) {
-    const r = applyAftersales(s.aftersales ?? seedAftersales, action as AftersalesAction, { sold: (id) => allCustomersRaw(s).some((c) => c.id === id), who, today: SNAPSHOT, strict: !!actor, parkings: (id) => contractParkingCodes(s, id) });
+  if (["handover-step", "ticket-create", "ticket-update", "ticket-work", "handover-plan", "handover-check", "handover-record", "checklist-set", "warranty-set", "handover-saldo", "handover-tech"].includes(action.type)) {
+    const contractOfUnit = (id: string) => { const cl = clientById(s, contractClientOf(s)[id] ?? ""); return cl ? clientPortfolio(s, cl.id).contracts.find((k) => k.id === id) : undefined; };
+    const r = applyAftersales(s.aftersales ?? seedAftersales, action as AftersalesAction, {
+      sold: (id) => allCustomersRaw(s).some((c) => c.id === id), who, today: SNAPSHOT, strict: !!actor, parkings: (id) => contractParkingCodes(s, id),
+      overdue: (id) => contractOfUnit(id)?.overdue ?? 0,
+      snapshot: (id) => { const k = contractOfUnit(id); const u = unitById(id); return { project: pname(u?.project ?? id.split("-")[0]), unit: u ? `Depto. ${u.label} · ${u.floorLabel} · ${u.type} · ${u.gross} m²` : id, buyer: k?.buyer ?? allCustomersRaw(s).find((c) => c.id === id)?.name ?? "", contract: k?.number ?? id, currency: k?.currency ?? "USD" }; },
+    });
     next.aftersales = r.next;
     entity = r.entity;
     project = r.entity.startsWith("PV-") ? (r.next.tickets.find((t) => t.id === r.entity)?.project ?? "all") : r.entity.includes("-") ? r.entity.split("-")[0] : "all";
     message = r.message;
-    if (action.type === "handover-step" || action.type === "handover-check" || action.type === "handover-plan" || action.type === "handover-record") auditUnit = (action as { unit: string }).unit;
-    auditModule = ["handover-check", "handover-record", "ticket-work"].includes(action.type) ? "santiye" : "satis";
+    if ("unit" in action && typeof (action as { unit?: unknown }).unit === "string") auditUnit = (action as { unit: string }).unit;
+    auditModule = ["handover-check", "handover-record", "ticket-work", "handover-tech"].includes(action.type) ? "santiye" : action.type === "handover-saldo" ? "tahsilat" : "satis";
   } else if (action.type.startsWith("bld-")) {
     const r = applyBuilding(s.buildings ?? seedBuildings, action as BuildingAction, (id) => !!(s.aftersales ?? seedAftersales).handover[id]?.llaves);
     next.buildings = r.next;

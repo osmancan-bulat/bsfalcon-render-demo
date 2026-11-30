@@ -125,6 +125,8 @@ export function actionRequirement(type: string): { module: ModuleId; level: "edi
   if (type === "unit-archive") return { module: "projeler", level: "edit", admin: true };
   if (["handover-step", "ticket-create", "ticket-update", "handover-plan"].includes(type)) return { module: "satis", level: "edit" };
   if (["handover-check", "handover-record", "ticket-work"].includes(type)) return { module: "santiye", level: "edit" };
+  if (type === "handover-tech") return { module: "santiye", level: "edit" };
+  if (type === "handover-saldo") return { module: "tahsilat", level: "edit" };
   if (type === "checklist-set" || type === "warranty-set") return { module: "satis", level: "edit", admin: true };
   if (["approve", "reject", "pay-order", "supplier-pay", "work-advance", "retention-release", "work-terms", "quote-pick"].includes(type)) return { module: "hakedis", level: "edit", approve: true };
   if (type === "supplier-payment-reverse") return { module: "finans", level: "edit", approve: true };

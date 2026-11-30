@@ -619,3 +619,9 @@
   .ho-seg button { flex: 1; min-height: 44px; }
   .ho-set-row, .ho-set-row:has(select) { grid-template-columns: 1fr 40px; }
 }
+.ho-approvals { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ho-approvals li { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ho-approvals li span { display: grid; }
+.ho-approvals li small { color: var(--text-muted); font-size: 12px; }
+.ho-approvals li.done { background: #f2f7f3; border-color: #cfe3d6; }
+@media (max-width: 720px) { .ho-approvals li, .ho-steps li { flex-wrap: wrap; } .ho-approvals .btn, .ho-steps .btn { min-height: 44px; } }

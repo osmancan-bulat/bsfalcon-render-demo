@@ -22,7 +22,7 @@ import { date } from "@/lib/data";
 function useAccess() {
   const auth = useAuthOptional();
   const can = (m: "satis" | "santiye" | "tahsilat", l: "view" | "edit" = "view") => !auth || auth.can(m, l);
-  return { sales: can("satis"), salesEdit: can("satis", "edit"), site: can("santiye", "edit"), admin: !auth || auth.user?.role === "admin", docs: !auth || !!auth.perms?.flags.sensitiveDocs };
+  return { sales: can("satis"), salesEdit: can("satis", "edit"), site: can("santiye", "edit"), finance: can("tahsilat", "edit"), admin: !auth || auth.user?.role === "admin", docs: !auth || !!auth.perms?.flags.sensitiveDocs };
 }
 const TONE: Record<HandoverStatus, string> = { "Lista para entregar": "ok", "Turno agendado": "info", "Con observaciones": "bad", Pendiente: "neutral", Entregada: "done" };
 
@@ -125,21 +125,30 @@ function HandoverDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="callout warn ho-why"><TriangleAlert size={15} /> <span><b>Qué falta para entregar:</b> {row.blockers.join(" · ")}</span></div>
       )}
       {acc.sales && <BuyerCard contractId={id} />}
+      {row.works !== null && row.works < 100 && !delivered && <p className="muted small">{`Avance general de la obra del proyecto: ${row.works} % (referencia; la entrega depende de la aprobación técnica de esta unidad).`}</p>}
+      <h4 className="pr-h">Aprobaciones separadas</h4>
+      <ul className="ho-approvals">
+        <li className={h.saldo ? "done" : ""}><span><b>Control financiero · Cobranzas</b><small>{h.saldo ? `Aprobado ${date(h.saldo)}${meta.financeCheck ? ` · ${meta.financeCheck.by}` : ""}` : row.overdue > 0 ? "Hay cuotas vencidas: no se puede aprobar" : "Saldo de entrega cobrado o financiación aprobada"}</small></span>
+          {acc.finance && !delivered && (h.saldo ? !h.inspeccion && <button className="btn small ghost" onClick={() => act({ type: "handover-saldo", unit: id, date: null })}>Deshacer</button> : <button className="btn small primary" onClick={() => act({ type: "handover-saldo", unit: id, date: day })}><Check size={14} /> Aprobar</button>)}</li>
+        <li className={meta.techApproval ? "done" : ""}><span><b>Aprobación técnica de la unidad · Dirección de obra</b><small>{meta.techApproval ? `Aprobada ${date(meta.techApproval.date)} · ${meta.techApproval.by}` : "Checklist completo, sin observaciones abiertas, medidores, llaves y cochera registrados"}</small></span>
+          {acc.site && !delivered && (meta.techApproval ? <button className="btn small ghost" onClick={() => act({ type: "handover-tech", unit: id, approve: false, date: SNAPSHOT })}>Retirar</button> : <button className="btn small primary" onClick={() => act({ type: "handover-tech", unit: id, approve: true, date: SNAPSHOT })}><Check size={14} /> Aprobar</button>)}</li>
+      </ul>
       <h4 className="pr-h">Pasos de la entrega</h4>
       <ol className="ho-steps">
         {HANDOVER_STEPS.map((s, i) => {
           const d = h[s.key];
           const prevOk = i === 0 || !!h[HANDOVER_STEPS[i - 1].key];
+          const keysBlocked = s.key === "llaves" && (!meta.techApproval || !h.saldo);
           return (
             <li key={s.key} className={d ? "done" : ""}>
-              <span><b>{s.title}</b><small>{d ? `Hecho ${date(d)}` : s.detail}</small></span>
-              {acc.salesEdit && !d && prevOk && s.key !== "administracion" && <button className="btn small primary" onClick={() => act({ type: "handover-step", unit: id, key: s.key, date: day })}><Check size={14} /> Completar</button>}
+              <span><b>{s.title}</b><small>{d ? `Hecho ${date(d)}` : keysBlocked ? "Requiere el control financiero y la aprobación técnica" : s.detail}</small></span>
+              {acc.salesEdit && !d && prevOk && s.key !== "administracion" && s.key !== "saldo" && <button className="btn small primary" disabled={keysBlocked} onClick={() => act({ type: "handover-step", unit: id, key: s.key, date: day })}><Check size={14} /> {s.key === "llaves" ? "Entregar llaves" : "Completar"}</button>}
               {s.key === "administracion" && !d && delivered && <Link className="btn small ghost" href="/edificios/?tab=unidades">Transferir al edificio</Link>}
             </li>
           );
         })}
       </ol>
-      {acc.salesEdit && !delivered && <label className="sl-date ho-day">Fecha de los pasos<input type="date" max={SNAPSHOT} value={day} onChange={(e) => setDay(e.target.value)} /></label>}
+      {(acc.salesEdit || acc.finance) && !delivered && <label className="sl-date ho-day">Fecha de los pasos<input type="date" max={SNAPSHOT} value={day} onChange={(e) => setDay(e.target.value)} /></label>}
 
       {acc.salesEdit && (
         <>
@@ -215,7 +224,7 @@ function HandoverDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <>
           <h4 className="pr-h">Acta de entrega</h4>
           <div className="sl-inline">
-            {acc.docs && <Link className="btn" href={`/documento/?tipo=acta&id=${id}`} target="_blank"><Printer size={15} /> Imprimir acta (datos completados)</Link>}
+            {acc.docs && <Link className="btn" href={`/documento/?tipo=acta&id=${id}`} target="_blank"><Printer size={15} /> {meta.acta ? `Ver acta emitida el ${date(meta.acta.generatedAt)}` : "Imprimir borrador del acta"}</Link>}
           </div>
           <Attachments record={`ACTA-${id}`} project={row.project} module="satis" kind="Acta firmada" />
           <p className="muted small">El acta se imprime y se firma en papel. El sistema no tiene firma electrónica ni certifica validez legal: la empresa la revisa con su asesor.</p>

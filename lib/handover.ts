@@ -26,13 +26,14 @@ export function handoverRows(s: EnterpriseState, project = "all") {
       const blocking = openBlocking(a, c.id);
       const works = progressInfo(s, c.project).value;
       const blockers: string[] = [];
-      if (!h.saldo) blockers.push(k?.overdue ? "Cuotas vencidas" : "Saldo sin controlar");
-      if (works !== null && works < 100) blockers.push(`Obra al ${works} %`);
+      // Financiero (Cobranzas) y técnico (dirección de obra) por separado; el avance general del proyecto es solo referencia.
+      if (!h.saldo) blockers.push(k?.overdue ? "Cuotas vencidas" : "Sin control financiero");
       if (blocking.length) blockers.push(`${blocking.length} observación(es) abiertas`);
       if (gaps.pending.length || gaps.observed.length) blockers.push(`Checklist ${gaps.total - gaps.pending.length - gaps.observed.length}/${gaps.total}`);
       if (!meta.meters || !Object.values(meta.meters).some(Boolean)) blockers.push("Sin lectura de medidores");
       if (!meta.keys?.length) blockers.push("Sin lista de llaves");
       if (parkings.length && !meta.parkingDelivered) blockers.push("Cochera sin entregar");
+      if (!meta.techApproval) blockers.push("Sin aprobación técnica");
       const delivered = !!h.llaves;
       const status: HandoverStatus = delivered ? "Entregada" : blocking.length || gaps.observed.length ? "Con observaciones" : meta.appointment ? "Turno agendado" : blockers.length === 0 ? "Lista para entregar" : "Pendiente";
       const u = unitById(c.id);
@@ -58,6 +59,9 @@ export function handoverRows(s: EnterpriseState, project = "all") {
         deliveredOn: h.llaves,
         stepsDone: Object.keys(h).length,
         openTickets: a.tickets.filter((t) => t.unitId === c.id && t.status !== "Resuelto").length,
+        works,
+        techApproval: meta.techApproval,
+        financeCheck: meta.financeCheck,
       };
     })
     .sort((x, y) => x.unit.localeCompare(y.unit, "es", { numeric: true }));

@@ -22,6 +22,33 @@ export function handoverDocument(state: EnterpriseState, id: string): { title: s
   const items = checklistOf(a);
   const obs = a.tickets.filter((t) => t.unitId === id && (t.category === "Observación de entrega" || t.origin === "Cliente"));
   const keyDate = a.handover[id]?.llaves;
+  const snap = meta.acta;
+  if (snap) {
+    // Acta emitida: se muestra tal como quedó al entregar las llaves (no cambia con datos posteriores).
+    return {
+      title: "Acta de entrega de unidad",
+      cur: row.currency,
+      body: (
+        <>
+          <Kv rows={[["Proyecto", snap.project], ["Unidad", snap.unit], ["Comprador", snap.buyer], ["Contrato", snap.contract], ["Cochera", snap.parkings.length ? `${snap.parkings.join(", ")}${snap.parkingDelivered ? ` · entregada ${date(snap.parkingDelivered)}` : ""}` : "Sin cochera"], ["Fecha de entrega", date(snap.date)], ["Responsable por la empresa", snap.responsible ?? "_______________"], ["Acta emitida", `${date(snap.generatedAt)} · ${snap.by}`]]} />
+          <h3 className="doc-h">Lectura de medidores</h3>
+          <Kv rows={[["Electricidad", snap.meters?.electricidad || "—"], ["Agua", snap.meters?.agua || "—"], ["Gas", snap.meters?.gas || "No corresponde"]]} />
+          <h3 className="doc-h">Llaves y dispositivos entregados</h3>
+          <table className="doc-table"><thead><tr><th>Ítem</th><th className="r">Cantidad</th></tr></thead><tbody>{(snap.keys ?? []).map((k, i) => <tr key={i}><td>{k.item}</td><td className="r">{k.qty}</td></tr>)}</tbody></table>
+          <h3 className="doc-h">Control de la unidad</h3>
+          <table className="doc-table"><thead><tr><th>Grupo</th><th>Ítem</th><th>Estado</th><th>Observación</th></tr></thead><tbody>{snap.checks.map((c, i) => <tr key={i}><td>{c.group}</td><td>{c.label}</td><td>{c.status}</td><td>{c.note ?? ""}</td></tr>)}</tbody></table>
+          <h3 className="doc-h">Observaciones informadas por el comprador o en la inspección</h3>
+          {snap.observations.length ? <table className="doc-table"><thead><tr><th>N.º</th><th>Detalle</th><th>Estado al entregar</th></tr></thead><tbody>{snap.observations.map((o) => <tr key={o.id}><td>{o.id}</td><td>{o.title}</td><td>{o.status}{o.closed ? ` · ${date(o.closed)}` : ""}</td></tr>)}</tbody></table> : <p className="doc-small">Sin observaciones registradas al entregar.</p>}
+          <div className="doc-signatures doc-sign3">
+            <div><span>Por Grupo Capitel Urbano S.A.</span><i /><small>Firma, aclaración y cargo</small></div>
+            <div><span>{`Comprador · ${snap.buyer}`}</span><i /><small>Firma y aclaración</small></div>
+            <div><span>Lugar y fecha</span><i /><small>&nbsp;</small></div>
+          </div>
+          <p className="doc-legal">Acta emitida por el sistema con los datos vigentes al momento de la entrega; cambios posteriores de la ficha no la modifican. El texto y su validez deben ser revisados por la asesoría legal de la empresa. Se firma en papel; el sistema no tiene firma electrónica.</p>
+        </>
+      ),
+    };
+  }
   return {
     title: "Acta de entrega de unidad",
     cur: row.currency,
