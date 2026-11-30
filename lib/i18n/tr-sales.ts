@@ -202,6 +202,10 @@ export const TR_PATTERNS_SALES: [RegExp, string][] = [
   [/^(.+) · sin motivo cargado$/, "$1 · neden girilmemiş"],
   [/^([0-9]+) % → ([0-9]+) %(.*)$/, "%$1 → %$2$3"],
   [/^(.+) · ([0-9]+) días de atraso · (.+)$/, "$1 · $2 gün gecikme · $3"],
+  [/^Ponderado por peso de cada rubro \(pesos ([0-9]+) %\) · planificado ([0-9.,]+) % · ([0-9]+) paquete\(s\) atrasado\(s\)( · datos de ejemplo)?$/, "İş kalemi ağırlıklarına göre (ağırlıklar %$1) · planlanan %$2 · $3 iş kalemi gecikmede · örnek veri"],
+  [/^Ponderado por peso de cada rubro \(pesos ([0-9]+) %\) · planificado ([0-9.,]+) % · sin atrasos( · datos de ejemplo)?$/, "İş kalemi ağırlıklarına göre (ağırlıklar %$1) · planlanan %$2 · gecikme yok · örnek veri"],
+  [/^Ponderado por peso de cada rubro \(pesos ([0-9]+) %\) · sin atrasos$/, "İş kalemi ağırlıklarına göre (ağırlıklar %$1) · gecikme yok"],
+  [/^ · datos de ejemplo$/, " · örnek veri"],
 ];
 
 export const TR_SALES: Record<string, string> = {

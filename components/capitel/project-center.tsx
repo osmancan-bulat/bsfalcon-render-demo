@@ -1,4 +1,5 @@
 "use client";
+import { progressSummary } from "@/lib/progress";
 // Centro de proyecto (cualquier proyecto; LUZZO es el primero). Perfil desde lib/project-profile, cifras desde
 // lib/project-center y permisos por bloque (centerAccess). USD y PYG siempre por separado; datos de ejemplo marcados.
 import { useMemo, useState } from "react";
@@ -326,7 +327,7 @@ function Obra({ projectId, x }: TabProps) {
   return (
     <div className="pc-grid">
       <section className="pg-panel pc-works">
-        <header><div><h2>Avance de obra · {w.progress.value ?? "—"} %</h2><small>Ponderado por peso de cada rubro (pesos {w.progress.weight} %) · avance de ejemplo</small></div>{x.works && <Link className="pg-link" href="/avance-de-obra/" onClick={() => setProject(projectId)}>Avance de obra <ChevronRight size={14} /></Link>}</header>
+        <header><div><h2>Avance de obra · {w.progress.value ?? "—"} %</h2><small>{(() => { const ps = progressSummary(state, projectId); return `Ponderado por peso de cada rubro (pesos ${w.progress.weight} %)${ps.planned !== null ? ` · planificado ${ps.planned.toLocaleString("es-PY")} %` : ""} · ${ps.late.length ? `${ps.late.length} paquete(s) atrasado(s)` : "sin atrasos"}${ps.example ? " · datos de ejemplo" : ""}`; })()}</small></div>{x.works && <Link className="pg-link" href="/avance-de-obra/" onClick={() => setProject(projectId)}>Avance de obra <ChevronRight size={14} /></Link>}</header>
         <ul className="pg-packages pc-packages">
           {w.packages.map((k) => (
             <li key={k.id}><span title={k.name}>{k.name}<small>{x.certs ? `${k.company} · ` : ""}peso {k.weight} % · {k.status}</small></span><i className="pg-meter"><i style={{ width: `${k.progress}%` }} /></i><em>{k.progress} %</em></li>

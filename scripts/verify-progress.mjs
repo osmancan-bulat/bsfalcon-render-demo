@@ -6,6 +6,10 @@ import { progressSummary, workRows, workCost } from "../lib/progress.ts";
 import { plannedAt, SEED_SCHEDULE } from "../lib/progress-model.ts";
 import { checkAction } from "../lib/security.ts";
 import { canOpenSection } from "../lib/access.ts";
+import { projectStatus } from "../lib/panel.ts";
+import { projectWorks, centerAccess } from "../lib/project-center.ts";
+import { budgetReport } from "../lib/falcon-reports.ts";
+import { resetCatalogCache, syncCatalog } from "../lib/catalog.ts";
 
 let checks = 0;
 const test = (name, fn) => { fn(); checks++; console.log("PASS:", name); };
@@ -99,6 +103,49 @@ test("Weights must add up to 100 to show a project percentage (existing rule kep
   const s = seed();
   assert.equal(workList(s).filter((w) => w.project === "luzzo").reduce((a, w) => a + w.weight, 0), 100);
   assert.notEqual(progressSummary(s, "luzzo").physical, null);
+});
+
+test("Same numbers everywhere: project center, general panel and progress center share progress; spending matches the budget report", () => {
+  let s = seed();
+  s = applyAction(s, { type: "work-progress", id: "w2", progress: 55, date: "2026-11-15", note: "", actor: ARQ });
+  const p = progressSummary(s, "luzzo");
+  assert.equal(projectStatus(s, "luzzo").progress.value, p.physical, "panel");
+  assert.equal(projectWorks(s, "luzzo", centerAccess(undefined)).progress.value, p.physical, "project center");
+  assert.equal(projectWorks(s, "luzzo", centerAccess(undefined)).packages.find((w) => w.id === "w2").progress, 55);
+  const rep = budgetReport(s, "luzzo");
+  assert.equal(Math.round(p.budget), Math.round(rep.budget), "budget = budget report");
+  const rows = budgetRows(s, "luzzo");
+  assert.equal(Math.round(p.spent), Math.round(rows.reduce((a, l) => a + l.actual, 0)), "spent = budget lines actual cost");
+  const w2 = workCost(s, "w2");
+  assert.equal(w2.spent, rows.find((l) => l.id === "RB-03").actual, "package cost = its budget line");
+});
+
+test("A new project uses the same infrastructure: packages, schedule, progress, tasks and diary work without example data", () => {
+  resetCatalogCache();
+  let s = applyAction(seed(), { type: "project-create", record: { name: "Torre Nueva", code: "TNV", location: "Asunción (prueba)", delivery: "A definir", description: "prueba" } });
+  const id = s.projectsCustom.at(-1).id;
+  syncCatalog(s);
+  s = applyAction(s, { type: "work-create", record: { project: id, name: "Estructura", company: "Constructora Uno SA", value: 1000000000, weight: 60 } });
+  s = applyAction(s, { type: "work-create", record: { project: id, name: "Terminaciones", company: "Terminaciones Dos SA", value: 500000000, weight: 40 } });
+  const [a, b] = workList(s).filter((w) => w.project === id);
+  let p = progressSummary(s, id);
+  assert.equal(p.physical, 0);
+  assert.equal(p.planned, null, "without a schedule nothing planned is invented");
+  assert(!p.example, "a new project carries no example data");
+  s = applyAction(s, { type: "work-schedule", id: a.id, patch: { plannedStart: "2026-11-01", plannedEnd: "2027-04-30" }, actor: ARQ });
+  s = applyAction(s, { type: "work-schedule", id: b.id, patch: { plannedStart: "2027-03-01", plannedEnd: "2027-08-31" }, actor: ARQ });
+  s = applyAction(s, { type: "work-progress", id: a.id, progress: 10, date: "2026-11-15", note: "", actor: ARQ });
+  s = applyAction(s, { type: "task-create", record: { workId: a.id, name: "Replanteo", due: "2026-11-20", responsible: "Jefe de obra" }, actor: ARQ });
+  s = applyAction(s, { type: "site-log", record: { project: id, date: "2026-11-15", workId: a.id, text: "Inicio de obra" }, actor: ARQ });
+  p = progressSummary(s, id);
+  assert.equal(p.physical, 6, "10 % of a 60 % package");
+  assert(p.planned > 0 && p.planned < 10);
+  assert.equal(p.upcomingTasks.length, 1);
+  assert.equal(p.logs.length, 1);
+  assert.equal(projectStatus(s, id).progress.value, 6);
+  assert.equal(scheduleOf(s)[a.id].actualStart, "2026-11-15");
+  resetCatalogCache();
+  syncCatalog(seedState);
 });
 
 console.log(`${checks} progress checks passed.`);
