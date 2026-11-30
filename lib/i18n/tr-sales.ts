@@ -875,7 +875,6 @@ export const TR_SALES: Record<string, string> = {
   "Saldo de entrega cobrado o financiación aprobada": "Teslim bakiyesi tahsil edildi veya kredi onaylandı",
   "Hay cuotas vencidas: no se puede aprobar": "Vadesi geçmiş taksit var: onaylanamaz",
   "Checklist completo, sin observaciones abiertas, medidores, llaves y cochera registrados": "Kontrol listesi tamam, açık eksik yok, sayaç, anahtar ve otopark kaydedildi",
-  "Aprobar": "Onayla",
   "Retirar": "Geri al",
   "Deshacer": "Geri al",
   "Requiere el control financiero y la aprobación técnica": "Finansal kontrol ve teknik onay gerekir",
